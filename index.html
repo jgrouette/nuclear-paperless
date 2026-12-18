@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#16181d" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -15,15 +15,22 @@
 <meta name="claude:search" content="A daily planner and checklist app. Each day has five lists (Day Plan, Work, Must Do, Should Do, Want to Do); activities can be dragged between lists, checked off into a Done section, and given details such as notes, photos and web links shown beneath them. Includes standing lists such as groceries and an end-of-day review of unfinished items. Clean, minimal to-do list style.">
 <style>
 :root{
+  --c1:#1e3a8a; --c2:#f97316;   /* theme: highlight colour, minor colour (set in Settings) */
   --bg:#f6f7f9; --card:#fff; --text:#1c1f24; --muted:#6b7280; --line:#e5e7eb;
-  --accent:#2563eb; --accent-soft:#e8efff; --danger:#dc2626; --ok:#16a34a;
+  --accent:var(--c1); --accent2:var(--c2); --accent-soft:color-mix(in srgb,var(--accent) 12%,var(--card));
+  --danger:#dc2626; --ok:var(--accent2);
   --radius:12px; --shadow:0 1px 2px rgba(0,0,0,.05),0 1px 6px rgba(0,0,0,.04);
   --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
 }
-@media (prefers-color-scheme:dark){:root{
+@media (prefers-color-scheme:dark){:root:not([data-mode=light]){
   --bg:#16181d; --card:#1f2229; --text:#e8eaed; --muted:#9aa0a8; --line:#2d313a;
-  --accent:#6b9bff; --accent-soft:#25304a; --shadow:none;
+  --accent:color-mix(in srgb,var(--c1) 72%,#fff); --accent2:color-mix(in srgb,var(--c2) 85%,#fff); --accent-soft:color-mix(in srgb,var(--accent) 18%,var(--card)); --shadow:none;
 }}
+:root[data-mode=dark]{
+  --bg:#16181d; --card:#1f2229; --text:#e8eaed; --muted:#9aa0a8; --line:#2d313a;
+  --accent:color-mix(in srgb,var(--c1) 72%,#fff); --accent2:color-mix(in srgb,var(--c2) 85%,#fff); --accent-soft:color-mix(in srgb,var(--accent) 18%,var(--card)); --shadow:none;
+}
+:root[data-mode=dark][data-dark-bg]{--bg:var(--dark-bg)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -56,8 +63,8 @@ aside.side{display:none}
 .nav-item.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
 .nav-item .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nav-item .n{font-size:12px;color:var(--muted);min-width:18px;text-align:right}
-.nav-item .ic{color:var(--accent);display:grid}
-.nav-item .dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.nav-item .ic{color:var(--accent2);display:grid}
+.nav-item .dot{width:7px;height:7px;border-radius:50%;background:var(--accent2)}
 .nav-item.add{color:var(--muted);font-size:14px;border-top:0;padding:7px 10px}
 .nav-item.add:hover{color:var(--accent)}
 .daynum{width:28px;text-align:center;font-weight:650}
@@ -68,7 +75,7 @@ aside.side{display:none}
 .sec-head{display:flex;align-items:center;gap:10px;padding:12px 14px;user-select:none}
 .sec-head .t{font-weight:650;flex:1}
 .sec-head .n{color:var(--muted);font-size:13px}
-.sec-head .ic{color:var(--accent)}
+.sec-head .ic{color:var(--accent2)}
 .items{list-style:none;margin:0;padding:0;min-height:6px}
 .item{display:flex;align-items:flex-start;gap:10px;padding:10px 12px 10px 14px;border-top:1px solid var(--line);background:var(--card)}
 .item .check{width:22px;height:22px;border-radius:50%;border:2px solid var(--muted);flex:none;margin-top:1px;display:grid;place-items:center}
@@ -138,9 +145,18 @@ nav.tabs button.on{color:var(--accent)}
 .iconpick button{height:42px;border-radius:10px;display:grid;place-items:center;color:var(--muted);border:1px solid var(--line)}
 .iconpick button.on{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
 .note{font-size:13px;color:var(--muted)}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:8px 0}
+.theme{display:flex;align-items:center;gap:8px;padding:9px;border:1.5px solid var(--line);border-radius:10px;font-size:14px;text-align:left}
+.theme.on{border-color:var(--accent);background:var(--accent-soft)}
+.sw{display:flex;flex:none}.sw i{width:16px;height:16px;border-radius:50%;border:2px solid var(--card)}.sw i+i{margin-left:-6px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{padding:8px 14px;font-size:14px}.seg button.on{background:var(--accent);color:#fff}
+.pickers{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px}
+.pickers label{display:flex;align-items:center;gap:8px;font-size:14px}
+.pickers input[type=color]{width:44px;height:34px;border:1px solid var(--line);border-radius:8px;background:none;padding:2px}
 .acct{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}
 .acct .cals{margin:8px 0;display:grid;gap:4px}
-#syncbadge[data-state=ok]{color:var(--ok)} #syncbadge[data-state=error],#syncbadge[data-state=signin]{color:var(--danger)}
+#syncbadge[data-state=ok]{color:var(--accent)} #syncbadge[data-state=error],#syncbadge[data-state=signin]{color:var(--danger)}
 </style>
 </head>
 <body>
@@ -471,7 +487,7 @@ function renderList(){
 }
 
 function renderSettings(){
-  return `<header class="top"><span style="width:38px"></span><h1>Settings</h1><span style="width:38px"></span></header><main>
+  return `<header class="top"><span style="width:38px"></span><h1>Settings</h1><span style="width:38px"></span></header><main>${themeHtml()}
   <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('inbox')}</span><span class="t">Accounts, sync &amp; backup</span></div>
     <p class="note" id="syncbadge" data-state="${S.sync.state}">${esc(syncText())}</p>
@@ -494,7 +510,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless test version 0.7</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 0.8</p>
   </main>`;
 }
 
@@ -528,6 +544,9 @@ $app.addEventListener('click', async e => {
   else if (a==='review'){ runReview(true); }
   else if (a==='import'){ openImport(); }
   else if (a==='inbox'){ editInbox(); }
+  else if (a==='theme'){ const t = currentTheme(); const id = el.dataset.id;
+    await saveTheme(id==='custom' ? {...t, id, c1:t.c1||getComputedStyle(document.documentElement).getPropertyValue('--c1').trim(), c2:t.c2||getComputedStyle(document.documentElement).getPropertyValue('--c2').trim()} : {...t, id, ...(t.modeSet?{}:{mode:'auto'})}); }
+  else if (a==='mode'){ await saveTheme({...currentTheme(), mode:el.dataset.m, modeSet:el.dataset.m!=='auto'}); }
   else if (a==='loadnext'){ if (cloudReady() && (await getAccounts()).length) loadNextWeekInteractive(); else openImport(); }
   else if (a==='fridaylater'){ await DB.put('meta',{key:'fridayDismissed',value:weekBounds('next')[0]}); fridayDue=false; render(); }
 });
@@ -750,6 +769,53 @@ function ask(msg, okLabel='OK'){
     sc.addEventListener('click', e=>{ const b=e.target.closest('[data-a]'); if (b||e.target===sc){ sc.remove(); res(!!(b&&b.dataset.a==='1')); } });
   });
 }
+
+/* ---------- Themes ---------- */
+const THEMES = [
+  {id:'nuclear', name:'Nuclear', c1:'#1e3a8a', c2:'#f97316'},        // navy highlights, orange accents (default)
+  {id:'neon', name:'Neon', c1:'#22e05a', c2:'#f97316', mode:'dark'},  // neon green + orange, like the icon
+  {id:'ocean', name:'Ocean', c1:'#2563eb', c2:'#0ea5e9'},
+  {id:'forest', name:'Forest', c1:'#166534', c2:'#ca8a04'},
+  {id:'berry', name:'Berry', c1:'#7e22ce', c2:'#db2777'},
+  {id:'graphite', name:'Graphite', c1:'#334155', c2:'#64748b'},
+];
+function currentTheme(){
+  try { return JSON.parse(localStorage.getItem('np-theme')) || {id:'nuclear', mode:'auto'}; } catch { return {id:'nuclear', mode:'auto'}; }
+}
+function applyTheme(t = currentTheme()){
+  const base = THEMES.find(x=>x.id===t.id) || THEMES[0];
+  const c1 = t.id==='custom' ? t.c1 : base.c1, c2 = t.id==='custom' ? t.c2 : base.c2;
+  const mode = t.mode && t.mode!=='auto' ? t.mode : (t.id!=='custom' && base.mode && !t.modeSet ? base.mode : 'auto');
+  const r = document.documentElement;
+  r.style.setProperty('--c1', c1); r.style.setProperty('--c2', c2);
+  if (mode==='auto') r.removeAttribute('data-mode'); else r.dataset.mode = mode;
+  if (t.id==='neon' && mode!=='light'){ r.style.setProperty('--dark-bg','#0b0f0c'); r.setAttribute('data-dark-bg',''); } else r.removeAttribute('data-dark-bg');
+}
+async function saveTheme(t){
+  try { localStorage.setItem('np-theme', JSON.stringify(t)); } catch {}
+  await DB.put('meta',{key:'theme', value:t}); applyTheme(t); render();
+}
+function themeHtml(){
+  const t = currentTheme(), sw = (a,b)=>`<span class="sw"><i style="background:${a}"></i><i style="background:${b}"></i></span>`;
+  const mode = t.mode || 'auto';
+  return `<section class="section" style="padding:14px">
+    <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('star')}</span><span class="t">Theme colours</span></div>
+    <div class="themes">${THEMES.map(x=>`<button class="theme ${t.id===x.id?'on':''}" data-act="theme" data-id="${x.id}">${sw(x.c1,x.c2)}${esc(x.name)}</button>`).join('')}
+      <button class="theme ${t.id==='custom'?'on':''}" data-act="theme" data-id="custom">${sw(t.c1||'#1e3a8a',t.c2||'#f97316')}Your own</button></div>
+    ${t.id==='custom'?`<div class="pickers"><label><input type="color" id="t-c1" value="${esc(t.c1||'#1e3a8a')}"> Highlights</label><label><input type="color" id="t-c2" value="${esc(t.c2||'#f97316')}"> Accents</label></div>`:''}
+    <div class="row" style="margin-top:12px"><span class="note" style="flex:1">Light or dark</span>
+      <span class="seg">${['auto','light','dark'].map(m=>`<button data-act="mode" data-m="${m}" class="${mode===m?'on':''}">${m==='auto'?'Match device':m[0].toUpperCase()+m.slice(1)}</button>`).join('')}</span></div>
+  </section>`;
+}
+document.addEventListener('input', e => {
+  if (e.target.id==='t-c1' || e.target.id==='t-c2'){
+    const t = {...currentTheme(), id:'custom', c1:document.getElementById('t-c1').value, c2:document.getElementById('t-c2').value};
+    try { localStorage.setItem('np-theme', JSON.stringify(t)); } catch {}
+    applyTheme(t); clearTimeout(themeTimer); themeTimer = setTimeout(()=>DB.put('meta',{key:'theme', value:t}), 400);
+  }
+});
+let themeTimer;
+applyTheme();
 
 /* ---------- Toast ---------- */
 let toastTimer;
@@ -1376,6 +1442,7 @@ function onWake(){
   try { await DB.open(); await load(); await seed(); }
   catch(e){ memoryOnly(); toast('Storage is unavailable here, so changes will not be saved'); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+  try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}
   await checkFriday(); render(); runReview(false);
   if (cloudReady()){ syncNow(false); autoFriday(); addEventListener('online', ()=>syncNow(false)); }
   drainInbox(); addEventListener('online', drainInbox);
