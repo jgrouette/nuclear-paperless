@@ -44,6 +44,13 @@ Google shows a one-time "Google hasn't verified this app" screen. That's expecte
 5. Your inbox address is `https://nuclear-paperless-inbox.<your-subdomain>.workers.dev/<SECRET_KEY>`.
 6. In Nuclear Paperless, go to Settings › Add by voice › Set inbox address and paste that address. Do this on any one device.
 
+### AnyList (meal plan and grocery mirror)
+In the same worker's **Settings › Variables and Secrets**, add these:
+- `ANYLIST_MEALS_URL` (Secret): in AnyList, open **Meal Plan › ⋯ › Email, Print, Share & Subscribe › Subscribe in External Apps**, turn on **External Calendar App Integration**, then tap **Copy Calendar Link** and paste it here.
+- `ANYLIST_EMAIL` and `ANYLIST_PASSWORD` (both Secrets): your AnyList sign-in, which the grocery mirror needs. They're stored encrypted in your Cloudflare account and are never shown again.
+
+Each day's dinners become one Day Plan activity, such as "Dinner: Tacos, Caesar salad". Your AnyList grocery list appears under Lists as "Grocery (AnyList)" and refreshes every few minutes while the app is open. It's read-only, so make changes in AnyList. The grocery mirror uses AnyList's private, unofficial connection, so an AnyList update could break it. If that happens, tell Claude.
+
 ### Siri shortcut ("Hey Siri, add to Nuclear Paperless")
 In the Shortcuts app on your iPhone, create a new shortcut named **Add to my list** with three actions:
 1. **Dictate Text**

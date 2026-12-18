@@ -6,6 +6,9 @@
 //   POST /<KEY>/ack        {"ids":[...]} -> remove collected ones (Nuclear Paperless)
 //   POST /<KEY>/snapshot   private copy of the coming week's lists (Nuclear Paperless, after each sync)
 //   GET  /<KEY>/read       today's lists as text for Siri to speak  (?day=tomorrow, ?list=must|groceries|…)
+//   GET  /<KEY>/meals      your AnyList meal plan calendar (secret ANYLIST_MEALS_URL), passed through for the app
+//   GET  /<KEY>/anylist    your AnyList shopping lists, read-only (secrets ANYLIST_EMAIL, ANYLIST_PASSWORD).
+//                          Unofficial: AnyList has no public API, so this may stop working if AnyList changes theirs.
 //   POST /<KEY>/mcp        Claude custom connector (MCP, tools "add_to_nuclear_paperless" and "read_nuclear_paperless")
 // Setup: KV namespace bound as INBOX, secret SECRET_KEY (a long random string).
 
@@ -32,6 +35,60 @@ const TOOL = {
     details: {type:'string', description:'Optional extra detail shown under the activity'}},
     required:['text']},
 };
+
+// ---- AnyList (unofficial, read-only) ----
+// Minimal protobuf reader: only the few fields needed for shopping lists.
+function pbRead(buf){
+  const out = {}; let i = 0;
+  const varint = () => { let r = 0n, sh = 0n, b; do { b = buf[i++]; r |= BigInt(b & 0x7f) << sh; sh += 7n; } while (b & 0x80); return r; };
+  while (i < buf.length){
+    const key = Number(varint()), no = key >>> 3, wt = key & 7; let v;
+    if (wt === 0) v = varint();
+    else if (wt === 1){ v = buf.subarray(i, i+8); i += 8; }
+    else if (wt === 2){ const n = Number(varint()); v = buf.subarray(i, i+n); i += n; }
+    else if (wt === 5){ v = buf.subarray(i, i+4); i += 4; }
+    else throw new Error('Unsupported protobuf wire type ' + wt);
+    (out[no] ||= []).push(v);
+  }
+  return out;
+}
+const pbStr = v => v ? new TextDecoder().decode(v) : '';
+async function anylistTokens(env, fresh){
+  let t = fresh ? null : JSON.parse(await env.INBOX.get('al:tokens') || 'null');
+  if (t) return t;
+  let clientId = await env.INBOX.get('al:client'); if (!clientId){ clientId = crypto.randomUUID(); await env.INBOX.put('al:client', clientId); }
+  const old = JSON.parse(await env.INBOX.get('al:tokens:old') || 'null');
+  let r;
+  if (old?.refresh){
+    const f = new FormData(); f.append('refresh_token', old.refresh);
+    r = await fetch('https://www.anylist.com/auth/token/refresh', {method:'POST', body:f, headers:{'X-AnyLeaf-API-Version':'3'}});
+  }
+  if (!r || !r.ok){
+    if (!env.ANYLIST_EMAIL || !env.ANYLIST_PASSWORD) throw new Error('AnyList sign-in is not set up');
+    const f = new FormData(); f.append('email', env.ANYLIST_EMAIL); f.append('password', env.ANYLIST_PASSWORD);
+    r = await fetch('https://www.anylist.com/auth/token', {method:'POST', body:f, headers:{'X-AnyLeaf-API-Version':'3'}});
+    if (!r.ok) throw new Error(`AnyList sign-in failed (${r.status})`);
+  }
+  const j = await r.json();
+  t = {access:j.access_token, refresh:j.refresh_token, clientId};
+  await env.INBOX.put('al:tokens', JSON.stringify(t), {expirationTtl: 60*60*6});
+  await env.INBOX.put('al:tokens:old', JSON.stringify(t));
+  return t;
+}
+async function anylistLists(env){
+  const get = async t => fetch('https://www.anylist.com/data/user-data/get', {method:'POST', headers:{
+    'X-AnyLeaf-API-Version':'3', 'X-AnyLeaf-Client-Identifier':t.clientId, authorization:'Bearer '+t.access}});
+  let t = await anylistTokens(env), r = await get(t);
+  if (r.status === 401){ await env.INBOX.delete('al:tokens'); t = await anylistTokens(env, true); r = await get(t); }
+  if (!r.ok) throw new Error(`AnyList said ${r.status}`);
+  const root = pbRead(new Uint8Array(await r.arrayBuffer()));
+  const slr = root[1] ? pbRead(root[1][0]) : {};
+  return (slr[1]||[]).map(b => { const l = pbRead(b);
+    return { id: pbStr(l[1]?.[0]), name: pbStr(l[3]?.[0]), items: (l[4]||[]).map(ib => { const it = pbRead(ib);
+      const q = it[21] ? pbStr(pbRead(it[21][0])[1]?.[0]) : pbStr(it[18]?.[0]);
+      return { id: pbStr(it[1]?.[0]), name: pbStr(it[4]?.[0]), details: pbStr(it[5]?.[0]), quantity: q, checked: !!(it[6] && it[6][0]),
+        sort: it[17] ? Number(it[17][0]) : 0 }; }) }; });
+}
 
 // ---- Reading lists back (Siri / Claude) ----
 function localDate(tz, plusDays=0){
@@ -139,6 +196,17 @@ export default {
     if (action === 'read' && req.method === 'GET'){
       const u = new URL(req.url); const snap = JSON.parse(await env.INBOX.get('snapshot') || 'null');
       return new Response(speak(snap, u.searchParams.get('day'), u.searchParams.get('list')), {headers:{'Content-Type':'text/plain; charset=utf-8', ...CORS}});
+    }
+    if (action === 'meals' && req.method === 'GET'){
+      if (!env.ANYLIST_MEALS_URL) return json({error:'Meal plan link not set'}, 404);
+      const url = env.ANYLIST_MEALS_URL.trim().replace(/^webcal:/i, 'https:');
+      const r = await fetch(url, {cf:{cacheTtl:600, cacheEverything:true}});
+      if (!r.ok) return json({error:`AnyList said ${r.status}`}, 502);
+      return new Response(await r.text(), {headers:{'Content-Type':'text/calendar; charset=utf-8', ...CORS}});
+    }
+    if (action === 'anylist' && req.method === 'GET'){
+      try { return json({lists: await anylistLists(env)}); }
+      catch(e){ return json({error: e.message}, 502); }
     }
     if (action === 'mcp'){
       if (req.method === 'POST') return mcp(req, env);

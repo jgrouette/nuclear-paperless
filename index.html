@@ -495,6 +495,9 @@ function renderList(){
   if (!l || l.deleted){ S.view='lists'; return renderLists(); }
   const c = 'list:'+l.id;
   S.collapsed.delete(c);
+  if (l.mirror==='anylist') return `<header class="top">
+    <button class="iconbtn" data-act="tab" data-v="lists" aria-label="Back">${ic('left')}</button><h1>${esc(l.name)}</h1><span style="width:38px"></span></header>
+    <main><p class="note" style="margin:8px 4px">A live copy of your AnyList list, refreshed every few minutes. Make changes in AnyList.</p>${renderSection(c, l.name, l.icon).replace(/<label class="add">[\s\S]*?<\/label>/,'')}</main>`;
   return `<header class="top">
     <button class="iconbtn" data-act="tab" data-v="lists" aria-label="Back">${ic('left')}</button>
     <h1>${esc(l.name)}</h1>
@@ -526,7 +529,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 0.9</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0</p>
   </main>`;
 }
 
@@ -1463,17 +1466,71 @@ async function pushSnapshot(){
   try { await fetch(base + '/snapshot', {method:'POST', headers:{'Content-Type':'application/json'}, body}); } catch {}
 }
 let snapTimer; function scheduleSnapshot(){ clearTimeout(snapTimer); snapTimer = setTimeout(pushSnapshot, 4000); }
+/* AnyList meal plan -> one "Dinner: …" activity per day in Day Plan (via the voice inbox, which holds the private AnyList link) */
+let lastMeals = 0;
+async function syncMeals(force){
+  const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || !navigator.onLine) return;
+  if (!force && Date.now() - lastMeals < 15*60*1000) return; lastMeals = Date.now();
+  let text; try { const r = await fetch(base + '/meals'); if (!r.ok) return; text = await r.text(); } catch { return; }
+  const from = today(), to = addDays(from, 7);
+  const occ = occurrences(parseIcs(text), from, to);
+  const labelled = occ.some(o => /\b(breakfast|lunch|dinner|supper|snack)\b/i.test(o.e.summary + ' ' + o.e.description));
+  const byDay = {};
+  for (const o of occ){
+    const blob = o.e.summary + ' ' + o.e.description;
+    if (labelled && !/\b(dinner|supper)\b/i.test(blob)) continue;
+    const name = o.e.summary.replace(/^\s*(dinner|supper)\s*[:\-–]\s*/i,'').trim(); if (!name) continue;
+    (byDay[o.day] ||= []).includes(name) || byDay[o.day].push(name);
+  }
+  let changed = false;
+  for (let d = from; d <= to; d = addDays(d,1)){
+    const key = 'meal|'+d, ex = live().find(i=>i.calKey===key), names = byDay[d];
+    const title = names ? `Dinner: ${names.join(', ')}` : null;
+    if (title && !ex){ await addItem(dayC(d,'plan'), title, {calKey:key, cal:'AnyList'}); changed = true; }
+    else if (ex && !ex.done && !ex.userEdited){
+      if (!title){ await softDelete(ex); changed = true; }
+      else if (ex.title !== title){ ex.title = title; await saveItem(ex); changed = true; }
+    }
+  }
+  if (changed) render();
+}
+/* AnyList grocery mirror (read-only copy, refreshed every few minutes while the app is open) */
+let lastAnyList = 0;
+async function syncAnyList(force){
+  const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || !navigator.onLine) return;
+  if (!force && Date.now() - lastAnyList < 5*60*1000) return; lastAnyList = Date.now();
+  let data; try { const r = await fetch(base + '/anylist'); if (!r.ok) return; data = await r.json(); } catch { return; }
+  const want = ((await DB.get('meta','anylistName'))?.value || '').toLowerCase().trim();
+  const src = (data.lists||[]).find(l => want ? l.name.toLowerCase()===want : /grocer/i.test(l.name)) || (!want && data.lists?.[0]);
+  if (!src) return;
+  let mirror = sortedLists().find(l=>l.mirror==='anylist');
+  if (!mirror){ mirror = {id:uid(), name:`${src.name} (AnyList)`, icon:'cart', mirror:'anylist', groupId:sortedGroups()[0]?.id, order:sortedLists().length, createdAt:Date.now()}; await saveList(mirror); }
+  const c = 'list:'+mirror.id, mine = new Map(live().filter(i=>i.container===c && i.anyId).map(i=>[i.anyId,i]));
+  let changed = false, k = 0;
+  for (const it of src.items){
+    const title = it.name + (it.quantity && it.quantity!=='1' ? ` (${it.quantity})` : ''), ex = mine.get(it.id); mine.delete(it.id);
+    if (!ex){ await addItem(c, title, {notes:it.details||'', anyId:it.id, done:it.checked, doneAt:it.checked?Date.now():null}); changed = true; continue; }
+    if (ex.title!==title || (ex.notes||'')!==(it.details||'') || !!ex.done!==!!it.checked || ex.order!==k){
+      ex.title = title; ex.notes = it.details||''; if (!!ex.done!==!!it.checked){ ex.done = it.checked; ex.doneAt = it.checked?Date.now():null; }
+      ex.order = k; await saveItem(ex); changed = true; }
+    k++;
+  }
+  for (const gone of mine.values()){ await softDelete(gone); changed = true; }
+  if (mirror.name !== `${src.name} (AnyList)`){ mirror.name = `${src.name} (AnyList)`; await saveList(mirror); changed = true; }
+  if (changed) render();
+}
 async function editInbox(){
   const cur = await inboxUrl();
   const sc = sheet(`<h2>Voice inbox</h2>
     <p class="note">Paste the private inbox address here. Activities you add with Siri or Claude are collected whenever Nuclear Paperless opens.</p>
     <label class="field"><span>Inbox address</span><input id="i-url" value="${esc(cur)}" placeholder="https://nuclear-paperless-inbox…workers.dev/your-key" autocomplete="off"></label>
+    <label class="field"><span>AnyList list to mirror (leave blank for your grocery list)</span><input id="i-al" value="${esc((await DB.get('meta','anylistName'))?.value||'')}" placeholder="e.g. Grocery" autocomplete="off"></label>
     <div class="row" style="justify-content:flex-end"><button class="btn sec" id="i-cancel">Cancel</button><button class="btn" id="i-save">Save</button></div>`);
   sc.querySelector('#i-cancel').onclick = () => sc.remove();
   sc.querySelector('#i-save').onclick = async () => {
     const v = sc.querySelector('#i-url').value.trim();
     if (v && !/^https:\/\/[^\s]+$/.test(v)) return toast('That doesn\'t look like a web address');
-    await DB.put('meta',{key:'inboxUrl', value:v}); sc.remove(); render(); drainInbox(); pushSnapshot(); };
+    await DB.put('meta',{key:'inboxUrl', value:v}); await DB.put('meta',{key:'anylistName', value:sc.querySelector('#i-al').value.trim()}); syncAnyList(true); sc.remove(); render(); drainInbox(); syncMeals(true); pushSnapshot(); };
 }
 
 /* ---------- Backup ---------- */
@@ -1531,7 +1588,7 @@ function onWake(){
   if (t!==lastDay){ if (S.date===lastDay) S.date=t; lastDay=t; render(); }
   runReview(false); checkFriday();
   if (cloudReady() && !document.hidden) syncNow(false);
-  if (!document.hidden){ drainInbox(); scheduleSnapshot(); }
+  if (!document.hidden){ drainInbox(); syncMeals(); syncAnyList(); scheduleSnapshot(); }
 }
 (async () => {
   try { await DB.open(); await load(); await seed(); }
@@ -1540,7 +1597,8 @@ function onWake(){
   try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}
   await checkFriday(); render(); runReview(false);
   if (cloudReady()){ syncNow(false); autoFriday(); addEventListener('online', ()=>syncNow(false)); }
-  drainInbox(); scheduleSnapshot(); addEventListener('online', ()=>{ drainInbox(); scheduleSnapshot(); });
+  drainInbox(); syncMeals(); syncAnyList(); scheduleSnapshot(); addEventListener('online', ()=>{ drainInbox(); syncMeals(); syncAnyList(true); scheduleSnapshot(); });
+  setInterval(()=>{ if (!document.hidden) syncAnyList(); }, 5*60*1000);
   document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) onWake(); });
   setInterval(onWake, 60000);
   try { if ('serviceWorker' in navigator && location.protocol!=='file:'){
