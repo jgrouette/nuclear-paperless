@@ -8,6 +8,7 @@
 //   GET  /<KEY>/read       today's lists as text for Siri to speak  (?day=tomorrow, ?list=must|groceries|…)
 //   GET  /<KEY>/anylist    your AnyList shopping lists and meal plan, read-only (secrets ANYLIST_EMAIL, ANYLIST_PASSWORD).
 //   GET  /<KEY>/meals      just the meal plan (yesterday to three weeks ahead)
+//   GET  /<KEY>/links      calendar share links such as iCloud (secret CALENDAR_LINKS, one "Name = webcal://…" per line); ?i=N gives one .ics
 //                          Unofficial: AnyList has no public API, so this may stop working if AnyList changes theirs.
 //   POST /<KEY>/mcp        Claude custom connector (MCP, tools "add_to_nuclear_paperless" and "read_nuclear_paperless")
 // Setup: KV namespace bound as INBOX, secret SECRET_KEY (a long random string).
@@ -214,6 +215,18 @@ export default {
     if (action === 'read' && req.method === 'GET'){
       const u = new URL(req.url); const snap = JSON.parse(await env.INBOX.get('snapshot') || 'null');
       return new Response(speak(snap, u.searchParams.get('day'), u.searchParams.get('list')), {headers:{'Content-Type':'text/plain; charset=utf-8', ...CORS}});
+    }
+    if (action === 'links' && req.method === 'GET'){
+      // Calendar share links (e.g. iCloud "Public Calendar"), kept private in the secret CALENDAR_LINKS,
+      // one per line as "Name = webcal://…". ?i=N returns that calendar's .ics for the app to read.
+      const links = String(env.CALENDAR_LINKS||'').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
+        const m = /^(.*?)\s*=\s*((?:webcal|https?):\/\/\S+)$/i.exec(l); return m ? {name:m[1]||'Calendar', url:m[2]} : {name:'Calendar', url:l}; });
+      const i = new URL(req.url).searchParams.get('i');
+      if (i === null) return json({calendars: links.map((l,k) => ({i:k, name:l.name}))});
+      const l = links[+i]; if (!l) return json({error:'No such calendar'}, 404);
+      const r = await fetch(l.url.replace(/^webcal:/i, 'https:'), {cf:{cacheTtl:300, cacheEverything:true}});
+      if (!r.ok) return json({error:`Calendar link said ${r.status}`}, 502);
+      return new Response(await r.text(), {headers:{'Content-Type':'text/calendar; charset=utf-8', ...CORS}});
     }
     if ((action === 'anylist' || action === 'meals') && req.method === 'GET'){
       try { const d = await anylistData(env); return json(action === 'meals' ? {meals:d.meals} : d); }

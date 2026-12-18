@@ -560,7 +560,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 24)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 25)</p>
   </main>`;
 }
 
@@ -1334,7 +1334,21 @@ async function fetchEvents(acc, cal, from, to, interactive){
   }
   return out;
 }
-function accLabel(acc){ return acc.type==='g' ? 'Gmail' : acc.kind==='work' ? 'Outlook (work)' : 'Outlook'; }
+// Calendars shared by link (e.g. iCloud), read through the voice inbox so the links stay private.
+async function loadLinkedCalendars(from, to){
+  const base = (await inboxUrl()).replace(/\/+$/,''); if (!base) return null;
+  const tot = {added:0, updated:0, skipped:0}, cals = [], log = [];
+  const r = await fetch(base + '/links'); if (!r.ok) throw new Error('Inbox needs the latest code for calendar links');
+  const {calendars=[]} = await r.json(); if (!calendars.length) return null;
+  for (const c of calendars){
+    const res = await fetch(`${base}/links?i=${c.i}`); if (!res.ok) throw new Error(`${c.name}: ${(await res.json().catch(()=>({}))).error || res.status}`);
+    const occ = occurrences(parseIcs(await res.text()), from, to).sort((a,b)=>a.day.localeCompare(b.day)||(a.mins??-1)-(b.mins??-1));
+    const x = await importOccurrences(occ, c.name, log); for (const k in tot) tot[k]+=x[k];
+    cals.push({name:c.name, n:occ.length});
+  }
+  return {tot, cals, log};
+}
+function accLabel(acc){ return acc.type==='link' ? 'Calendar links' : acc.type==='g' ? 'Gmail' : acc.kind==='work' ? 'Outlook (work)' : 'Outlook'; }
 async function loadCalendars(from, to, interactive, only){
   // Pulls every chosen calendar from every connected account (or just the ones given) into Day Plan.
   const tot = {added:0, updated:0, skipped:0}, problems = [], cals = [], log = [];
@@ -1357,6 +1371,7 @@ async function autoFriday(){
   const [ns, ne] = weekBounds('next');
   if ((await DB.get('meta','importedWeek'))?.value === ns) return;
   const {tot, problems} = await loadCalendars(ns, ne, false);
+  try { const r = await loadLinkedCalendars(ns, ne); if (r) tot.added += r.tot.added; } catch {}
   if (!problems.length){ await DB.put('meta',{key:'importedWeek',value:ns}); await checkFriday(); render(); toast(`Next week loaded: ${tot.added} new from your calendars`); }
   else { S.calProblem = true; render(); }
 }
@@ -1406,6 +1421,11 @@ async function loadNextWeekInteractive(){
     const accs = await getAccounts();
     if (!accs.length){ rowsEl.innerHTML = '<p class="note">No calendars are connected on this device. Connect them in Settings, or use Import calendar file.</p>'; return; }
     for (const acc of accs) await runOne(acc, false);
+    const lk = {acc:{id:'links', email:'shared by link', type:'link'}};
+    try { const r = await loadLinkedCalendars(from, ne);
+      if (r){ for (const k in tot) tot[k]+=r.tot[k];
+        state.set('links', {...lk, log:r.log, msg:`${r.tot.added} new, ${r.tot.updated} updated, ${r.tot.skipped} already there. ${r.cals.map(c=>`${c.name}: ${c.n} event${c.n===1?'':'s'}`).join(' · ')}`}); paint(); } }
+    catch(err){ state.set('links', {...lk, failed:true, msg: err.message}); paint(); }
     await finish();
   } finally { loadingNext = false; }
 }

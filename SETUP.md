@@ -50,6 +50,15 @@ In the same worker's **Settings › Variables and Secrets**, add these:
 
 Each day's dinners become one Day Plan activity, such as "Dinner: Tacos, Caesar salad". If you use meal labels in AnyList, only meals labelled Dinner (or Supper) are included; if you don't use labels, every meal that day is. Your AnyList grocery list appears under Lists as "Grocery (AnyList)" and refreshes every few minutes while the app is open. It's read-only, so make changes in AnyList. Both use AnyList's private, unofficial connection, so an AnyList update could break it. If that happens, tell Claude.
 
+### iCloud (and other calendars shared by link)
+1. On your iPhone, open **Calendar › Calendars**, tap the **ⓘ** next to the iCloud calendar, turn on **Public Calendar**, and tap **Share Link… › Copy**. (On a Mac: Calendar app, right-click the calendar › Share Calendar › Public Calendar.)
+2. In the Cloudflare worker's **Settings › Variables and Secrets**, add a **Secret** named `CALENDAR_LINKS`, set to one line per calendar, for example:
+   `iCloud = webcal://p01-caldav.icloud.com/published/2/…`
+   For more calendars, put each on its own line.
+3. Update the worker code (Edit code › paste the latest `inbox-worker/worker.js` › Deploy).
+
+They load with **Load next week now** alongside your other calendars. Anyone who has a share link could view that calendar, so keep the link private; it only lives in your Cloudflare secret.
+
 ### Siri shortcut ("Hey Siri, add to Paperless")
 In the Shortcuts app on your iPhone, create a new shortcut named **Add to Paperless** with four actions:
 1. **Dictate Text**
