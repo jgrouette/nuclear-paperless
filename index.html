@@ -448,18 +448,35 @@ function sortedGroups(){ return [...S.lists.values()].filter(l=>!l.deleted && l.
 function syncWeek(){ const mon = d => addDays(d, -((parseYmd(d).getDay()+6)%7)); S.week = Math.round((parseYmd(mon(S.date)) - parseYmd(mon(today())))/604800000); }
 function weekDays(offset){ const t=today(), dow=(parseYmd(t).getDay()+6)%7, mon=addDays(t,-dow+7*offset); return [0,1,2,3,4,5,6].map(k=>addDays(mon,k)); }
 function openCount(date){ return SECTIONS.reduce((n,s)=>n+inC(dayC(date,s.key),false).length,0) + daySections(date).reduce((n,d)=>n+inC('sec:'+d.id,false).length,0); }
+function pickDate(){
+  const sc = sheet(`<h2>Go to a date</h2>
+    <p class="note">Past days stay saved. Pick any date to open it.</p>
+    <label class="field"><span>Date</span><input type="date" id="pd-date" value="${addDays(today(),-7)}"></label>
+    <div class="row" style="justify-content:space-between;margin-top:12px"><button class="btn sec" data-w="-1">Last week</button>
+      <div class="row"><button class="btn sec" id="pd-cancel">Cancel</button><button class="btn" id="pd-go">Open</button></div></div>`);
+  sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
+  sc.querySelector('#pd-cancel').onclick = () => sc.remove();
+  sc.querySelector('[data-w]').onclick = () => { S.week = -1; S.date = weekDays(-1)[0]; S.view='day'; sc.remove(); render(); };
+  sc.querySelector('#pd-go').onclick = () => { const v = sc.querySelector('#pd-date').value; if (!v) return;
+    S.date = v; S.view = 'day'; syncWeek(); sc.remove(); render(); window.scrollTo(0,0); };
+}
 function navHtml(wide){
   const days = weekDays(S.week||0), t = today();
   const wkLabel = !S.week ? 'This week' : S.week===1 ? 'Next week' : S.week===-1 ? 'Last week' : `Week of ${fmtShort(days[0])}`;
   let o = wide ? `<div class="brand"><img src="icon-180.png" alt="">Nuclear Paperless</div>` : '';
+  const dayBtn = d => { const n=openCount(d), dt=parseYmd(d);
+      return `<button class="nav-item ${S.view==='day'&&S.date===d?'on':''}" data-act="goday" data-d="${d}">
+        <span class="daynum">${dt.getDate()}</span><span class="t">${esc(dt.toLocaleDateString(undefined,{weekday:'long'}))}</span>
+        ${d===t?'<span class="dot" title="Today"></span>':''}<span class="n">${n||''}</span></button>`; };
   o += `<div class="nav-sec"><div class="nav-h"><span>${esc(wkLabel)}</span>
       <button data-act="week" data-n="-1" aria-label="Previous week">${ic('left')}</button>
       <button data-act="week" data-n="1" aria-label="Next week">${ic('right')}</button></div>
-    ${days.map(d=>{ const n=openCount(d), dt=parseYmd(d);
-      return `<button class="nav-item ${S.view==='day'&&S.date===d?'on':''}" data-act="goday" data-d="${d}">
-        <span class="daynum">${dt.getDate()}</span><span class="t">${esc(dt.toLocaleDateString(undefined,{weekday:'long'}))}</span>
-        ${d===t?'<span class="dot" title="Today"></span>':''}<span class="n">${n||''}</span></button>`; }).join('')}
+    ${days.map(dayBtn).join('')}
   </div>`;
+  // Once next week is loaded (or has anything in it), it shows under this week. On Monday it becomes "This week" and last week drops off.
+  if (!S.week){ const nx = weekDays(1);
+    if (S.nextLoaded === nx[0] || nx.some(d=>openCount(d))) o += `<div class="nav-sec"><div class="nav-h"><span>Next week</span></div>${nx.map(dayBtn).join('')}</div>`; }
+  o += `<button class="nav-item add" data-act="pickdate">${ic('cal')}<span class="t">Earlier days and other dates…</span></button>`;
   const nu = inC('unfiled',false).length;
   o += `<div class="nav-sec"><button class="nav-item" data-act="goday" data-d="${t}"><span class="ic" style="color:var(--accent)">${ic('inbox')}</span><span class="t">Not Yet Filed</span><span class="n" style="color:var(--accent);font-weight:700">${nu||''}</span></button></div>`;
   for (const g of sortedGroups()){
@@ -568,6 +585,7 @@ $app.addEventListener('click', async e => {
   else if (a==='editgroup'){ editGroup(S.lists.get(el.dataset.id)); }
   else if (a==='goday'){ S.date = el.dataset.d; S.view='day'; render(); window.scrollTo(0,0); }
   else if (a==='week'){ S.week = (S.week||0) + +el.dataset.n; render(); }
+  else if (a==='pickdate'){ pickDate(); }
   else if (a==='editlist'){ editList(S.lists.get(el.dataset.id)); }
   else if (a==='openlist'){ S.listId = el.dataset.id; S.view='list'; render(); window.scrollTo(0,0); }
   else if (a==='export'){ exportBackup(); }
@@ -1117,7 +1135,8 @@ function openImport(){
 let fridayDue = false;
 async function checkFriday(){
   const d = new Date(); const [ns] = weekBounds('next');
-  const done = (await DB.get('meta','importedWeek'))?.value === ns;
+  const iw = (await DB.get('meta','importedWeek'))?.value; S.nextLoaded = iw ? iw.slice(0,10) : null;
+  const done = iw === ns;
   const dismissed = (await DB.get('meta','fridayDismissed'))?.value === ns;
   const was = fridayDue;
   fridayDue = d.getDay()===5 && !done && !dismissed;
