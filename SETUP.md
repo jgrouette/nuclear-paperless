@@ -51,20 +51,21 @@ In the same worker's **Settings › Variables and Secrets**, add these:
 Each day's dinners become one Day Plan activity, such as "Dinner: Tacos, Caesar salad". If you use meal labels in AnyList, only meals labelled Dinner (or Supper) are included; if you don't use labels, every meal that day is. Your AnyList grocery list appears under Lists as "Grocery (AnyList)" and refreshes every few minutes while the app is open. It's read-only, so make changes in AnyList. Both use AnyList's private, unofficial connection, so an AnyList update could break it. If that happens, tell Claude.
 
 ### Siri shortcut ("Hey Siri, add to Paperless")
-In the Shortcuts app on your iPhone, create a new shortcut named **Add to Paperless** with three actions:
+In the Shortcuts app on your iPhone, create a new shortcut named **Add to Paperless** with four actions:
 1. **Dictate Text**
-2. **Get Contents of URL**
-   - URL: your inbox address followed by `/add`
+2. **URL**: your inbox address followed by `/add` (a separate URL action avoids an "unsupported URL" error)
+3. **Get Contents of URL** (it uses the URL above)
    - Method: POST
-   - Request Body: File, set to the Dictated Text
-3. **Speak Text**: "Added"
+   - Request Body: File, then tap File › Select Variable › Dictated Text
+4. **Speak Text**: "Added"
 
 Say things like "must do call the dentist", "work send the quote tomorrow", "add milk to groceries" or "2 pm site visit on Monday". If you don't name a list, it goes to today's Must Do, or to Day Plan if it starts with a time.
 
 ### Siri reads your lists ("Hey Siri, what's on my list?")
-Create a second shortcut named **What's on my list** with two actions:
-1. **Get Contents of URL**: your inbox address followed by `/read` (method GET)
-2. **Speak Text**: Contents of URL
+Create a second shortcut named **What's on my list** with three actions:
+1. **URL**: your inbox address followed by `/read`
+2. **Get Contents of URL** (method GET, the default)
+3. **Speak Text**: Contents of URL
 
 Variations: add `?day=tomorrow`, `?list=must` or `?list=groceries` to the address, for example a third shortcut called "What's tomorrow". The app refreshes this private copy whenever it's open and online.
 
