@@ -223,7 +223,10 @@ const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;'
 
 /* Containers: "day:YYYY-MM-DD:section" or "list:<id>" */
 const dayC = (date, sec) => `day:${date}:${sec}`;
-const parseC = c => { const p = c.split(':'); return p[0]==='day' ? {type:'day', date:p[1], sec:p[2]} : {type:'list', id:p[1]}; };
+const parseC = c => { const p = c.split(':');
+  if (p[0]==='day') return {type:'day', date:p[1], sec:p[2]};
+  if (p[0]==='sec'){ const ds = S.lists.get(p[1]); return {type:'sec', id:p[1], date: ds ? ds.date : '', name: ds ? ds.name : 'Section'}; }
+  return {type:'list', id:p[1]}; };
 
 /* ---------- Storage (IndexedDB) ---------- */
 const DB = {
@@ -314,6 +317,7 @@ async function softDelete(it){ it.deleted = true; await saveItem(it); }
 function containerName(c){
   const p = parseC(c);
   if (p.type==='day'){ const s = SECTIONS.find(x=>x.key===p.sec); return `${s?s.name:p.sec} · ${relDay(p.date)}`; }
+  if (p.type==='sec') return `${p.name} · ${relDay(p.date)}`;
   const l = S.lists.get(p.id); return l ? l.name : 'List';
 }
 
@@ -373,17 +377,27 @@ function renderDay(){
   if (fridayDue && isToday) out += `<section class="section" style="padding:14px;border-color:var(--accent)"><div class="row"><span style="color:var(--accent)">${ic('cal')}</span><b style="flex:1">It's Friday: load next week's calendar</b></div>
     <p class="note" style="margin:6px 0 10px">Bring next week's Outlook and Gmail events into Day Plan.</p>
     <div class="row"><button class="btn" data-act="loadnext">Load next week</button><button class="btn sec" data-act="fridaylater">Not this week</button></div></section>`;
+  const all = [...SECTIONS.map(x=>dayC(d,x.key)), ...daySections(d).map(x=>'sec:'+x.id)].map(colKey);
+  const allCol = all.every(k=>S.collapsed.has(k));
+  out += `<div class="row" style="justify-content:flex-end;margin:2px 2px -4px"><button class="pill" data-act="collapseall">${allCol?'Expand all':'Collapse all'}</button></div>`;
   for (const s of SECTIONS) out += renderSection(dayC(d,s.key), s.name, s.icon);
+  for (const ds of daySections(d)) out += renderSection('sec:'+ds.id, ds.name, ds.icon||'briefcase',
+    `<button class="iconbtn" style="width:30px;height:30px" data-act="secmenu" data-id="${ds.id}" aria-label="Section options">${ic('dots')}</button>`);
+  out += `<button class="nav-item add" style="justify-content:center;margin:6px 0 10px" data-act="newdaysec">${ic('plus')}<span>Add a section to this day (e.g. a project)</span></button>`;
   return out + '</main>';
 }
 
-function renderSection(c, name, icon){
-  const act = inC(c,false), done = inC(c,true), col = S.collapsed.has(c);
+function colKey(c){ const p = c.split(':'); return p[0]==='day' ? 'std:'+p[2] : c; }
+function isCollapsed(c){ return S.collapsed.has(colKey(c)); }
+function saveCollapsed(){ try { localStorage.setItem('np-collapsed', JSON.stringify([...S.collapsed])); } catch {} }
+try { S.collapsed = new Set(JSON.parse(localStorage.getItem('np-collapsed')||'[]')); } catch {}
+function renderSection(c, name, icon, extra){
+  const act = inC(c,false), done = inC(c,true), col = isCollapsed(c);
   let out = `<section class="section">
     <div class="sec-head" data-act="collapse" data-c="${c}">
       <span class="ic">${ic(icon)}</span><span class="t">${esc(name)}</span>
       <span class="n">${act.length}${done.length?` · ${done.length} done`:''}</span>
-      ${ic(col?'chevr':'chev')}
+      ${extra||''}${ic(col?'chevr':'chev')}
     </div>`;
   if (!col){
     out += `<ul class="items" data-c="${c}">${act.map(itemHtml).join('')}</ul>
@@ -421,11 +435,12 @@ function itemHtml(it){
   </li>`;
 }
 
-function sortedLists(){ return [...S.lists.values()].filter(l=>!l.deleted && l.kind!=='group').sort((a,b)=>a.order-b.order); }
+function daySections(date){ return [...S.lists.values()].filter(l=>!l.deleted && l.kind==='daysec' && (!date || l.date===date)).sort((a,b)=>a.order-b.order); }
+function sortedLists(){ return [...S.lists.values()].filter(l=>!l.deleted && !l.kind).sort((a,b)=>a.order-b.order); }
 function sortedGroups(){ return [...S.lists.values()].filter(l=>!l.deleted && l.kind==='group').sort((a,b)=>a.order-b.order); }
 function syncWeek(){ const mon = d => addDays(d, -((parseYmd(d).getDay()+6)%7)); S.week = Math.round((parseYmd(mon(S.date)) - parseYmd(mon(today())))/604800000); }
 function weekDays(offset){ const t=today(), dow=(parseYmd(t).getDay()+6)%7, mon=addDays(t,-dow+7*offset); return [0,1,2,3,4,5,6].map(k=>addDays(mon,k)); }
-function openCount(date){ return SECTIONS.reduce((n,s)=>n+inC(dayC(date,s.key),false).length,0); }
+function openCount(date){ return SECTIONS.reduce((n,s)=>n+inC(dayC(date,s.key),false).length,0) + daySections(date).reduce((n,d)=>n+inC('sec:'+d.id,false).length,0); }
 function navHtml(wide){
   const days = weekDays(S.week||0), t = today();
   const wkLabel = !S.week ? 'This week' : S.week===1 ? 'Next week' : S.week===-1 ? 'Last week' : `Week of ${fmtShort(days[0])}`;
@@ -510,7 +525,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 0.8</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 0.9</p>
   </main>`;
 }
 
@@ -527,7 +542,11 @@ $app.addEventListener('click', async e => {
   if (a==='tab'){ S.view = el.dataset.v; render(); window.scrollTo(0,0); }
   else if (a==='day'){ S.date = addDays(S.date, +el.dataset.n); syncWeek(); render(); }
   else if (a==='today'){ S.date = today(); syncWeek(); render(); }
-  else if (a==='collapse'){ const c=el.dataset.c; S.collapsed.has(c)?S.collapsed.delete(c):S.collapsed.add(c); render(); }
+  else if (a==='collapse'){ if (e.target.closest('[data-act=secmenu]')) return; const k=colKey(el.dataset.c); S.collapsed.has(k)?S.collapsed.delete(k):S.collapsed.add(k); saveCollapsed(); render(); }
+  else if (a==='collapseall'){ const cs = [...SECTIONS.map(x=>dayC(S.date,x.key)), ...daySections(S.date).map(d=>'sec:'+d.id)].map(colKey);
+    const allCol = cs.every(k=>S.collapsed.has(k)); cs.forEach(k=> allCol ? S.collapsed.delete(k) : S.collapsed.add(k)); saveCollapsed(); render(); }
+  else if (a==='newdaysec'){ editDaySection(null); }
+  else if (a==='secmenu'){ editDaySection(S.lists.get(el.dataset.id)); }
   else if (a==='showdone'){ const c=el.dataset.c; S.showDone.has(c)?S.showDone.delete(c):S.showDone.add(c); render(); }
   else if (a==='check'){ const it=S.items.get(el.dataset.id); const was=it.done; await toggleDone(it); render();
     if (!was) toast('Checked off', async()=>{ await toggleDone(it); render(); }); }
@@ -613,8 +632,9 @@ function destinationOptions(current){
   // Grouped <option>s: today's & tomorrow's sections, plus standing lists
   const t = today(), tm = addDays(t,1);
   let o = '';
-  const dayGroup = (date,label) => `<optgroup label="${label}">${SECTIONS.map(s=>{const c=dayC(date,s.key);return `<option value="${c}" ${c===current?'selected':''}>${s.name}</option>`;}).join('')}</optgroup>`;
+  const dayGroup = (date,label) => `<optgroup label="${label}">${SECTIONS.map(s=>{const c=dayC(date,s.key);return `<option value="${c}" ${c===current?'selected':''}>${s.name}</option>`;}).join('')}${daySections(date).map(d=>`<option value="sec:${d.id}" ${'sec:'+d.id===current?'selected':''}>${esc(d.name)}</option>`).join('')}</optgroup>`;
   const p = parseC(current);
+  if (p.type==='sec' && p.date && p.date!==t && p.date!==tm) o += dayGroup(p.date, relDay(p.date));
   if (p.type==='day' && p.date!==t && p.date!==tm) o += dayGroup(p.date, relDay(p.date));
   o += dayGroup(t,'Today') + dayGroup(tm,'Tomorrow');
   const ls = sortedLists();
@@ -718,6 +738,46 @@ function editList(l, groupId){
   setTimeout(()=>sc.querySelector('#l-name').focus(),50);
 }
 
+/* ---------- Custom sections on a day (projects) ---------- */
+function editDaySection(ds){
+  const isNew = !ds; let icon = ds ? (ds.icon||'briefcase') : 'briefcase';
+  const n = ds ? inC('sec:'+ds.id,false).length : 0;
+  const sc = sheet(`<h2>${isNew?'New section for '+esc(relDay(S.date)):'Section'}</h2>
+    <label class="field"><span>Name</span><input id="d-name" value="${esc(ds?ds.name:'')}" placeholder="e.g. Holiday Show load-in"></label>
+    <div class="field"><span>Icon</span><div class="iconpick">${LIST_ICONS.map(k=>`<button data-ic="${k}" class="${k===icon?'on':''}">${ic(k)}</button>`).join('')}</div></div>
+    ${isNew?'':`<div class="field"><span>Move this section${n?` and its ${n} open activit${n>1?'ies':'y'}`:''} to</span>
+      <div class="row"><button class="btn sec" data-mv="-1">‹ Day before</button><button class="btn sec" data-mv="1">Day after ›</button><button class="btn sec" data-mv="today">Today</button><button class="btn sec" data-mv="tomorrow">Tomorrow</button></div>
+      <div class="row" style="margin-top:8px"><input type="date" id="d-date" value="${ds.date}" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)"><button class="btn sec" data-mv="pick">Move to date</button></div></div>`}
+    <div class="row" style="margin-top:16px;justify-content:space-between">
+      ${isNew?'<span></span>':'<button class="btn danger" id="d-del">Delete section</button>'}
+      <div class="row"><button class="btn sec" id="d-cancel">Cancel</button><button class="btn" id="d-save">Save</button></div></div>`);
+  sc.querySelector('.iconpick').addEventListener('click', e => { const b=e.target.closest('[data-ic]'); if(!b) return;
+    icon=b.dataset.ic; sc.querySelectorAll('[data-ic]').forEach(x=>x.classList.toggle('on',x===b)); });
+  sc.addEventListener('click', async e => {
+    if (e.target===sc) return sc.remove();
+    const mv = e.target.closest('[data-mv]'); if (!mv) return;
+    const v = mv.dataset.mv; const to = v==='today' ? today() : v==='tomorrow' ? addDays(today(),1) : v==='pick' ? sc.querySelector('#d-date').value : addDays(ds.date, +v);
+    if (!to) return;
+    await moveDaySection(ds, to); sc.remove(); S.date = to; syncWeek(); render(); toast(`Moved "${ds.name}" to ${relDay(to)}`);
+  });
+  sc.querySelector('#d-cancel').onclick = () => sc.remove();
+  if (!isNew) sc.querySelector('#d-del').onclick = async () => {
+    if (!(await ask(`Delete "${ds.name}"${n?` and its ${n} open activit${n>1?'ies':'y'}`:''}?`,'Delete'))) return;
+    for (const it of live().filter(i=>i.container==='sec:'+ds.id)) await softDelete(it);
+    ds.deleted = true; await saveList(ds); sc.remove(); render(); };
+  sc.querySelector('#d-save').onclick = async () => {
+    const name = sc.querySelector('#d-name').value.trim(); if (!name) return;
+    if (isNew) await saveList({id:uid(), kind:'daysec', name, icon, date:S.date, order:daySections(S.date).length, createdAt:Date.now()});
+    else { ds.name = name; ds.icon = icon; await saveList(ds); }
+    sc.remove(); render();
+  };
+  setTimeout(()=>sc.querySelector('#d-name').focus(),50);
+}
+async function moveDaySection(ds, date){
+  // The activities live in the section itself, so they travel with it.
+  ds.date = date; ds.order = daySections(date).filter(x=>x.id!==ds.id).length; delete ds.closed; await saveList(ds);
+}
+
 /* ---------- End-of-day review (forced) ---------- */
 let reviewOpen = false;
 function unfinishedPast(){
@@ -725,16 +785,26 @@ function unfinishedPast(){
   return live().filter(i => !i.done && i.container.startsWith('day:') && parseC(i.container).date < t)
     .sort((a,b)=> a.container.localeCompare(b.container) || a.order-b.order);
 }
+function pastSections(){
+  const t = today();
+  return daySections().filter(d => d.date < t && !d.closed && inC('sec:'+d.id,false).length);
+}
 function runReview(manual){
   if (reviewOpen) return;
-  const list = unfinishedPast();
-  if (!list.length){ if (manual) toast('Nothing left unfinished from earlier days'); return; }
+  const list = unfinishedPast(), secs = pastSections();
+  if (!list.length && !secs.length){ if (manual) toast('Nothing left unfinished from earlier days'); return; }
   reviewOpen = true;
   const t = today();
   const opts = `<option value="">Choose where it goes…</option>` + destinationOptions(dayC(t,'__none')).replace(/ selected/g,'')
     + `<option value="__drop">Drop it (no longer needed)</option>`;
   const sc = sheet(`<h2>Unfinished from earlier</h2>
     <p class="note">Every activity needs a new home before you continue.</p>
+    ${secs.length?`<div class="note" style="margin-top:10px;font-weight:600">Sections (they move with all their activities)</div>`:''}
+    <div id="r-secs">${secs.map(d=>`<div class="tri" data-sec="${d.id}"><div class="t">${ic(d.icon||'briefcase')} ${esc(d.name)}</div>
+        <div class="from">${inC('sec:'+d.id,false).length} open · ${esc(fmtShort(d.date))}</div>
+        <div class="row"><select data-r="sdest"><option value="">Choose where it goes…</option><option value="today">Move to today</option><option value="tomorrow">Move to tomorrow</option><option value="__date">Another day…</option><option value="__keep">Leave it on ${esc(fmtShort(d.date))}</option></select></div>
+        <div class="row r-date" style="display:none;margin-top:8px"><input type="date" data-r="sdate" value="${addDays(t,2)}"></div></div>`).join('')}</div>
+    ${list.length&&secs.length?`<div class="note" style="margin-top:10px;font-weight:600">Activities</div>`:''}
     <div id="r-list">${list.map(it=>{ const p=parseC(it.container); const s=SECTIONS.find(x=>x.key===p.sec);
       return `<div class="tri" data-id="${it.id}"><div class="t">${esc(it.title)}</div>
         <div class="from">${esc(s?s.name:'')} · ${esc(fmtShort(p.date))}</div>
@@ -744,13 +814,20 @@ function runReview(manual){
     <div class="row" style="margin-top:12px;justify-content:space-between">
       <select id="r-all" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)"><option value="">Set all to…</option>${opts.replace('<option value="">Choose where it goes…</option>','')}</select>
       <button class="btn" id="r-go" disabled>Done</button></div>`);
-  const rows = [...sc.querySelectorAll('.tri')];
-  const check = () => { sc.querySelector('#r-go').disabled = !rows.every(r=>r.querySelector('[data-r=dest]').value); };
+  const rows = [...sc.querySelectorAll('.tri[data-id]')], srows = [...sc.querySelectorAll('.tri[data-sec]')];
+  const check = () => { sc.querySelector('#r-go').disabled = !rows.every(r=>r.querySelector('[data-r=dest]').value) || !srows.every(r=>r.querySelector('[data-r=sdest]').value); };
+  srows.forEach(r => r.querySelector('[data-r=sdest]').addEventListener('change', e => { r.querySelector('.r-date').style.display = e.target.value==='__date'?'flex':'none'; check(); }));
+  if (!rows.length) sc.querySelector('#r-all').style.visibility = 'hidden';
   const sync = r => { r.querySelector('.r-date').style.display = r.querySelector('[data-r=dest]').value==='__date'?'flex':'none'; };
   rows.forEach(r => r.querySelector('[data-r=dest]').addEventListener('change', ()=>{ sync(r); check(); }));
   sc.querySelector('#r-all').addEventListener('change', e => { if (!e.target.value) return;
     rows.forEach(r=>{ r.querySelector('[data-r=dest]').value=e.target.value; sync(r); }); check(); });
   sc.querySelector('#r-go').onclick = async () => {
+    for (const r of srows){
+      const d = S.lists.get(r.dataset.sec), v = r.querySelector('[data-r=sdest]').value;
+      if (v==='__keep'){ d.closed = true; await saveList(d); continue; }
+      await moveDaySection(d, v==='today' ? t : v==='tomorrow' ? addDays(t,1) : (r.querySelector('[data-r=sdate]').value || addDays(t,1)));
+    }
     for (const r of rows){
       const it = S.items.get(r.dataset.id); let dest = r.querySelector('[data-r=dest]').value;
       if (dest==='__drop'){ await softDelete(it); continue; }
@@ -1327,7 +1404,9 @@ function resolveDay(word){
 }
 const SECTION_WORDS = [['plan',/^(day ?plan|plan|schedule|calendar)$/],['work',/^work$/],['must',/^(must( do)?|urgent)$/],['should',/^(should( do)?)$/],['want',/^(want( to do)?|wants?)$/]];
 function matchSection(s){ s = String(s||'').toLowerCase().trim(); for (const [k,re] of SECTION_WORDS) if (re.test(s)) return k; return null; }
-function matchList(s){ s = String(s||'').toLowerCase().replace(/\s+list$/,'').trim(); return s ? sortedLists().find(l=>l.name.toLowerCase()===s) : null; }
+function matchList(s){ s = String(s||'').toLowerCase().replace(/\s+(list|section|project)$/,'').trim(); if (!s) return null;
+  return sortedLists().find(l=>l.name.toLowerCase()===s)
+    || daySections().filter(d=>d.date>=today() && d.name.toLowerCase()===s).sort((a,b)=>a.date.localeCompare(b.date))[0] || null; }
 function parseVoice(entry){
   // Works out where a spoken activity goes. Examples:
   //  "must do call the dentist", "work: send the quote tomorrow", "add milk to groceries", "2pm site visit on Monday"
@@ -1347,7 +1426,7 @@ function parseVoice(entry){
   }
   const [title, ...more] = text.split('\n');
   if (!section && !list) section = parseTime(title) ? 'plan' : 'must';
-  return {container: list ? 'list:'+list.id : dayC(day||today(), section), title: title.trim(), notes: more.join('\n').trim()};
+  return {container: list ? (list.kind==='daysec' ? 'sec:' : 'list:')+list.id : dayC(day||today(), section), title: title.trim(), notes: more.join('\n').trim()};
 }
 async function inboxUrl(){ return (await DB.get('meta','inboxUrl'))?.value || ''; }
 let draining = false;

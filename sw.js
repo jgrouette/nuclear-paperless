@@ -1,5 +1,5 @@
 // Offline cache: app shell is served cache-first, refreshed in the background.
-const CACHE = 'nuclear-paperless-v3';
+const CACHE = 'nuclear-paperless-v4';
 const SHELL = ['./', 'index.html', 'manifest.json', 'favicon-64.png', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
