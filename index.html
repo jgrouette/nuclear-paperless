@@ -266,8 +266,8 @@ const live = () => [...S.items.values()].filter(i => !i.deleted);
 const inC = (c, done) => live().filter(i => i.container===c && !!i.done===!!done)
   .sort((a,b) => done ? (b.doneAt||0)-(a.doneAt||0) : a.order-b.order);
 
-async function saveItem(it){ it.updatedAt = Date.now(); S.items.set(it.id,it); await DB.put('items',it); scheduleSync(); }
-async function saveList(l){ l.updatedAt = Date.now(); S.lists.set(l.id,l); await DB.put('lists',l); scheduleSync(); }
+async function saveItem(it){ it.updatedAt = Date.now(); S.items.set(it.id,it); await DB.put('items',it); scheduleSync(); scheduleSnapshot(); }
+async function saveList(l){ l.updatedAt = Date.now(); S.lists.set(l.id,l); await DB.put('lists',l); scheduleSync(); scheduleSnapshot(); }
 function nextOrder(c){ const a = inC(c,false); return a.length ? Math.max(...a.map(i=>i.order))+1 : 0; }
 
 async function addItem(container, title, extra={}){
@@ -513,7 +513,7 @@ function renderSettings(){
   </section>
   <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('people')}</span><span class="t">Add by voice (Siri &amp; Claude)</span></div>
-    <p class="note">Say "Hey Siri, add to Nuclear Paperless", then e.g. "must do call the dentist", "work send the quote tomorrow" or "add milk to groceries". With no list named, it goes to today's Must Do, or Day Plan if it starts with a time.</p>
+    <p class="note">Say "Hey Siri, add to my list", then e.g. "must do call the dentist", "work send the quote tomorrow" or "add milk to groceries". With no list named, it goes to today's Must Do, or Day Plan if it starts with a time. Ask "Hey Siri, what's on my list?" to hear today read out.</p>
     <button class="btn sec" data-act="inbox">Set inbox address…</button>
   </section>
   <section class="section" style="padding:14px">
@@ -1332,7 +1332,7 @@ async function syncNow(interactive){
       }
       break;
     }
-    S.sync = {state:'ok', at:Date.now(), msg:''};
+    S.sync = {state:'ok', at:Date.now(), msg:''}; scheduleSnapshot();
     if (S.view!=='settings' || !document.querySelector('.sheet')) render();
   } catch(e){
     S.sync = {state: e instanceof NeedsSignIn ? 'signin' : 'error', at:S.sync.at, msg:e.message};
@@ -1448,6 +1448,21 @@ async function drainInbox(){
     render(); toast(`${items.length} new from Siri / Claude`);
   } catch {} finally { draining = false; }
 }
+/* Read-aloud: leave a private copy of the coming week's open activities in the voice inbox */
+function speakable(t){ return String(t||'').replace(/^(\d{1,2}):(\d{2}) (AM|PM) - /, (_,h,m,ap)=>`${h}${m==='00'?'':':'+m} ${ap}, `).replace(/ \/ /g,', '); }
+async function pushSnapshot(){
+  const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || !navigator.onLine) return;
+  const days = {};
+  for (let k=0;k<8;k++){ const d = addDays(today(),k);
+    const sections = [...SECTIONS.map(x=>({key:x.key, name:x.name, c:dayC(d,x.key)})), ...daySections(d).map(x=>({key:'sec', name:x.name, c:'sec:'+x.id}))]
+      .map(x=>({key:x.key, name:x.name, items: inC(x.c,false).map(i=>speakable(i.title))}));
+    days[d] = {sections};
+  }
+  const lists = sortedLists().map(l=>({name:l.name, items: inC('list:'+l.id,false).map(i=>i.title)}));
+  const body = JSON.stringify({at:new Date().toLocaleString(), tz:Intl.DateTimeFormat().resolvedOptions().timeZone, days, lists});
+  try { await fetch(base + '/snapshot', {method:'POST', headers:{'Content-Type':'application/json'}, body}); } catch {}
+}
+let snapTimer; function scheduleSnapshot(){ clearTimeout(snapTimer); snapTimer = setTimeout(pushSnapshot, 4000); }
 async function editInbox(){
   const cur = await inboxUrl();
   const sc = sheet(`<h2>Voice inbox</h2>
@@ -1458,7 +1473,7 @@ async function editInbox(){
   sc.querySelector('#i-save').onclick = async () => {
     const v = sc.querySelector('#i-url').value.trim();
     if (v && !/^https:\/\/[^\s]+$/.test(v)) return toast('That doesn\'t look like a web address');
-    await DB.put('meta',{key:'inboxUrl', value:v}); sc.remove(); render(); drainInbox(); };
+    await DB.put('meta',{key:'inboxUrl', value:v}); sc.remove(); render(); drainInbox(); pushSnapshot(); };
 }
 
 /* ---------- Backup ---------- */
@@ -1516,7 +1531,7 @@ function onWake(){
   if (t!==lastDay){ if (S.date===lastDay) S.date=t; lastDay=t; render(); }
   runReview(false); checkFriday();
   if (cloudReady() && !document.hidden) syncNow(false);
-  if (!document.hidden) drainInbox();
+  if (!document.hidden){ drainInbox(); scheduleSnapshot(); }
 }
 (async () => {
   try { await DB.open(); await load(); await seed(); }
@@ -1525,7 +1540,7 @@ function onWake(){
   try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}
   await checkFriday(); render(); runReview(false);
   if (cloudReady()){ syncNow(false); autoFriday(); addEventListener('online', ()=>syncNow(false)); }
-  drainInbox(); addEventListener('online', drainInbox);
+  drainInbox(); scheduleSnapshot(); addEventListener('online', ()=>{ drainInbox(); scheduleSnapshot(); });
   document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) onWake(); });
   setInterval(onWake, 60000);
   try { if ('serviceWorker' in navigator && location.protocol!=='file:'){

@@ -4,7 +4,9 @@
 //   POST /<KEY>/add        {"text":"must do call the dentist","list":"must","date":"tomorrow"}  (Siri Shortcut)
 //   GET  /<KEY>/pending    -> waiting activities (Nuclear Paperless)
 //   POST /<KEY>/ack        {"ids":[...]} -> remove collected ones (Nuclear Paperless)
-//   POST /<KEY>/mcp        Claude custom connector (MCP, tool "add_to_nuclear_paperless")
+//   POST /<KEY>/snapshot   private copy of the coming week's lists (Nuclear Paperless, after each sync)
+//   GET  /<KEY>/read       today's lists as text for Siri to speak  (?day=tomorrow, ?list=must|groceries|…)
+//   POST /<KEY>/mcp        Claude custom connector (MCP, tools "add_to_nuclear_paperless" and "read_nuclear_paperless")
 // Setup: KV namespace bound as INBOX, secret SECRET_KEY (a long random string).
 
 const CORS = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Accept,Mcp-Session-Id,Mcp-Protocol-Version'};
@@ -31,6 +33,52 @@ const TOOL = {
     required:['text']},
 };
 
+// ---- Reading lists back (Siri / Claude) ----
+function localDate(tz, plusDays=0){
+  const d = new Date(Date.now() + plusDays*86400000);
+  return new Intl.DateTimeFormat('en-CA', {timeZone: tz || 'America/Toronto', year:'numeric', month:'2-digit', day:'2-digit'}).format(d);
+}
+const WD = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+function pickDay(snap, day){
+  const w = String(day||'today').toLowerCase();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(w)) return w;
+  if (w==='tomorrow') return localDate(snap.tz, 1);
+  const i = WD.findIndex(d=>w.startsWith(d.slice(0,3)));
+  if (i>=0){ for (let k=0;k<8;k++){ const ds = localDate(snap.tz,k); if (new Date(ds+'T12:00:00Z').getUTCDay()===i) return ds; } }
+  return localDate(snap.tz, 0);
+}
+const spokenList = arr => arr.length<=1 ? (arr[0]||'') : arr.slice(0,-1).join('; ') + '; and ' + arr[arr.length-1];
+function speak(snap, day, list){
+  if (!snap) return 'Your lists have not been shared yet. Open Nuclear Paperless once while online.';
+  const q = String(list||'').toLowerCase().replace(/\s+(list|section)$/,'').trim();
+  if (q){
+    const st = (snap.lists||[]).find(l=>l.name.toLowerCase()===q);
+    if (st) return st.items.length ? `${st.name}: ${spokenList(st.items)}.` : `${st.name} is empty.`;
+  }
+  const date = pickDay(snap, day), d = (snap.days||{})[date];
+  const when = date===localDate(snap.tz,0) ? 'Today' : date===localDate(snap.tz,1) ? 'Tomorrow' : new Date(date+'T12:00:00Z').toLocaleDateString('en-CA',{weekday:'long', timeZone:'UTC'});
+  if (!d) return `${when} has nothing on it yet.`;
+  const secs = d.sections || [];
+  if (q){
+    const key = /^(day ?plan|plan|schedule)$/.test(q)?'plan':/^work$/.test(q)?'work':/^must/.test(q)?'must':/^should/.test(q)?'should':/^want/.test(q)?'want':null;
+    const sec = secs.find(x=> key ? x.key===key : x.name.toLowerCase()===q);
+    if (sec) return sec.items.length ? `${when}, ${sec.name}: ${spokenList(sec.items)}.` : `${when}, ${sec.name} is clear.`;
+  }
+  const parts = [], counts = [];
+  for (const x of secs){
+    if (!x.items.length) continue;
+    if (x.key==='should' || x.key==='want') counts.push(`${x.items.length} ${x.name}`);
+    else parts.push(`${x.name}: ${spokenList(x.items)}.`);
+  }
+  if (!parts.length && !counts.length) return `${when} is clear. Nothing open.`;
+  return `${when}. ${parts.join(' ')}${counts.length?` Also ${spokenList(counts)}.`:''}`;
+}
+const READ_TOOL = {
+  name: 'read_nuclear_paperless',
+  description: "Read Jason's open activities from his Nuclear Paperless to-do app. day: today, tomorrow, a weekday or YYYY-MM-DD (default today). list: optionally one list (Day Plan, Work, Must Do, Should Do, Want to Do, a project section, or a standing list like Groceries).",
+  inputSchema: {type:'object', properties:{day:{type:'string'}, list:{type:'string'}}},
+};
+
 async function mcp(req, env){
   const msg = await req.json().catch(()=>null);
   if (!msg) return json({jsonrpc:'2.0', id:null, error:{code:-32700, message:'Parse error'}}, 400);
@@ -39,7 +87,11 @@ async function mcp(req, env){
     if (m.method === 'initialize') return {jsonrpc:'2.0', id:m.id, result:{protocolVersion: m.params?.protocolVersion || '2025-06-18',
       capabilities:{tools:{}}, serverInfo:{name:'nuclear-paperless-inbox', version:'1.0.0'}}};
     if (m.method === 'ping') return {jsonrpc:'2.0', id:m.id, result:{}};
-    if (m.method === 'tools/list') return {jsonrpc:'2.0', id:m.id, result:{tools:[TOOL]}};
+    if (m.method === 'tools/list') return {jsonrpc:'2.0', id:m.id, result:{tools:[TOOL, READ_TOOL]}};
+    if (m.method === 'tools/call' && m.params?.name === READ_TOOL.name){
+      const a = m.params.arguments || {}; const snap = JSON.parse(await env.INBOX.get('snapshot') || 'null');
+      return {jsonrpc:'2.0', id:m.id, result:{content:[{type:'text', text: speak(snap, a.day, a.list) + (snap?.at ? ` (as of ${snap.at})` : '')}]}};
+    }
     if (m.method === 'tools/call' && m.params?.name === TOOL.name){
       const a = m.params.arguments || {};
       const e = await add(env, {text: a.details ? `${a.text}\n${a.details}` : a.text, list:a.list, date:a.date, source:'Claude'});
@@ -79,6 +131,14 @@ export default {
       const {ids=[]} = await req.json().catch(()=>({}));
       await Promise.all(ids.slice(0,500).map(id => env.INBOX.delete('item:'+id)));
       return json({ok:true, removed:ids.length});
+    }
+    if (action === 'snapshot' && req.method === 'POST'){
+      const body = await req.text(); if (body.length > 200000) return json({ok:false, message:'Too large'}, 413);
+      await env.INBOX.put('snapshot', body); return json({ok:true});
+    }
+    if (action === 'read' && req.method === 'GET'){
+      const u = new URL(req.url); const snap = JSON.parse(await env.INBOX.get('snapshot') || 'null');
+      return new Response(speak(snap, u.searchParams.get('day'), u.searchParams.get('list')), {headers:{'Content-Type':'text/plain; charset=utf-8', ...CORS}});
     }
     if (action === 'mcp'){
       if (req.method === 'POST') return mcp(req, env);

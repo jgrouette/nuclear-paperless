@@ -45,7 +45,7 @@ Google shows a one-time "Google hasn't verified this app" screen. That's expecte
 6. In Nuclear Paperless, go to Settings › Add by voice › Set inbox address and paste that address. Do this on any one device.
 
 ### Siri shortcut ("Hey Siri, add to Nuclear Paperless")
-In the Shortcuts app on your iPhone, create a new shortcut named **Add to Nuclear Paperless** with three actions:
+In the Shortcuts app on your iPhone, create a new shortcut named **Add to my list** with three actions:
 1. **Dictate Text**
 2. **Get Contents of URL**
    - URL: your inbox address followed by `/add`
@@ -55,10 +55,17 @@ In the Shortcuts app on your iPhone, create a new shortcut named **Add to Nuclea
 
 Say things like "must do call the dentist", "work send the quote tomorrow", "add milk to groceries" or "2 pm site visit on Monday". If you don't name a list, it goes to today's Must Do, or to Day Plan if it starts with a time.
 
+### Siri reads your lists ("Hey Siri, what's on my list?")
+Create a second shortcut named **What's on my list** with two actions:
+1. **Get Contents of URL**: your inbox address followed by `/read` (method GET)
+2. **Speak Text**: Contents of URL
+
+Variations: add `?day=tomorrow`, `?list=must` or `?list=groceries` to the address, for example a third shortcut called "What's tomorrow". The app refreshes this private copy whenever it's open and online.
+
 ### Claude and Claude Duet
 In Claude, go to **Customize › Connectors › Add custom connector**:
 - Name: Nuclear Paperless
 - URL: your inbox address followed by `/mcp`
 - Authentication: **No sign-in** (the secret key in the address is the protection)
 
-Then you can say "add confirm crew times to my Holiday Show list in Nuclear Paperless".
+Then you can say "add confirm crew times to my Holiday Show list in Nuclear Paperless" or "what's on my Must Do today?".
