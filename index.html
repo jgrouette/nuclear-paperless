@@ -1282,17 +1282,18 @@ async function fetchEvents(acc, cal, from, to, interactive){
 function accLabel(acc){ return acc.type==='g' ? 'Gmail' : acc.kind==='work' ? 'Outlook (work)' : 'Outlook'; }
 async function loadCalendars(from, to, interactive, only){
   // Pulls every chosen calendar from every connected account (or just the ones given) into Day Plan.
-  const tot = {added:0, updated:0, skipped:0}, problems = [];
+  const tot = {added:0, updated:0, skipped:0}, problems = [], cals = [];
   for (const acc of only || await getAccounts()){
     try {
       if (!acc.calendars){ acc.calendars = await listCalendars(acc, interactive); await saveAccount(acc); }
       for (const cal of acc.calendars.filter(c=>c.on)){
         const occ = (await fetchEvents(acc, cal, from, to, interactive)).sort((a,b)=>a.day.localeCompare(b.day)||(a.mins??-1)-(b.mins??-1));
         const r = await importOccurrences(occ, `${accLabel(acc)}: ${cal.name}`); for (const k in tot) tot[k]+=r[k];
+        cals.push({acc:acc.id, name:cal.name, n:occ.length});
       }
     } catch(e){ problems.push({acc, needsSignIn: e instanceof NeedsSignIn, msg:e.message}); }
   }
-  return {tot, problems};
+  return {tot, problems, cals};
 }
 async function autoFriday(){
   // Friday morning: quietly load next week from connected calendars if not done yet.
@@ -1309,8 +1310,8 @@ async function loadNextWeekInteractive(){
   // Shows progress in a panel. Accounts whose sign-in has expired (Gmail needs this about hourly) get a
   // "Sign in again" button, so the sign-in window opens straight from your tap and isn't blocked.
   if (loadingNext) return; loadingNext = true;
-  const [ns, ne] = weekBounds('next');
-  const sc = sheet(`<h2>Loading next week</h2><p class="note">Week of ${esc(fmtShort(ns))}</p><div id="ln-rows" style="margin:10px 0"></div>
+  const [ns, ne] = weekBounds('next'), from = today(); // the rest of this week too, so nothing is missed
+  const sc = sheet(`<h2>Loading your calendars</h2><p class="note">${esc(fmtShort(from))} to ${esc(fmtShort(ne))}</p><div id="ln-rows" style="margin:10px 0"></div>
     <div class="row" style="justify-content:flex-end"><button class="btn" id="ln-close">Close</button></div>`);
   const rowsEl = sc.querySelector('#ln-rows');
   sc.querySelector('#ln-close').onclick = () => sc.remove();
@@ -1318,18 +1319,20 @@ async function loadNextWeekInteractive(){
   const paint = () => { rowsEl.innerHTML = [...state.values()].map(r => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line);gap:10px">
       <div style="flex:1"><b>${esc(accLabel(r.acc))}</b> <span class="note">${esc(r.acc.email)}</span><div class="note">${esc(r.msg)}</div></div>
       ${r.needsSignIn?`<button class="btn sec" data-re="${esc(r.acc.id)}">Sign in again</button>`:''}</div>`).join('')
-      + `<p style="margin:10px 0 0"><b>${tot.added} new, ${tot.updated} updated</b> in next week's Day Plan.</p>`; };
+      + `<p style="margin:10px 0 0"><b>${tot.added} new, ${tot.updated} updated</b> in your Day Plans.</p>`; };
   const finish = async () => {
     if (![...state.values()].some(r=>r.needsSignIn||r.failed)){ await DB.put('meta',{key:'importedWeek',value:ns}); S.calProblem=false; }
     await checkFriday(); render();
   };
   const runOne = async (acc, interactive) => {
     state.set(acc.id, {acc, msg:'Loading…'}); paint();
-    const {tot:t, problems} = await loadCalendars(ns, ne, interactive, [acc]);
+    const {tot:t, problems, cals} = await loadCalendars(from, ne, interactive, [acc]);
+    const off = (acc.calendars||[]).filter(c=>!c.on).length;
+    const detail = cals.length ? cals.map(c=>`${c.name}: ${c.n} event${c.n===1?'':'s'}`).join(' · ') : 'No calendars ticked in Settings';
     for (const k in tot) tot[k]+=t[k];
     const pr = problems[0];
     state.set(acc.id, pr ? {acc, needsSignIn: pr.needsSignIn || /sign-in|blocked|closed/i.test(pr.msg), failed:true, msg: pr.needsSignIn ? 'Sign-in expired. Tap Sign in again.' : pr.msg}
-                         : {acc, msg:`Done: ${t.added} new, ${t.updated} updated`});
+                         : {acc, msg:`${t.added} new, ${t.updated} updated. ${detail}${off?` (${off} calendar${off>1?'s':''} not ticked)`:''}`});
     paint();
   };
   rowsEl.addEventListener('click', async e => {
