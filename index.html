@@ -1374,7 +1374,7 @@ async function loadNextWeekInteractive(){
   const paint = () => { rowsEl.innerHTML = [...state.values()].map(r => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line);gap:10px">
       <div style="flex:1"><b>${esc(accLabel(r.acc))}</b> <span class="note">${esc(r.acc.email)}</span><div class="note">${esc(r.msg)}</div></div>
       ${r.needsSignIn?`<button class="btn sec" data-re="${esc(r.acc.id)}">Sign in again</button>`:''}</div>`).join('')
-      + `<p style="margin:10px 0 0"><b>${tot.added} new, ${tot.updated} updated</b> in your Day Plans.</p>`; };
+      + `<p style="margin:10px 0 0"><b>${tot.added} new, ${tot.updated} updated</b> in your Day Plans${tot.skipped?`, ${tot.skipped} already there`:''}.</p>`; };
   const finish = async () => {
     if (![...state.values()].some(r=>r.needsSignIn||r.failed)){ await DB.put('meta',{key:'importedWeek',value:ns}); S.calProblem=false; }
     await checkFriday(); render();
@@ -1387,7 +1387,7 @@ async function loadNextWeekInteractive(){
     for (const k in tot) tot[k]+=t[k];
     const pr = problems[0];
     state.set(acc.id, pr ? {acc, needsSignIn: pr.needsSignIn || /sign-in|blocked|closed/i.test(pr.msg), failed:true, msg: pr.needsSignIn ? 'Sign-in expired. Tap Sign in again.' : pr.msg}
-                         : {acc, msg:`${t.added} new, ${t.updated} updated. ${detail}${off?` (${off} calendar${off>1?'s':''} not ticked)`:''}`});
+                         : {acc, msg:`${t.added} new, ${t.updated} updated, ${t.skipped} already there. ${detail}${off?` (${off} calendar${off>1?'s':''} not ticked)`:''}`});
     paint();
   };
   rowsEl.addEventListener('click', async e => {
