@@ -1,0 +1,64 @@
+# Nuclear Paperless setup
+
+Nuclear Paperless is hosted for free at **https://jgrouette.github.io/nuclear-paperless/**. Everything below is a one-time setup. Your lists and photos never go to GitHub: they stay on your devices and in your own OneDrive.
+
+## 1. Microsoft: sign-in, OneDrive backup, Outlook calendars (about 10 minutes)
+
+Since mid-2024, Microsoft requires new app registrations to live in a "directory". The free way to get one with a personal account is a free Azure account. Azure may ask for a card to verify your identity, but registering an app costs nothing.
+
+1. Go to https://portal.azure.com and sign in with your **personal** Microsoft account. If you're asked to, create a free account.
+2. Search for **App registrations**, then click **New registration**.
+3. Fill it in:
+   - Name: `Nuclear Paperless`
+   - Supported account types: **Accounts in any organizational directory and personal Microsoft accounts**
+   - Redirect URI: platform **Single-page application (SPA)**, address `https://jgrouette.github.io/nuclear-paperless/`
+4. Click **Register**, then copy the **Application (client) ID** and send it to Claude.
+
+Your Stagevision work calendar uses the same app. The first time you click "Connect Stagevision Outlook", Stagevision's Microsoft 365 may say an admin has to approve it. If so, forward that screen to IT. Until they approve it, use Settings › Import calendar file.
+
+## 2. Google: your Gmail calendars (about 10 minutes)
+
+1. Go to https://console.cloud.google.com and create a project named `Nuclear Paperless`.
+2. Under **APIs & Services › Library**, enable the **Google Calendar API**.
+3. Under **Google Auth Platform**, set it up:
+   - App name `Nuclear Paperless`, with your email as support and contact email
+   - Audience: **External**
+   - Data access: add the scope `.../auth/calendar.readonly`
+   - Audience › Test users: add every Gmail address you'll connect
+4. Under **Clients**, create a client:
+   - Type **Web application**
+   - Authorised JavaScript origin: `https://jgrouette.github.io`
+   - Authorised redirect URI: `https://jgrouette.github.io/nuclear-paperless/`
+5. Copy the **Client ID** and send it to Claude.
+
+Google shows a one-time "Google hasn't verified this app" screen. That's expected for an app only you use, so click Continue. While the app is in Testing, Google asks you to approve it again every 7 days.
+
+## 3. Voice inbox for Siri and Claude (about 10 minutes)
+
+1. Sign up for free at https://dash.cloudflare.com/sign-up. No card is needed.
+2. Go to **Storage & Databases › KV** and create a namespace called `nuclear-paperless-inbox`.
+3. Go to **Workers & Pages › Create › Worker**, name it `nuclear-paperless-inbox`, and deploy it. Then click **Edit code**, replace everything with the contents of `inbox-worker/worker.js`, and deploy again.
+4. In the worker's **Settings**:
+   - **Bindings:** add a KV namespace binding with variable name `INBOX`, pointing at `nuclear-paperless-inbox`.
+   - **Variables and Secrets:** add a **Secret** named `SECRET_KEY`, set to a long random password. A password generator works well. Keep it private.
+5. Your inbox address is `https://nuclear-paperless-inbox.<your-subdomain>.workers.dev/<SECRET_KEY>`.
+6. In Nuclear Paperless, go to Settings › Add by voice › Set inbox address and paste that address. Do this on any one device.
+
+### Siri shortcut ("Hey Siri, add to Nuclear Paperless")
+In the Shortcuts app on your iPhone, create a new shortcut named **Add to Nuclear Paperless** with three actions:
+1. **Dictate Text**
+2. **Get Contents of URL**
+   - URL: your inbox address followed by `/add`
+   - Method: POST
+   - Request Body: File, set to the Dictated Text
+3. **Speak Text**: "Added"
+
+Say things like "must do call the dentist", "work send the quote tomorrow", "add milk to groceries" or "2 pm site visit on Monday". If you don't name a list, it goes to today's Must Do, or to Day Plan if it starts with a time.
+
+### Claude and Claude Duet
+In Claude, go to **Customize › Connectors › Add custom connector**:
+- Name: Nuclear Paperless
+- URL: your inbox address followed by `/mcp`
+- Authentication: **No sign-in** (the secret key in the address is the protection)
+
+Then you can say "add confirm crew times to my Holiday Show list in Nuclear Paperless".

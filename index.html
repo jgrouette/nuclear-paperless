@@ -1,0 +1,1388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16181d" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Nuclear PL">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Nuclear Paperless</title>
+<meta name="claude:search" content="A daily planner and checklist app. Each day has five lists (Day Plan, Work, Must Do, Should Do, Want to Do); activities can be dragged between lists, checked off into a Done section, and given details such as notes, photos and web links shown beneath them. Includes standing lists such as groceries and an end-of-day review of unfinished items. Clean, minimal to-do list style.">
+<style>
+:root{
+  --bg:#f6f7f9; --card:#fff; --text:#1c1f24; --muted:#6b7280; --line:#e5e7eb;
+  --accent:#2563eb; --accent-soft:#e8efff; --danger:#dc2626; --ok:#16a34a;
+  --radius:12px; --shadow:0 1px 2px rgba(0,0,0,.05),0 1px 6px rgba(0,0,0,.04);
+  --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#16181d; --card:#1f2229; --text:#e8eaed; --muted:#9aa0a8; --line:#2d313a;
+  --accent:#6b9bff; --accent-soft:#25304a; --shadow:none;
+}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+svg.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(var(--safe-t) + 10px) 16px 8px;display:flex;align-items:center;gap:8px}
+header.top h1{font-size:20px;margin:0;flex:1;text-align:center;font-weight:650}
+header.top .sub{display:block;font-size:13px;color:var(--muted);font-weight:400}
+.iconbtn{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;color:var(--muted)}
+.iconbtn:hover{background:var(--line)}
+.pill{font-size:13px;padding:6px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:600}
+main{max-width:720px;margin:0 auto;padding:0 12px calc(90px + var(--safe-b))}
+.shell{display:block}
+aside.side{display:none}
+@media (min-width:900px){
+  .shell{display:grid;grid-template-columns:290px minmax(0,1fr);min-height:100vh}
+  aside.side{display:block;position:sticky;top:0;height:100vh;overflow:auto;background:var(--card);border-right:1px solid var(--line);padding:calc(var(--safe-t) + 14px) 10px 20px}
+  nav.tabs{display:none!important}
+  main{padding-bottom:40px}
+}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:18px;padding:4px 10px 12px}
+.brand img{width:26px;height:26px;border-radius:7px}
+.nav-sec{margin:6px 0 14px}
+.nav-h{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:650;color:var(--muted);padding:6px 10px}
+.nav-h span{flex:1}
+.nav-h button{color:var(--muted);width:28px;height:28px;border-radius:8px;display:grid;place-items:center}
+.nav-h button:hover{background:var(--line)}
+.nav-item{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:10px;text-align:left}
+.nav-item:hover{background:var(--bg)}
+.nav-item.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.nav-item .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-item .n{font-size:12px;color:var(--muted);min-width:18px;text-align:right}
+.nav-item .ic{color:var(--accent);display:grid}
+.nav-item .dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.nav-item.add{color:var(--muted);font-size:14px;border-top:0;padding:7px 10px}
+.nav-item.add:hover{color:var(--accent)}
+.daynum{width:28px;text-align:center;font-weight:650}
+.wk{display:flex;align-items:center;gap:4px;padding:0 4px 4px}
+.wk .note{flex:1;text-align:center}
+.listsview .nav-sec{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:6px;margin:10px 0}
+.section{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);margin:10px 0;overflow:hidden;border:1px solid var(--line)}
+.sec-head{display:flex;align-items:center;gap:10px;padding:12px 14px;user-select:none}
+.sec-head .t{font-weight:650;flex:1}
+.sec-head .n{color:var(--muted);font-size:13px}
+.sec-head .ic{color:var(--accent)}
+.items{list-style:none;margin:0;padding:0;min-height:6px}
+.item{display:flex;align-items:flex-start;gap:10px;padding:10px 12px 10px 14px;border-top:1px solid var(--line);background:var(--card)}
+.item .check{width:22px;height:22px;border-radius:50%;border:2px solid var(--muted);flex:none;margin-top:1px;display:grid;place-items:center}
+.item.done .check{background:var(--ok);border-color:var(--ok);color:#fff}
+.item .body{flex:1;min-width:0;cursor:pointer}
+.item .title{word-wrap:break-word}
+.item.done .title{color:var(--muted);text-decoration:line-through}
+.item .meta{font-size:12px;color:var(--muted);display:flex;gap:8px;margin-top:2px;align-items:center}
+.item .meta svg.i{width:14px;height:14px}
+.detail{margin-top:4px;font-size:14px;color:var(--muted);white-space:pre-wrap;word-wrap:break-word;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.item.done .detail{display:none}
+.detail a,.links a{color:var(--accent);text-decoration:none;word-break:break-all}
+.thumbs{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.thumbs img{width:52px;height:52px;object-fit:cover;border-radius:8px;cursor:zoom-in;background:var(--line)}
+.links{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.links a{display:inline-flex;align-items:center;gap:4px;font-size:13px;padding:3px 9px;border-radius:999px;background:var(--accent-soft);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.links a svg.i{width:13px;height:13px}
+.add-detail{font-size:13px;color:var(--muted);margin-top:3px;opacity:.75}
+.linkrow{display:flex;gap:6px;margin-bottom:6px}
+.linkrow input{flex:1;min-width:0;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.linkrow button{width:38px;color:var(--muted)}
+.handle{color:var(--muted);touch-action:none;padding:2px 2px;cursor:grab;opacity:.7}
+.item.dragging{opacity:.35}
+.placeholder{height:44px;border-top:1px solid var(--line);background:var(--accent-soft)}
+.ghost{position:fixed;z-index:100;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.2);border-radius:10px;opacity:.95}
+.add{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--line);color:var(--muted)}
+.add input{flex:1;border:0;background:transparent;padding:6px 0;outline:none}
+.done-toggle{display:flex;gap:6px;align-items:center;width:100%;padding:8px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.done-list .item{background:transparent}
+.empty{padding:40px 20px;text-align:center;color:var(--muted)}
+nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:10;background:var(--card);border-top:1px solid var(--line);display:flex;padding:6px 0 calc(6px + var(--safe-b))}
+nav.tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--muted);padding:4px}
+nav.tabs button.on{color:var(--accent)}
+.list-card{display:flex;align-items:center;gap:12px;padding:14px;border-top:1px solid var(--line)}
+.list-card:first-child{border-top:0}
+.list-card .t{flex:1;font-weight:550}
+.btn{padding:10px 14px;border-radius:10px;background:var(--accent);color:#fff;font-weight:600}
+.btn.sec{background:var(--line);color:var(--text)}
+.btn.danger{background:transparent;color:var(--danger)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/* sheet */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+@media (min-width:700px){.scrim{align-items:center}}
+.sheet{background:var(--card);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(20px + var(--safe-b))}
+@media (min-width:700px){.sheet{border-radius:16px}}
+.sheet h2{margin:0 0 12px;font-size:18px}
+.field{display:block;margin:12px 0}
+.field>span{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.field input,.field textarea,.field select,.tri select,.tri input{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.field textarea{min-height:110px;resize:vertical}
+.photos{display:flex;gap:8px;flex-wrap:wrap}
+.photo{position:relative;width:84px;height:84px;border-radius:10px;overflow:hidden;background:var(--line)}
+.photo img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}
+.photo button{position:absolute;top:3px;right:3px;background:rgba(0,0,0,.55);color:#fff;border-radius:50%;width:22px;height:22px;display:grid;place-items:center}
+.photo button svg.i{width:14px;height:14px}
+.addphoto{width:84px;height:84px;border-radius:10px;border:1.5px dashed var(--muted);display:grid;place-items:center;color:var(--muted)}
+.viewer{position:fixed;inset:0;background:#000;z-index:200;display:grid;place-items:center}
+.viewer img{max-width:100%;max-height:100%}
+.tri{border-top:1px solid var(--line);padding:12px 0}
+.tri .t{font-weight:600}
+.tri .from{font-size:12px;color:var(--muted);margin-bottom:8px}
+.tri .row>*{flex:1;min-width:130px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(80px + var(--safe-b));background:#222;color:#fff;padding:10px 14px;border-radius:10px;z-index:300;font-size:14px;display:flex;gap:12px;align-items:center}
+.toast button{color:#9ec1ff;font-weight:600}
+.iconpick{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.iconpick button{height:42px;border-radius:10px;display:grid;place-items:center;color:var(--muted);border:1px solid var(--line)}
+.iconpick button.on{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+.note{font-size:13px;color:var(--muted)}
+.acct{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}
+.acct .cals{margin:8px 0;display:grid;gap:4px}
+#syncbadge[data-state=ok]{color:var(--ok)} #syncbadge[data-state=error],#syncbadge[data-state=signin]{color:var(--danger)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+/* ---------- Icons (simple line icons, original) ---------- */
+const P = {
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  briefcase:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18"/>',
+  alert:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
+  arrowup:'<path d="M12 19V5M6 11l6-6 6 6"/>',
+  star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+  cart:'<circle cx="9" cy="20" r="1.3"/><circle cx="18" cy="20" r="1.3"/><path d="M2 3h3l2.4 12.2a1 1 0 0 0 1 .8h9.9a1 1 0 0 0 1-.8L21 7H6"/>',
+  bag:'<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+  plane:'<path d="M10.5 13.5L3 11l1.5-1.5 8 1 4-4.5c1-1 2.5-1 3 0s0 2-1 3l-4.5 4 1 8L13.5 22.5 11 15z"/>',
+  heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+  gift:'<rect x="3" y="8" width="18" height="4"/><path d="M5 12v8h14v-8M12 8v12M12 8c-2-4-6-3-5 0M12 8c2-4 6-3 5 0"/>',
+  book:'<path d="M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z"/>',
+  wrench:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>',
+  dollar:'<path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+  film:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+  people:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M22 20a6 6 0 0 0-4-5.6"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  left:'<path d="M15 6l-6 6 6 6"/>', right:'<path d="M9 6l6 6-6 6"/>',
+  grip:'<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>',
+  note:'<path d="M5 4h14v12l-4 4H5z"/><path d="M9 9h6M9 13h4"/>',
+  camera:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  chev:'<path d="M6 9l6 6 6-6"/>', chevr:'<path d="M9 6l6 6-6 6"/>',
+  dots:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
+  link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  inbox:'<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/>',
+};
+const ic = (n, cls='') => `<svg class="i ${cls}" viewBox="0 0 24 24">${P[n]||P.list}</svg>`;
+const LIST_ICONS = ['list','cart','bag','home','plane','heart','gift','book','wrench','dollar','film','people','star','briefcase','sun','inbox','note','cal'];
+
+/* ---------- Day sections ---------- */
+const SECTIONS = [
+  {key:'plan',   name:'Day Plan',   icon:'sun'},
+  {key:'work',   name:'Work',       icon:'briefcase'},
+  {key:'must',   name:'Must Do',    icon:'alert'},
+  {key:'should', name:'Should Do',  icon:'arrowup'},
+  {key:'want',   name:'Want to Do', icon:'star'},
+];
+
+/* ---------- Dates ---------- */
+const pad = n => String(n).padStart(2,'0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parseYmd = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y,m-1,d); };
+const today = () => ymd(new Date());
+const addDays = (s,n) => { const d = parseYmd(s); d.setDate(d.getDate()+n); return ymd(d); };
+const fmtDay = s => parseYmd(s).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+const fmtShort = s => parseYmd(s).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+const relDay = s => { const t = today(); if (s===t) return 'Today'; if (s===addDays(t,1)) return 'Tomorrow'; if (s===addDays(t,-1)) return 'Yesterday'; return fmtShort(s); };
+const fmtTime = ts => new Date(ts).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)+Math.random().toString(36).slice(2));
+const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* Containers: "day:YYYY-MM-DD:section" or "list:<id>" */
+const dayC = (date, sec) => `day:${date}:${sec}`;
+const parseC = c => { const p = c.split(':'); return p[0]==='day' ? {type:'day', date:p[1], sec:p[2]} : {type:'list', id:p[1]}; };
+
+/* ---------- Storage (IndexedDB) ---------- */
+const DB = {
+  db:null,
+  open(){ return new Promise((res,rej)=>{
+    let r; try { r = indexedDB.open('dayline',1); } catch(e){ return rej(e); }
+    r.onupgradeneeded = () => { const d = r.result;
+      d.createObjectStore('items',{keyPath:'id'});
+      d.createObjectStore('lists',{keyPath:'id'});
+      d.createObjectStore('photos',{keyPath:'id'});
+      d.createObjectStore('meta',{keyPath:'key'});
+    };
+    r.onsuccess = () => { this.db = r.result; res(); };
+    r.onerror = () => rej(r.error);
+  });},
+  tx(store, mode, fn){ return new Promise((res,rej)=>{
+    const t = this.db.transaction(store, mode); const s = t.objectStore(store);
+    let out; const r = fn(s); if (r) r.onsuccess = () => out = r.result;
+    t.oncomplete = () => res(out); t.onerror = () => rej(t.error);
+  });},
+  all(store){ return this.tx(store,'readonly',s=>s.getAll()); },
+  get(store,key){ return this.tx(store,'readonly',s=>s.get(key)); },
+  put(store,val){ return this.tx(store,'readwrite',s=>s.put(val)); },
+  del(store,key){ return this.tx(store,'readwrite',s=>s.delete(key)); },
+  clear(store){ return this.tx(store,'readwrite',s=>s.clear()); },
+};
+
+/* ---------- State ---------- */
+const S = {
+  items: new Map(), lists: new Map(),
+  view: 'day', date: today(), listId: null,
+  collapsed: new Set(), showDone: new Set(),
+  photoUrls: new Map(),
+};
+const live = () => [...S.items.values()].filter(i => !i.deleted);
+const inC = (c, done) => live().filter(i => i.container===c && !!i.done===!!done)
+  .sort((a,b) => done ? (b.doneAt||0)-(a.doneAt||0) : a.order-b.order);
+
+async function saveItem(it){ it.updatedAt = Date.now(); S.items.set(it.id,it); await DB.put('items',it); scheduleSync(); }
+async function saveList(l){ l.updatedAt = Date.now(); S.lists.set(l.id,l); await DB.put('lists',l); scheduleSync(); }
+function nextOrder(c){ const a = inC(c,false); return a.length ? Math.max(...a.map(i=>i.order))+1 : 0; }
+
+async function addItem(container, title, extra={}){
+  const it = { id:uid(), container, title:normalizeTitle(title), notes:'', photos:[], order:nextOrder(container),
+    done:false, doneAt:null, createdAt:Date.now(), ...extra };
+  await saveItem(it);
+  if (parseTime(it.title)) await moveItem(it, container, null);
+  return it;
+}
+/* Times: "9:00 AM - Call", "9am call", "14:30 Review" -> minutes after midnight.
+   Needs a colon or am/pm so "3 apples" is not read as a time.
+   Without am/pm, 1-6 o'clock is read as afternoon (working day). */
+function parseTime(title){
+  const m = /^\s*(\d{1,2})(?::(\d{2}))?\s*(a\.?m?\.?|p\.?m?\.?)?(?=\s|$|[-–—,:])\s*[-–—:,]?\s*(.*)$/i.exec(title||'');
+  if (!m || (!m[2] && !m[3])) return null;
+  let hr = +m[1], mi = m[2] ? +m[2] : 0; if (hr>23 || mi>59) return null;
+  const ap = m[3] && m[3][0].toLowerCase();
+  if (ap){ if (hr<1||hr>12) return null; if (ap==='p' && hr<12) hr+=12; if (ap==='a' && hr===12) hr=0; }
+  else if (hr>=1 && hr<=6) hr+=12;
+  return {mins:hr*60+mi, rest:m[4]};
+}
+function fmtClock(mins){ const h=Math.floor(mins/60), m=mins%60; return `${(h%12)||12}:${pad(m)} ${h<12?'AM':'PM'}`; }
+function normalizeTitle(title){ const t=parseTime(title); return t ? `${fmtClock(t.mins)}${t.rest?' - '+t.rest:''}` : title.trim(); }
+function timeSlot(others, it){
+  // Timed activity goes in time order among the other timed ones; untimed ones keep their spots.
+  const t = parseTime(it.title); if (!t) return others.length;
+  let lastTimed = -1;
+  for (let k=0;k<others.length;k++){ if (/^all day\b/i.test(others[k].title)){ lastTimed = k; continue; }
+    const o=parseTime(others[k].title); if (!o) continue;
+    if (o.mins > t.mins) return k; lastTimed = k; }
+  return lastTimed + 1;
+}
+async function moveItem(it, container, index){
+  const others = inC(container,false).filter(i=>i.id!==it.id);
+  if (index==null) index = timeSlot(others, it);
+  if (index>others.length) index = others.length;
+  others.splice(index,0,it);
+  it.container = container;
+  for (let k=0;k<others.length;k++){ if (others[k].order!==k || others[k]===it){ others[k].order=k; await saveItem(others[k]); } }
+}
+async function toggleDone(it){
+  if (it.done){ it.done=false; it.doneAt=null; it.order=nextOrder(it.container); }
+  else { it.done=true; it.doneAt=Date.now(); }
+  await saveItem(it);
+}
+async function softDelete(it){ it.deleted = true; await saveItem(it); }
+
+function containerName(c){
+  const p = parseC(c);
+  if (p.type==='day'){ const s = SECTIONS.find(x=>x.key===p.sec); return `${s?s.name:p.sec} · ${relDay(p.date)}`; }
+  const l = S.lists.get(p.id); return l ? l.name : 'List';
+}
+
+/* ---------- Photos ---------- */
+async function resizeImage(file, max=1600){
+  const url = URL.createObjectURL(file);
+  try{
+    const img = await new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=rej; im.src=url; });
+    const k = Math.min(1, max/Math.max(img.naturalWidth,img.naturalHeight));
+    const cv = document.createElement('canvas'); cv.width=Math.round(img.naturalWidth*k); cv.height=Math.round(img.naturalHeight*k);
+    cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+    return await new Promise(res=>cv.toBlob(res,'image/jpeg',0.82));
+  } finally { URL.revokeObjectURL(url); }
+}
+async function photoUrl(id){
+  if (S.photoUrls.has(id)) return S.photoUrls.get(id);
+  const p = await DB.get('photos',id); if (!p) return '';
+  const u = URL.createObjectURL(p.blob); S.photoUrls.set(id,u); return u;
+}
+
+/* ---------- Render ---------- */
+const $app = document.getElementById('app');
+function h(html){ const t=document.createElement('template'); t.innerHTML=html.trim(); return t.content.firstElementChild; }
+
+const WIDE = matchMedia('(min-width:900px)');
+WIDE.addEventListener?.('change', ()=>render());
+function render(){
+  let html = '';
+  if (S.view==='day') html = renderDay();
+  else if (S.view==='lists') html = renderLists();
+  else if (S.view==='list') html = renderList();
+  else if (S.view==='settings') html = renderSettings();
+  const wide = WIDE.matches;
+  html = `<div class="shell">${wide?`<aside class="side">${navHtml(true)}</aside>`:''}<div class="content">${html}</div></div>`;
+  html += `<nav class="tabs">
+    <button data-act="tab" data-v="day" class="${S.view==='day'?'on':''}">${ic('cal')}Days</button>
+    <button data-act="tab" data-v="lists" class="${S.view==='lists'||S.view==='list'?'on':''}">${ic('list')}Lists</button>
+    <button data-act="tab" data-v="settings" class="${S.view==='settings'?'on':''}">${ic('gear')}Settings</button>
+  </nav>`;
+  const keepFocus = document.activeElement && document.activeElement.dataset.addfor;
+  const drafts = {}; $app.querySelectorAll('[data-addfor]').forEach(i=>{ if (i.value) drafts[i.dataset.addfor]=i.value; });
+  $app.innerHTML = html;
+  for (const [c,v] of Object.entries(drafts)){ const el = $app.querySelector(`[data-addfor="${c}"]`); if (el) el.value = v; }
+  if (keepFocus){ const el = $app.querySelector(`[data-addfor="${keepFocus}"]`); if (el) el.focus(); }
+  hydratePhotos($app);
+  const accEl = document.getElementById('accounts'); if (accEl) renderAccountsInto(accEl);
+}
+
+function renderDay(){
+  const d = S.date, isToday = d===today();
+  let out = `<header class="top">
+    <button class="iconbtn" data-act="day" data-n="-1" aria-label="Previous day">${ic('left')}</button>
+    <h1>${esc(relDay(d))}<span class="sub">${esc(fmtDay(d))}</span></h1>
+    <button class="iconbtn" data-act="day" data-n="1" aria-label="Next day">${ic('right')}</button>
+  </header><main>`;
+  if (!isToday) out += `<div class="row" style="justify-content:center;margin:4px 0"><button class="pill" data-act="today">Jump to today</button></div>`;
+  if (fridayDue && isToday) out += `<section class="section" style="padding:14px;border-color:var(--accent)"><div class="row"><span style="color:var(--accent)">${ic('cal')}</span><b style="flex:1">It's Friday: load next week's calendar</b></div>
+    <p class="note" style="margin:6px 0 10px">Bring next week's Outlook and Gmail events into Day Plan.</p>
+    <div class="row"><button class="btn" data-act="loadnext">Load next week</button><button class="btn sec" data-act="fridaylater">Not this week</button></div></section>`;
+  for (const s of SECTIONS) out += renderSection(dayC(d,s.key), s.name, s.icon);
+  return out + '</main>';
+}
+
+function renderSection(c, name, icon){
+  const act = inC(c,false), done = inC(c,true), col = S.collapsed.has(c);
+  let out = `<section class="section">
+    <div class="sec-head" data-act="collapse" data-c="${c}">
+      <span class="ic">${ic(icon)}</span><span class="t">${esc(name)}</span>
+      <span class="n">${act.length}${done.length?` · ${done.length} done`:''}</span>
+      ${ic(col?'chevr':'chev')}
+    </div>`;
+  if (!col){
+    out += `<ul class="items" data-c="${c}">${act.map(itemHtml).join('')}</ul>
+      <label class="add">${ic('plus')}<input data-addfor="${c}" placeholder="Add activity" enterkeyhint="done" autocomplete="off"></label>`;
+    if (done.length){
+      const sd = S.showDone.has(c);
+      out += `<button class="done-toggle" data-act="showdone" data-c="${c}">${ic(sd?'chev':'chevr')} Done (${done.length})</button>`;
+      if (sd) out += `<ul class="items done-list">${done.map(itemHtml).join('')}</ul>`;
+    }
+  }
+  return out + '</section>';
+}
+
+function safeUrl(u){ u=String(u||'').trim(); if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u='https://'+u; return /^https?:/i.test(u)?u:'#'; }
+function prettyUrl(u){ try { const x=new URL(safeUrl(u)); return x.hostname.replace(/^www\./,'')+(x.pathname.length>1?x.pathname:''); } catch { return u; } }
+function linkify(text){
+  return esc(text).replace(/\b(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/gi, m=>`<a href="${m}" target="_blank" rel="noopener">${m}</a>`);
+}
+function itemHtml(it){
+  const meta = [];
+  if (it.done && it.doneAt) meta.push(`Done ${esc(fmtTime(it.doneAt))}`);
+  if (it.from) meta.push(`↪ from ${esc(it.from)}`);
+  if (it.cal) meta.push(`${ic('cal')}${esc(it.cal)}`);
+  if (it.done){ const n=(it.photos||[]).length+(it.links||[]).length+(it.notes?1:0); if (n) meta.push(`${ic('note')}${n} detail${n>1?'s':''}`); }
+  let det = '';
+  if (!it.done){
+    if (it.notes) det += `<div class="detail">${linkify(it.notes)}</div>`;
+    if (it.photos && it.photos.length) det += `<div class="thumbs">${it.photos.map(id=>`<img data-photo="${id}" data-act="viewphoto" alt="Photo">`).join('')}</div>`;
+    if (it.links && it.links.length) det += `<div class="links">${it.links.map(l=>`<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${ic('link')}${esc(l.label||prettyUrl(l.url))}</a>`).join('')}</div>`;
+  }
+  return `<li class="item ${it.done?'done':''}" data-id="${it.id}">
+    <button class="check" data-act="check" data-id="${it.id}" aria-label="${it.done?'Mark not done':'Mark done'}">${it.done?ic('check'):''}</button>
+    <div class="body" data-act="open" data-id="${it.id}"><div class="title">${esc(it.title)}</div>${det}${meta.length?`<div class="meta">${meta.join(' · ')}</div>`:''}</div>
+    ${it.done?'':`<span class="handle" data-id="${it.id}" aria-label="Drag to move">${ic('grip')}</span>`}
+  </li>`;
+}
+
+function sortedLists(){ return [...S.lists.values()].filter(l=>!l.deleted && l.kind!=='group').sort((a,b)=>a.order-b.order); }
+function sortedGroups(){ return [...S.lists.values()].filter(l=>!l.deleted && l.kind==='group').sort((a,b)=>a.order-b.order); }
+function syncWeek(){ const mon = d => addDays(d, -((parseYmd(d).getDay()+6)%7)); S.week = Math.round((parseYmd(mon(S.date)) - parseYmd(mon(today())))/604800000); }
+function weekDays(offset){ const t=today(), dow=(parseYmd(t).getDay()+6)%7, mon=addDays(t,-dow+7*offset); return [0,1,2,3,4,5,6].map(k=>addDays(mon,k)); }
+function openCount(date){ return SECTIONS.reduce((n,s)=>n+inC(dayC(date,s.key),false).length,0); }
+function navHtml(wide){
+  const days = weekDays(S.week||0), t = today();
+  const wkLabel = !S.week ? 'This week' : S.week===1 ? 'Next week' : S.week===-1 ? 'Last week' : `Week of ${fmtShort(days[0])}`;
+  let o = wide ? `<div class="brand"><img src="icon.svg" alt="">Nuclear Paperless</div>` : '';
+  o += `<div class="nav-sec"><div class="nav-h"><span>${esc(wkLabel)}</span>
+      <button data-act="week" data-n="-1" aria-label="Previous week">${ic('left')}</button>
+      <button data-act="week" data-n="1" aria-label="Next week">${ic('right')}</button></div>
+    ${days.map(d=>{ const n=openCount(d), dt=parseYmd(d);
+      return `<button class="nav-item ${S.view==='day'&&S.date===d?'on':''}" data-act="goday" data-d="${d}">
+        <span class="daynum">${dt.getDate()}</span><span class="t">${esc(dt.toLocaleDateString(undefined,{weekday:'long'}))}</span>
+        ${d===t?'<span class="dot" title="Today"></span>':''}<span class="n">${n||''}</span></button>`; }).join('')}
+  </div>`;
+  for (const g of sortedGroups()){
+    const ls = sortedLists().filter(l=>l.groupId===g.id);
+    o += `<div class="nav-sec"><div class="nav-h"><span>${esc(g.name)}</span><button data-act="editgroup" data-id="${g.id}" aria-label="Section settings">${ic('dots')}</button></div>
+      ${ls.map(l=>{ const n=inC('list:'+l.id,false).length;
+        return `<button class="nav-item ${S.view==='list'&&S.listId===l.id?'on':''}" data-act="openlist" data-id="${l.id}"><span class="ic">${ic(l.icon)}</span><span class="t">${esc(l.name)}</span><span class="n">${n||''}</span></button>`; }).join('')}
+      <button class="nav-item add" data-act="newlist" data-g="${g.id}">${ic('plus')}<span class="t">New list</span></button></div>`;
+  }
+  o += `<button class="nav-item add" data-act="newgroup">${ic('plus')}<span class="t">New section</span></button>`;
+  if (wide) o += `<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:8px"><button class="nav-item ${S.view==='settings'?'on':''}" data-act="tab" data-v="settings"><span class="ic">${ic('gear')}</span><span class="t">Settings</span></button></div>`;
+  return o;
+}
+function editGroup(g){
+  const isNew = !g;
+  const sc = sheet(`<h2>${isNew?'New section':'Edit section'}</h2>
+    <label class="field"><span>Name</span><input id="g-name" value="${esc(g?g.name:'')}" placeholder="e.g. Home, Projects, Shopping"></label>
+    <div class="row" style="margin-top:16px;justify-content:space-between">
+      ${isNew?'<span></span>':'<button class="btn danger" id="g-del">Delete section</button>'}
+      <div class="row"><button class="btn sec" id="g-cancel">Cancel</button><button class="btn" id="g-save">Save</button></div></div>`);
+  sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
+  sc.querySelector('#g-cancel').onclick = () => sc.remove();
+  if (!isNew) sc.querySelector('#g-del').onclick = async () => {
+    const ls = sortedLists().filter(l=>l.groupId===g.id);
+    if (ls.length){ toast(`Move or delete its ${ls.length} list${ls.length>1?'s':''} first`); return; }
+    g.deleted = true; await saveList(g); sc.remove(); render(); };
+  sc.querySelector('#g-save').onclick = async () => {
+    const name = sc.querySelector('#g-name').value.trim(); if (!name) return;
+    if (isNew) await saveList({id:uid(),kind:'group',name,order:sortedGroups().length,createdAt:Date.now()});
+    else { g.name = name; await saveList(g); }
+    sc.remove(); render();
+  };
+  setTimeout(()=>sc.querySelector('#g-name').focus(),50);
+}
+
+function renderLists(){
+  return `<header class="top"><span style="width:38px"></span><h1>Lists</h1><span style="width:38px"></span></header><main class="listsview">${navHtml(false)}</main>`;
+}
+function renderList(){
+  const l = S.lists.get(S.listId);
+  if (!l || l.deleted){ S.view='lists'; return renderLists(); }
+  const c = 'list:'+l.id;
+  S.collapsed.delete(c);
+  return `<header class="top">
+    <button class="iconbtn" data-act="tab" data-v="lists" aria-label="Back">${ic('left')}</button>
+    <h1>${esc(l.name)}</h1>
+    <button class="iconbtn" data-act="editlist" data-id="${l.id}" aria-label="List settings">${ic('dots')}</button>
+  </header><main>${renderSection(c, l.name, l.icon)}</main>`;
+}
+
+function renderSettings(){
+  return `<header class="top"><span style="width:38px"></span><h1>Settings</h1><span style="width:38px"></span></header><main>
+  <section class="section" style="padding:14px">
+    <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('inbox')}</span><span class="t">Accounts, sync &amp; backup</span></div>
+    <p class="note" id="syncbadge" data-state="${S.sync.state}">${esc(syncText())}</p>
+    <div id="accounts"></div>
+    <p class="note" style="margin-top:14px">You can also keep a copy as a file:</p>
+    <div class="row"><button class="btn" data-act="export">Download backup</button><button class="btn sec" data-act="restore">Restore from backup</button></div>
+  </section>
+  <section class="section" style="padding:14px">
+    <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('people')}</span><span class="t">Add by voice (Siri &amp; Claude)</span></div>
+    <p class="note">Say "Hey Siri, add to Nuclear Paperless", then e.g. "must do call the dentist", "work send the quote tomorrow" or "add milk to groceries". With no list named, it goes to today's Must Do, or Day Plan if it starts with a time.</p>
+    <button class="btn sec" data-act="inbox">Set inbox address…</button>
+  </section>
+  <section class="section" style="padding:14px">
+    <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('cal')}</span><span class="t">End-of-day review</span></div>
+    <p class="note">Each time you open the app, any unfinished activities from earlier days must be given a new home before you continue.</p>
+    <button class="btn sec" data-act="review">Review unfinished now</button>
+  </section>
+  <section class="section" style="padding:14px">
+    <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('sun')}</span><span class="t">Calendar → Day Plan</span></div>
+    <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
+    <button class="btn sec" data-act="import">Import calendar file…</button>
+  </section>
+  <p class="note" style="text-align:center">Nuclear Paperless test version 0.7</p>
+  </main>`;
+}
+
+async function hydratePhotos(root){
+  for (const img of root.querySelectorAll('img[data-photo]')) img.src = await photoUrl(img.dataset.photo);
+}
+
+/* ---------- Events ---------- */
+$app.addEventListener('click', async e => {
+  if (e.target.closest('a[href]')) return;
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const a = el.dataset.act;
+  if (a==='viewphoto'){ viewPhoto(el.src); return; }
+  if (a==='tab'){ S.view = el.dataset.v; render(); window.scrollTo(0,0); }
+  else if (a==='day'){ S.date = addDays(S.date, +el.dataset.n); syncWeek(); render(); }
+  else if (a==='today'){ S.date = today(); syncWeek(); render(); }
+  else if (a==='collapse'){ const c=el.dataset.c; S.collapsed.has(c)?S.collapsed.delete(c):S.collapsed.add(c); render(); }
+  else if (a==='showdone'){ const c=el.dataset.c; S.showDone.has(c)?S.showDone.delete(c):S.showDone.add(c); render(); }
+  else if (a==='check'){ const it=S.items.get(el.dataset.id); const was=it.done; await toggleDone(it); render();
+    if (!was) toast('Checked off', async()=>{ await toggleDone(it); render(); }); }
+  else if (a==='open'){ openItem(S.items.get(el.dataset.id)); }
+  else if (a==='newlist'){ editList(null, el.dataset.g); }
+  else if (a==='newgroup'){ editGroup(null); }
+  else if (a==='editgroup'){ editGroup(S.lists.get(el.dataset.id)); }
+  else if (a==='goday'){ S.date = el.dataset.d; S.view='day'; render(); window.scrollTo(0,0); }
+  else if (a==='week'){ S.week = (S.week||0) + +el.dataset.n; render(); }
+  else if (a==='editlist'){ editList(S.lists.get(el.dataset.id)); }
+  else if (a==='openlist'){ S.listId = el.dataset.id; S.view='list'; render(); window.scrollTo(0,0); }
+  else if (a==='export'){ exportBackup(); }
+  else if (a==='restore'){ importBackup(); }
+  else if (a==='review'){ runReview(true); }
+  else if (a==='import'){ openImport(); }
+  else if (a==='inbox'){ editInbox(); }
+  else if (a==='loadnext'){ if (cloudReady() && (await getAccounts()).length) loadNextWeekInteractive(); else openImport(); }
+  else if (a==='fridaylater'){ await DB.put('meta',{key:'fridayDismissed',value:weekBounds('next')[0]}); fridayDue=false; render(); }
+});
+$app.addEventListener('keydown', async e => {
+  const inp = e.target.closest('[data-addfor]');
+  if (inp && e.key==='Enter' && !e.isComposing){
+    e.preventDefault();
+    const v = inp.value.trim(); if (!v) return;
+    inp.value=''; await addItem(inp.dataset.addfor, v); render();
+  }
+});
+
+/* ---------- Drag & drop (pointer based: works with mouse, finger, pencil) ---------- */
+let drag = null;
+$app.addEventListener('pointerdown', e => {
+  const hd = e.target.closest('.handle'); if (!hd) return;
+  e.preventDefault();
+  const li = hd.closest('.item'); const r = li.getBoundingClientRect();
+  const ghost = li.cloneNode(true); ghost.classList.add('ghost');
+  Object.assign(ghost.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px'});
+  document.body.appendChild(ghost);
+  const ph = document.createElement('li'); ph.className='placeholder';
+  li.after(ph); li.classList.add('dragging'); li.style.display='none';
+  drag = {id:hd.dataset.id, li, ghost, ph, dy:e.clientY-r.top, pid:e.pointerId};
+  hd.setPointerCapture?.(e.pointerId);
+});
+window.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId!==drag.pid) return;
+  e.preventDefault();
+  drag.ghost.style.top = (e.clientY-drag.dy)+'px';
+  // autoscroll near edges
+  const m=70; if (e.clientY<m) window.scrollBy(0,-12); else if (e.clientY>innerHeight-m-60) window.scrollBy(0,12);
+  const under = document.elementFromPoint(e.clientX,e.clientY); if (!under) return;
+  let ul = under.closest('ul.items[data-c]');
+  if (!ul){ const sec = under.closest('.section'); if (sec) ul = sec.querySelector('ul.items[data-c]'); }
+  if (!ul) return;
+  const rows = [...ul.querySelectorAll(':scope > .item:not(.dragging)')];
+  let before = null;
+  for (const r of rows){ const b=r.getBoundingClientRect(); if (e.clientY < b.top+b.height/2){ before=r; break; } }
+  if (before) ul.insertBefore(drag.ph,before); else ul.appendChild(drag.ph);
+},{passive:false});
+async function endDrag(e){
+  if (!drag || (e && e.pointerId!==drag.pid)) return;
+  const d = drag; drag = null;
+  d.ghost.remove();
+  const ul = d.ph.parentElement;
+  if (ul && ul.dataset.c){
+    const idx = [...ul.children].filter(x=>x===d.ph || (x.classList.contains('item') && !x.classList.contains('dragging'))).indexOf(d.ph);
+    await moveItem(S.items.get(d.id), ul.dataset.c, idx);
+  }
+  render();
+}
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
+
+/* ---------- Sheets ---------- */
+function sheet(inner){
+  const sc = h(`<div class="scrim"><div class="sheet" role="dialog" aria-modal="true">${inner}</div></div>`);
+  document.body.appendChild(sc);
+  return sc;
+}
+
+function destinationOptions(current){
+  // Grouped <option>s: today's & tomorrow's sections, plus standing lists
+  const t = today(), tm = addDays(t,1);
+  let o = '';
+  const dayGroup = (date,label) => `<optgroup label="${label}">${SECTIONS.map(s=>{const c=dayC(date,s.key);return `<option value="${c}" ${c===current?'selected':''}>${s.name}</option>`;}).join('')}</optgroup>`;
+  const p = parseC(current);
+  if (p.type==='day' && p.date!==t && p.date!==tm) o += dayGroup(p.date, relDay(p.date));
+  o += dayGroup(t,'Today') + dayGroup(tm,'Tomorrow');
+  const ls = sortedLists();
+  if (ls.length) o += `<optgroup label="Lists">${ls.map(l=>`<option value="list:${l.id}" ${'list:'+l.id===current?'selected':''}>${esc(l.name)}</option>`).join('')}</optgroup>`;
+  o += `<option value="__date">Another day…</option>`;
+  return o;
+}
+
+function openItem(it){
+  const sc = sheet(`
+    <h2>Activity</h2>
+    <label class="field"><span>Title</span><input id="f-title" value="${esc(it.title)}"></label>
+    <label class="field"><span>Details</span><textarea id="f-notes" placeholder="Comments, phone numbers, web addresses…">${esc(it.notes)}</textarea></label>
+    <div class="field"><span>Photos</span><div class="photos" id="f-photos"></div></div>
+    <div class="field"><span>Links</span><div id="f-links"></div><button class="btn sec" id="f-addlink" style="padding:8px 12px">${ic('plus')} Add link</button></div>
+    <label class="field"><span>Move to</span><select id="f-dest">${destinationOptions(it.container)}</select></label>
+    <div class="row" id="f-date-row" style="display:none"><label class="field" style="flex:1"><span>Day</span><input type="date" id="f-date"></label>
+      <label class="field" style="flex:1"><span>List</span><select id="f-sec">${SECTIONS.map(s=>`<option value="${s.key}">${s.name}</option>`).join('')}</select></label></div>
+    <div class="row" style="margin-top:16px;justify-content:space-between">
+      <button class="btn danger" id="f-del">Delete</button>
+      <div class="row"><button class="btn sec" id="f-cancel">Cancel</button><button class="btn" id="f-save">Save</button></div>
+    </div>
+    <input type="file" id="f-file" accept="image/*" multiple hidden>`);
+  const photos = [...(it.photos||[])], added = [], removed = [];
+  const $ph = sc.querySelector('#f-photos'), $ln = sc.querySelector('#f-links');
+  const linkRow = (l={}) => `<div class="linkrow"><input data-l="label" placeholder="Name (optional)" value="${esc(l.label||'')}"><input data-l="url" type="url" inputmode="url" placeholder="Web address" value="${esc(l.url||'')}"><button data-rmlink aria-label="Remove link">${ic('x')}</button></div>`;
+  $ln.innerHTML = (it.links||[]).map(linkRow).join('');
+  sc.querySelector('#f-addlink').onclick = () => { $ln.insertAdjacentHTML('beforeend', linkRow()); $ln.lastElementChild.querySelector('[data-l=url]').focus(); };
+  $ln.addEventListener('click', e => { const b=e.target.closest('[data-rmlink]'); if (b) b.parentElement.remove(); });
+  const drawPhotos = async () => {
+    $ph.innerHTML = photos.map(id=>`<div class="photo"><img data-photo="${id}" alt=""><button data-rm="${id}" aria-label="Remove photo">${ic('x')}</button></div>`).join('')
+      + `<button class="addphoto" id="f-add" aria-label="Add photo">${ic('camera')}</button>`;
+    await hydratePhotos($ph);
+  };
+  drawPhotos();
+  $ph.addEventListener('click', e => {
+    const rm = e.target.closest('[data-rm]'); if (rm){ photos.splice(photos.indexOf(rm.dataset.rm),1); removed.push(rm.dataset.rm); drawPhotos(); return; }
+    if (e.target.closest('#f-add')) { sc.querySelector('#f-file').click(); return; }
+    const img = e.target.closest('img'); if (img) viewPhoto(img.src);
+  });
+  sc.querySelector('#f-file').addEventListener('change', async e => {
+    for (const f of e.target.files){ const blob = await resizeImage(f); const id=uid(); await DB.put('photos',{id,blob}); photos.push(id); added.push(id); }
+    e.target.value=''; drawPhotos();
+  });
+  const $dest = sc.querySelector('#f-dest'), $dr = sc.querySelector('#f-date-row');
+  $dest.addEventListener('change', ()=>{ $dr.style.display = $dest.value==='__date'?'flex':'none'; if ($dest.value==='__date') sc.querySelector('#f-date').value = addDays(today(),2); });
+  const close = () => sc.remove();
+  sc.addEventListener('click', e => { if (e.target===sc) cancel(); });
+  const cancel = async () => { for (const id of added) await DB.del('photos',id); close(); };
+  sc.querySelector('#f-cancel').onclick = cancel;
+  sc.querySelector('#f-del').onclick = async () => { await softDelete(it); close(); render();
+    toast('Deleted', async()=>{ it.deleted=false; await saveItem(it); render(); }); };
+  sc.querySelector('#f-save').onclick = async () => {
+    const oldTime = parseTime(it.title)?.mins;
+    it.title = normalizeTitle(sc.querySelector('#f-title').value) || it.title;
+    const newTime = parseTime(it.title)?.mins;
+    const newNotes = sc.querySelector('#f-notes').value.trim();
+    if (it.calKey && (newNotes!==it.notes || normalizeTitle(sc.querySelector('#f-title').value)!==it.title)) it.userEdited = true;
+    it.notes = newNotes;
+    it.links = [...$ln.querySelectorAll('.linkrow')].map(r=>({label:r.querySelector('[data-l=label]').value.trim(), url:r.querySelector('[data-l=url]').value.trim()})).filter(l=>l.url);
+    it.photos = photos;
+    for (const id of removed) { await DB.del('photos',id); S.photoUrls.delete(id); }
+    let dest = $dest.value;
+    if (dest==='__date'){ const d = sc.querySelector('#f-date').value; if (d) dest = dayC(d, sc.querySelector('#f-sec').value); else dest = it.container; }
+    if (!it.done && (dest!==it.container || (newTime!=null && newTime!==oldTime))) await moveItem(it, dest, null);
+    else if (dest!==it.container){ it.container = dest; }
+    await saveItem(it); close(); render();
+  };
+}
+
+function viewPhoto(src){
+  const v = h(`<div class="viewer"><img src="${src}" alt=""></div>`);
+  v.onclick = () => v.remove(); document.body.appendChild(v);
+}
+
+function editList(l, groupId){
+  const isNew = !l; let icon = l ? l.icon : 'list';
+  const gid = l ? l.groupId : (groupId || sortedGroups()[0]?.id);
+  const sc = sheet(`<h2>${isNew?'New list':'Edit list'}</h2>
+    <label class="field"><span>Name</span><input id="l-name" value="${esc(l?l.name:'')}" placeholder="e.g. Groceries"></label>
+    <label class="field"><span>Section</span><select id="l-group">${sortedGroups().map(g=>`<option value="${g.id}" ${g.id===gid?'selected':''}>${esc(g.name)}</option>`).join('')}</select></label>
+    <div class="field"><span>Icon</span><div class="iconpick">${LIST_ICONS.map(n=>`<button data-ic="${n}" class="${n===icon?'on':''}">${ic(n)}</button>`).join('')}</div></div>
+    <div class="row" style="margin-top:16px;justify-content:space-between">
+      ${isNew?'<span></span>':'<button class="btn danger" id="l-del">Delete list</button>'}
+      <div class="row"><button class="btn sec" id="l-cancel">Cancel</button><button class="btn" id="l-save">Save</button></div></div>`);
+  sc.querySelector('.iconpick').addEventListener('click', e => { const b=e.target.closest('[data-ic]'); if(!b) return;
+    icon=b.dataset.ic; sc.querySelectorAll('[data-ic]').forEach(x=>x.classList.toggle('on',x===b)); });
+  sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
+  sc.querySelector('#l-cancel').onclick = () => sc.remove();
+  if (!isNew) sc.querySelector('#l-del').onclick = async () => {
+    const n = inC('list:'+l.id,false).length;
+    if (!(await ask(`Delete "${l.name}"${n?` and its ${n} open item${n>1?'s':''}`:''}?`,'Delete'))) return;
+    l.deleted = true; await saveList(l); sc.remove(); S.view='lists'; render(); };
+  sc.querySelector('#l-save').onclick = async () => {
+    const name = sc.querySelector('#l-name').value.trim(); if (!name) return;
+    const groupId = sc.querySelector('#l-group').value;
+    if (isNew){ const nl={id:uid(),name,icon,groupId,order:sortedLists().length,createdAt:Date.now()}; await saveList(nl); S.listId=nl.id; S.view='list'; }
+    else { l.name=name; l.icon=icon; l.groupId=groupId; await saveList(l); }
+    sc.remove(); render();
+  };
+  setTimeout(()=>sc.querySelector('#l-name').focus(),50);
+}
+
+/* ---------- End-of-day review (forced) ---------- */
+let reviewOpen = false;
+function unfinishedPast(){
+  const t = today();
+  return live().filter(i => !i.done && i.container.startsWith('day:') && parseC(i.container).date < t)
+    .sort((a,b)=> a.container.localeCompare(b.container) || a.order-b.order);
+}
+function runReview(manual){
+  if (reviewOpen) return;
+  const list = unfinishedPast();
+  if (!list.length){ if (manual) toast('Nothing left unfinished from earlier days'); return; }
+  reviewOpen = true;
+  const t = today();
+  const opts = `<option value="">Choose where it goes…</option>` + destinationOptions(dayC(t,'__none')).replace(/ selected/g,'')
+    + `<option value="__drop">Drop it (no longer needed)</option>`;
+  const sc = sheet(`<h2>Unfinished from earlier</h2>
+    <p class="note">Every activity needs a new home before you continue.</p>
+    <div id="r-list">${list.map(it=>{ const p=parseC(it.container); const s=SECTIONS.find(x=>x.key===p.sec);
+      return `<div class="tri" data-id="${it.id}"><div class="t">${esc(it.title)}</div>
+        <div class="from">${esc(s?s.name:'')} · ${esc(fmtShort(p.date))}</div>
+        <div class="row"><select data-r="dest">${opts}</select></div>
+        <div class="row r-date" style="display:none;margin-top:8px"><input type="date" data-r="date" value="${addDays(t,2)}"><select data-r="sec">${SECTIONS.map(x=>`<option value="${x.key}" ${x.key===p.sec?'selected':''}>${x.name}</option>`).join('')}</select></div>
+      </div>`; }).join('')}</div>
+    <div class="row" style="margin-top:12px;justify-content:space-between">
+      <select id="r-all" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)"><option value="">Set all to…</option>${opts.replace('<option value="">Choose where it goes…</option>','')}</select>
+      <button class="btn" id="r-go" disabled>Done</button></div>`);
+  const rows = [...sc.querySelectorAll('.tri')];
+  const check = () => { sc.querySelector('#r-go').disabled = !rows.every(r=>r.querySelector('[data-r=dest]').value); };
+  const sync = r => { r.querySelector('.r-date').style.display = r.querySelector('[data-r=dest]').value==='__date'?'flex':'none'; };
+  rows.forEach(r => r.querySelector('[data-r=dest]').addEventListener('change', ()=>{ sync(r); check(); }));
+  sc.querySelector('#r-all').addEventListener('change', e => { if (!e.target.value) return;
+    rows.forEach(r=>{ r.querySelector('[data-r=dest]').value=e.target.value; sync(r); }); check(); });
+  sc.querySelector('#r-go').onclick = async () => {
+    for (const r of rows){
+      const it = S.items.get(r.dataset.id); let dest = r.querySelector('[data-r=dest]').value;
+      if (dest==='__drop'){ await softDelete(it); continue; }
+      if (dest==='__date') dest = dayC(r.querySelector('[data-r=date]').value || addDays(t,1), r.querySelector('[data-r=sec]').value);
+      it.from = fmtShort(parseC(it.container).date);
+      await moveItem(it, dest, null);
+    }
+    sc.remove(); reviewOpen=false; S.date=today(); S.view='day'; render(); toast('All set');
+  };
+}
+
+/* ---------- Confirm (in-app dialog) ---------- */
+function ask(msg, okLabel='OK'){
+  return new Promise(res=>{
+    const sc = sheet(`<h2>${esc(msg)}</h2><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn sec" data-a="0">Cancel</button><button class="btn" data-a="1">${esc(okLabel)}</button></div>`);
+    sc.addEventListener('click', e=>{ const b=e.target.closest('[data-a]'); if (b||e.target===sc){ sc.remove(); res(!!(b&&b.dataset.a==='1')); } });
+  });
+}
+
+/* ---------- Toast ---------- */
+let toastTimer;
+function toast(msg, undo){
+  document.querySelector('.toast')?.remove(); clearTimeout(toastTimer);
+  const t = h(`<div class="toast"><span>${esc(msg)}</span>${undo?'<button>Undo</button>':''}</div>`);
+  if (undo) t.querySelector('button').onclick = () => { t.remove(); undo(); };
+  document.body.appendChild(t); toastTimer = setTimeout(()=>t.remove(), 4000);
+}
+
+/* ---------- Calendar import (.ics from Outlook / Google) ---------- */
+const WIN_TZ = {'eastern':'America/Toronto','central':'America/Chicago','mountain':'America/Denver','us mountain':'America/Phoenix',
+  'pacific':'America/Los_Angeles','atlantic':'America/Halifax','newfoundland':'America/St_Johns','alaskan':'America/Anchorage',
+  'hawaiian':'Pacific/Honolulu','gmt':'Europe/London','greenwich':'Atlantic/Reykjavik','utc':'UTC','w. europe':'Europe/Berlin',
+  'romance':'Europe/Paris','central europe':'Europe/Budapest','central european':'Europe/Warsaw','e. europe':'Europe/Bucharest',
+  'aus eastern':'Australia/Sydney','tokyo':'Asia/Tokyo','china':'Asia/Shanghai','india':'Asia/Kolkata','singapore':'Asia/Singapore'};
+function ianaZone(tzid){
+  if (!tzid) return null;
+  const t = tzid.replace(/^"|"$/g,'');
+  try { new Intl.DateTimeFormat('en',{timeZone:t}); return t; } catch {}
+  const low = t.toLowerCase().replace(/\(utc[^)]*\)\s*/,'');
+  for (const k of Object.keys(WIN_TZ).sort((a,b)=>b.length-a.length)) if (low.startsWith(k) || low.includes(k+' ')) return WIN_TZ[k];
+  return null; // unknown: treat as this device's local time
+}
+function zoneOffset(ms, tz){ // minutes that tz is ahead of UTC at instant ms
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})
+    .formatToParts(new Date(ms)).map(x=>[x.type,x.value]));
+  return (Date.UTC(+p.year,p.month-1,+p.day,+p.hour,+p.minute,+p.second) - ms)/60000;
+}
+function wallToDate(w, tz, utc){ // w = {y,m,d,hh,mi}; returns Date
+  if (utc) return new Date(Date.UTC(w.y,w.m-1,w.d,w.hh,w.mi));
+  if (!tz) return new Date(w.y,w.m-1,w.d,w.hh,w.mi);
+  const guess = Date.UTC(w.y,w.m-1,w.d,w.hh,w.mi);
+  let ms = guess - zoneOffset(guess,tz)*60000;
+  ms = guess - zoneOffset(ms,tz)*60000;
+  return new Date(ms);
+}
+function icsUnescape(v){ return v.replace(/\\n/gi,'\n').replace(/\\([,;\\])/g,'$1'); }
+function parseIcsDate(prop){ // {params, value}
+  const v = prop.value.trim(), m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?/.exec(v);
+  if (!m) return null;
+  const allDay = !m[4] || prop.params.VALUE==='DATE';
+  return { w:{y:+m[1],m:+m[2],d:+m[3],hh:+(m[4]||0),mi:+(m[5]||0)}, allDay, utc:!!m[7], tz: m[7]?null:ianaZone(prop.params.TZID) };
+}
+function parseIcs(text){
+  const lines = text.replace(/\r\n?/g,'\n').replace(/\n[ \t]/g,'').split('\n');
+  const events = []; let ev = null, depth = 0;
+  for (const line of lines){
+    if (line==='BEGIN:VEVENT'){ ev = {props:{}, multi:{}}; depth=0; continue; }
+    if (!ev) continue;
+    if (line.startsWith('BEGIN:')){ depth++; continue; }       // e.g. VALARM inside an event
+    if (line.startsWith('END:') && depth){ depth--; continue; }
+    if (line==='END:VEVENT'){ events.push(ev); ev=null; continue; }
+    if (depth) continue;
+    const ci = line.search(/:(?=(?:[^"]*"[^"]*")*[^"]*$)/); if (ci<0) continue;
+    const head = line.slice(0,ci), value = line.slice(ci+1);
+    const [name, ...ps] = head.split(';'); const params = {};
+    for (const p of ps){ const e=p.indexOf('='); if (e>0) params[p.slice(0,e).toUpperCase()] = p.slice(e+1); }
+    const prop = {params, value}, N = name.toUpperCase();
+    if (N==='EXDATE'){ (ev.multi.EXDATE ||= []).push(prop); } else ev.props[N] = prop;
+  }
+  return events.map(e => {
+    const P = e.props, start = P.DTSTART && parseIcsDate(P.DTSTART); if (!start) return null;
+    const end = P.DTEND && parseIcsDate(P.DTEND);
+    const exd = new Set();
+    for (const x of e.multi.EXDATE||[]) for (const v of x.value.split(',')){ const d=parseIcsDate({params:x.params,value:v}); if (d) exd.add(wallKey(d.w)); }
+    return { uid:(P.UID&&P.UID.value)||uid(), summary:P.SUMMARY?icsUnescape(P.SUMMARY.value).trim():'(No title)',
+      location:P.LOCATION?icsUnescape(P.LOCATION.value).trim():'', description:P.DESCRIPTION?icsUnescape(P.DESCRIPTION.value).trim():'',
+      status:P.STATUS?P.STATUS.value.toUpperCase():'', transp:P.TRANSP?P.TRANSP.value.toUpperCase():'',
+      start, end, rrule:P.RRULE?Object.fromEntries(P.RRULE.value.split(';').map(kv=>kv.split('='))):null,
+      recurId:P['RECURRENCE-ID']?parseIcsDate(P['RECURRENCE-ID']):null, exdates:exd };
+  }).filter(Boolean);
+}
+const wallKey = w => `${w.y}${pad(w.m)}${pad(w.d)}`;
+const DOW = ['SU','MO','TU','WE','TH','FR','SA'];
+function addWallDays(w,n){ const d=new Date(Date.UTC(w.y,w.m-1,w.d+n)); return {...w,y:d.getUTCFullYear(),m:d.getUTCMonth()+1,d:d.getUTCDate()}; }
+function wallDow(w){ return new Date(Date.UTC(w.y,w.m-1,w.d)).getUTCDay(); }
+function expand(ev, fromMs, toMs){
+  // Returns wall-clock start dates of every occurrence that may fall in range.
+  const s = ev.start.w, r = ev.rrule;
+  if (!r) return [s];
+  const until = r.UNTIL ? parseIcsDate({params:{},value:r.UNTIL}) : null;
+  const untilMs = until ? wallToDate(until.w, until.tz, until.utc).getTime() + (until.allDay?86399999:0) : Infinity;
+  const count = r.COUNT ? +r.COUNT : Infinity, iv = Math.max(1, +(r.INTERVAL||1));
+  const byday = r.BYDAY ? r.BYDAY.split(',') : null;
+  const out = []; let n = 0;
+  const push = w => { const ms = wallToDate(w, ev.start.tz, ev.start.utc).getTime();
+    if (ms > untilMs || n >= count) return false; n++; if (ms <= toMs + 86400000) out.push(w); return ms <= toMs + 86400000; };
+  const lastDay = (y,m) => new Date(Date.UTC(y,m,0)).getUTCDate();
+  for (let k=0; k<3000; k++){
+    if (r.FREQ==='DAILY'){ if (!push(addWallDays(s,k*iv))) break; }
+    else if (r.FREQ==='WEEKLY'){
+      const days = byday ? byday.map(x=>DOW.indexOf(x.slice(-2))).sort() : [wallDow(s)];
+      const weekStart = addWallDays(s, k*7*iv - wallDow(s));
+      let go = true;
+      for (const dw of days){ const w = addWallDays(weekStart, dw);
+        if (wallKey(w) < wallKey(s)) continue; if (!push(w)){ go=false; break; } }
+      if (!go) break;
+    } else if (r.FREQ==='MONTHLY' || r.FREQ==='YEARLY'){
+      const mo = r.FREQ==='MONTHLY' ? (s.m-1 + k*iv) : (s.m-1 + k*12*iv);
+      const y = s.y + Math.floor(mo/12), m = mo%12+1; let ws = [];
+      if (byday){ for (const b of byday){ const mm = /^([+-]?\d+)?([A-Z]{2})$/.exec(b); if (!mm) continue;
+          const dw = DOW.indexOf(mm[2]), cands = [];
+          for (let d=1; d<=lastDay(y,m); d++) if (new Date(Date.UTC(y,m-1,d)).getUTCDay()===dw) cands.push(d);
+          const nth = +(mm[1]||0); const pick = nth>0 ? cands[nth-1] : nth<0 ? cands[cands.length+nth] : null;
+          (pick ? [pick] : nth===0 ? cands : []).forEach(d=>ws.push({...s,y,m,d})); } }
+      else { const bmd = r.BYMONTHDAY ? r.BYMONTHDAY.split(',').map(Number) : [s.d];
+        for (const d0 of bmd){ const d = d0<0 ? lastDay(y,m)+d0+1 : d0; if (d>=1 && d<=lastDay(y,m)) ws.push({...s,y,m,d}); } }
+      ws.sort((a,b)=>a.d-b.d); let go = true;
+      for (const w of ws){ if (wallKey(w) < wallKey(s)) continue; if (!push(w)){ go=false; break; } }
+      if (!go) break;
+    } else { out.push(s); break; }
+  }
+  return out;
+}
+function occurrences(events, fromYmd, toYmd){
+  // All event instances whose local day is within [fromYmd, toYmd]
+  const fromMs = parseYmd(fromYmd).getTime(), toMs = parseYmd(addDays(toYmd,1)).getTime()-1;
+  const overrides = new Map();
+  for (const e of events) if (e.recurId) overrides.set(e.uid+'|'+wallKey(e.recurId.w), e);
+  const res = [];
+  const emit = (e, w) => {
+    if (e.status==='CANCELLED') return;
+    if (e.start.allDay){
+      const startY = `${w.y}-${pad(w.m)}-${pad(w.d)}`;
+      let span = 1;
+      if (e.end){ const a=Date.UTC(e.start.w.y,e.start.w.m-1,e.start.w.d), b=Date.UTC(e.end.w.y,e.end.w.m-1,e.end.w.d); span = Math.max(1, Math.round((b-a)/86400000)); }
+      for (let i=0;i<span;i++){ const day = addDays(startY,i); if (day>=fromYmd && day<=toYmd) res.push({e, day, mins:null, key:`${e.uid}|${wallKey(w)}|${day}`}); }
+      return;
+    }
+    const dt = wallToDate(w, e.start.tz, e.start.utc); const day = ymd(dt);
+    if (day>=fromYmd && day<=toYmd) res.push({e, day, mins:dt.getHours()*60+dt.getMinutes(), key:`${e.uid}|${wallKey(w)}`});
+  };
+  for (const e of events){
+    if (e.recurId) { emit(e, e.start.w); continue; }
+    for (const w of expand(e, fromMs, toMs)){
+      if (e.exdates.has(wallKey(w))) continue;
+      if (e.rrule && overrides.has(e.uid+'|'+wallKey(w))) continue; // a changed instance replaces it
+      emit(e, w);
+    }
+  }
+  return res.sort((a,b)=> a.day.localeCompare(b.day) || (a.mins??-1)-(b.mins??-1));
+}
+function calTitle(o){
+  const name = o.e.summary + (o.e.location ? ` / ${o.e.location}` : '');
+  return o.mins==null ? `All day - ${name}` : `${fmtClock(o.mins)} - ${name}`;
+}
+async function importOccurrences(occ, calName){
+  let added = 0, updated = 0, skipped = 0;
+  const byKey = new Map(live().filter(i=>i.calKey).map(i=>[i.calKey,i]));
+  for (const o of occ){
+    const title = calTitle(o), c = dayC(o.day,'plan'), ex = byKey.get(o.key);
+    if (ex){
+      // Already imported: refresh it if the calendar changed and you haven't edited it.
+      if (!ex.done && !ex.userEdited && (ex.title!==title || ex.container!==c)){ ex.title = title; ex.notes = o.e.description || ex.notes; await moveItem(ex, c, null); updated++; }
+      else skipped++;
+      continue;
+    }
+    const it = await addItem(c, title, {notes:o.e.description.slice(0,2000), calKey:o.key, cal:calName});
+    if (o.mins==null){ await moveItem(it, c, 0); }
+    added++;
+  }
+  return {added, updated, skipped};
+}
+function weekBounds(which){ // Monday-Sunday
+  const t = today(), dow = (parseYmd(t).getDay()+6)%7, mon = addDays(t,-dow);
+  const start = which==='next' ? addDays(mon,7) : mon; return [start, addDays(start,6)];
+}
+function openImport(){
+  const [ns, ne] = weekBounds('next'), [ts, te] = weekBounds('this');
+  const sc = sheet(`<h2>Import calendar into Day Plan</h2>
+    <p class="note">Choose one or more calendar files (.ics) exported from Outlook or Google. Events go into Day Plan as "9:00 AM - Activity / Location". Importing the same file again won't create duplicates.</p>
+    <label class="field"><span>Which calendar is this?</span><input id="c-name" list="c-names" placeholder="e.g. Work (Outlook)" value="${esc(S.lastCal||'')}">
+      <datalist id="c-names"><option value="Work (Outlook)"><option value="Personal (Gmail)"></datalist></label>
+    <label class="field"><span>Dates</span><select id="c-range">
+      <option value="next">Next week (${esc(fmtShort(ns))} – ${esc(fmtShort(ne))})</option>
+      <option value="this">This week (${esc(fmtShort(ts))} – ${esc(fmtShort(te))})</option>
+      <option value="custom">Custom…</option></select></label>
+    <div class="row" id="c-custom" style="display:none"><label class="field" style="flex:1"><span>From</span><input type="date" id="c-from" value="${ns}"></label><label class="field" style="flex:1"><span>To</span><input type="date" id="c-to" value="${ne}"></label></div>
+    <label class="field"><input type="checkbox" id="c-allday" checked style="width:auto"> Include all-day events</label>
+    <details class="note" style="margin:8px 0"><summary>How to get the calendar file</summary>
+      <p><b>Outlook (Stagevision):</b> in Outlook on the web, open Settings › Calendar › Shared calendars › Publish a calendar, pick your calendar and "Can view all details", then open the ICS link to download it. In Outlook for Windows: File › Save Calendar.</p>
+      <p><b>Gmail / Google Calendar:</b> on a computer, open Google Calendar › Settings › click the calendar on the left › "Secret address in iCal format", and open that link to download it. Repeat for each Gmail account.</p></details>
+    <div id="c-result" class="note"></div>
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sec" id="c-close">Close</button><button class="btn" id="c-pick">Choose file…</button></div>
+    <input type="file" id="c-file" accept=".ics,text/calendar" multiple hidden>`);
+  const $r = sc.querySelector('#c-range');
+  $r.onchange = () => sc.querySelector('#c-custom').style.display = $r.value==='custom'?'flex':'none';
+  sc.querySelector('#c-close').onclick = () => sc.remove();
+  sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
+  sc.querySelector('#c-pick').onclick = () => sc.querySelector('#c-file').click();
+  sc.querySelector('#c-file').onchange = async e => {
+    const [from, to] = $r.value==='custom' ? [sc.querySelector('#c-from').value, sc.querySelector('#c-to').value] : weekBounds($r.value);
+    const name = sc.querySelector('#c-name').value.trim() || 'Calendar'; S.lastCal = name;
+    const out = sc.querySelector('#c-result'); let tot = {added:0,updated:0,skipped:0}, bad = 0;
+    for (const f of e.target.files){
+      try {
+        let occ = occurrences(parseIcs(await f.text()), from, to);
+        if (!sc.querySelector('#c-allday').checked) occ = occ.filter(o=>o.mins!=null);
+        const r = await importOccurrences(occ, name); for (const k in tot) tot[k]+=r[k];
+      } catch(err){ bad++; console.error(err); }
+    }
+    e.target.value = '';
+    if ($r.value==='next'){ await DB.put('meta',{key:'importedWeek',value:from}); await checkFriday(); }
+    out.innerHTML = `<b>${tot.added} added</b>, ${tot.updated} updated, ${tot.skipped} already there${bad?`, ${bad} file(s) could not be read`:''} (${esc(fmtShort(from))} – ${esc(fmtShort(to))}).`;
+    render();
+  };
+}
+let fridayDue = false;
+async function checkFriday(){
+  const d = new Date(); const [ns] = weekBounds('next');
+  const done = (await DB.get('meta','importedWeek'))?.value === ns;
+  const dismissed = (await DB.get('meta','fridayDismissed'))?.value === ns;
+  const was = fridayDue;
+  fridayDue = d.getDay()===5 && !done && !dismissed;
+  if (was!==fridayDue && S.view==='day') render();
+}
+
+/* ---------- Cloud: Microsoft (OneDrive + Outlook) and Google (Calendar) ----------
+   Fill in the two client IDs after the one-time app registrations.
+   Sign-in happens in a popup on Microsoft's / Google's own pages; Nuclear Paperless never sees a password. */
+const CONFIG = {
+  msClientId: '',        // Microsoft Entra app (personal + work accounts), SPA redirect = this page's address
+  googleClientId: '',    // Google Cloud OAuth client (Web), authorised origin = this site
+};
+const REDIRECT = location.origin + location.pathname;
+const cloudReady = () => /^https?:$/.test(location.protocol) && (CONFIG.msClientId || CONFIG.googleClientId);
+const MS_AUTH = 'https://login.microsoftonline.com/common/oauth2/v2.0';
+const MS_SCOPES_PERSONAL = 'openid profile email offline_access User.Read Calendars.Read Files.ReadWrite.AppFolder';
+const MS_SCOPES_WORK = 'openid profile email offline_access User.Read Calendars.Read';
+const G_SCOPES = 'openid email https://www.googleapis.com/auth/calendar.readonly';
+
+// Popup return: hand the result to the main window and close.
+if (window.opener && window.opener !== window && (/[?&](code|error)=/.test(location.search) || /access_token=|error=/.test(location.hash))){
+  try { window.opener.postMessage({dayline:'auth', search:location.search, hash:location.hash}, location.origin); } catch {}
+  window.close();
+}
+
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const randStr = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
+function authPopup(url, state){
+  return new Promise((res, rej) => {
+    const w = window.open(url, 'dayline-auth', 'width=520,height=680');
+    if (!w) return rej(new Error('The sign-in window was blocked. Allow pop-ups for Nuclear Paperless and try again.'));
+    const done = (fn, v) => { removeEventListener('message', onMsg); clearInterval(t); fn(v); };
+    const onMsg = e => {
+      if (e.origin !== location.origin || !e.data || e.data.dayline !== 'auth') return;
+      const p = new URLSearchParams(e.data.search ? e.data.search.slice(1) : '');
+      const h = new URLSearchParams(e.data.hash ? e.data.hash.slice(1) : '');
+      const get = k => p.get(k) || h.get(k);
+      if (get('state') !== state) return done(rej, new Error('Sign-in was interrupted. Please try again.'));
+      if (get('error')) return done(rej, new Error(get('error_description') || get('error')));
+      done(res, {code:get('code'), access_token:get('access_token'), expires_in:+get('expires_in')||3600});
+    };
+    addEventListener('message', onMsg);
+    const t = setInterval(() => { if (w.closed) done(rej, new Error('Sign-in window closed')); }, 700);
+  });
+}
+function jwtClaims(t){ try { return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))); } catch { return {}; } }
+
+/* Accounts are kept in meta 'accounts' on this device only (tokens never go into backups). */
+async function getAccounts(){ return (await DB.get('meta','accounts'))?.value || []; }
+async function setAccounts(a){ await DB.put('meta',{key:'accounts', value:a}); }
+async function saveAccount(acc){ const a = await getAccounts(); const i = a.findIndex(x=>x.id===acc.id); if (i>=0) a[i]=acc; else a.push(acc); await setAccounts(a); }
+
+async function msTokenRequest(params){
+  const r = await fetch(MS_AUTH + '/token', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    body:new URLSearchParams({client_id:CONFIG.msClientId, ...params})});
+  const j = await r.json(); if (!r.ok) throw new Error(j.error_description || j.error || 'Microsoft sign-in failed');
+  return j;
+}
+async function connectMicrosoft(kind){ // kind: 'personal' (OneDrive + calendar) or 'work' (calendar only)
+  const verifier = randStr(), state = randStr();
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  const scope = kind==='personal' ? MS_SCOPES_PERSONAL : MS_SCOPES_WORK;
+  const url = `${MS_AUTH}/authorize?` + new URLSearchParams({client_id:CONFIG.msClientId, response_type:'code', redirect_uri:REDIRECT,
+    scope, state, code_challenge:challenge, code_challenge_method:'S256', prompt:'select_account', response_mode:'query'});
+  const {code} = await authPopup(url, state);
+  const tok = await msTokenRequest({grant_type:'authorization_code', code, redirect_uri:REDIRECT, code_verifier:verifier, scope});
+  const c = jwtClaims(tok.id_token);
+  const acc = {id:'ms:'+(c.oid||c.sub), type:'ms', kind, email:c.preferred_username||c.email||'Microsoft account', scope,
+    access:tok.access_token, exp:Date.now()+(tok.expires_in-120)*1000, refresh:tok.refresh_token, calendars:null};
+  await saveAccount(acc); return acc;
+}
+async function connectGoogle(hint){
+  const state = randStr();
+  const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({client_id:CONFIG.googleClientId, redirect_uri:REDIRECT,
+    response_type:'token', scope:G_SCOPES, state, include_granted_scopes:'true', ...(hint?{login_hint:hint}:{prompt:'select_account'})});
+  const r = await authPopup(url, state);
+  const info = await (await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+r.access_token}})).json();
+  const id = 'g:'+info.sub, old = (await getAccounts()).find(a=>a.id===id);
+  const acc = {...(old||{calendars:null}), id, type:'g', email:info.email, access:r.access_token, exp:Date.now()+(r.expires_in-120)*1000};
+  await saveAccount(acc); return acc;
+}
+class NeedsSignIn extends Error {}
+async function token(acc, interactive){
+  if (acc.access && acc.exp > Date.now()) return acc.access;
+  if (acc.type==='ms' && acc.refresh){
+    try { const t = await msTokenRequest({grant_type:'refresh_token', refresh_token:acc.refresh, scope:acc.scope});
+      acc.access=t.access_token; acc.exp=Date.now()+(t.expires_in-120)*1000; if (t.refresh_token) acc.refresh=t.refresh_token;
+      await saveAccount(acc); return acc.access; } catch { /* refresh expired: fall through */ }
+  }
+  if (!interactive) throw new NeedsSignIn(acc.email);
+  const n = acc.type==='ms' ? await connectMicrosoft(acc.kind) : await connectGoogle(acc.email);
+  return n.access;
+}
+async function api(acc, url, opts={}, interactive=false){
+  const r = await fetch(url, {...opts, headers:{...(opts.headers||{}), Authorization:'Bearer '+await token(acc, interactive)}});
+  if (r.status===401){ acc.exp = 0; await saveAccount(acc); throw new NeedsSignIn(acc.email); }
+  return r;
+}
+async function apiJson(acc, url, interactive){ const r = await api(acc, url, {}, interactive); const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || `Request failed (${r.status})`); return j; }
+
+/* --- Calendars --- */
+async function listCalendars(acc, interactive){
+  if (acc.type==='ms'){
+    const j = await apiJson(acc, 'https://graph.microsoft.com/v1.0/me/calendars?$select=id,name,isDefaultCalendar,canEdit&$top=100', interactive);
+    return j.value.map(c=>({id:c.id, name:c.name, on:!!c.isDefaultCalendar || c.canEdit}));
+  }
+  const j = await apiJson(acc, 'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250', interactive);
+  return j.items.map(c=>({id:c.id, name:c.summaryOverride||c.summary, on:!!c.primary || c.accessRole==='owner'}));
+}
+async function fetchEvents(acc, cal, from, to, interactive){
+  const startIso = parseYmd(from).toISOString(), endIso = parseYmd(addDays(to,1)).toISOString(), out = [];
+  if (acc.type==='ms'){
+    let url = `https://graph.microsoft.com/v1.0/me/calendars/${encodeURIComponent(cal.id)}/calendarView?` + new URLSearchParams({startDateTime:startIso, endDateTime:endIso,
+      $select:'id,subject,location,start,end,isAllDay,isCancelled,showAs,bodyPreview,responseStatus', $top:'200', $orderby:'start/dateTime'});
+    while (url){ const j = await apiJson(acc, url, interactive);
+      for (const e of j.value){
+        if (e.isCancelled || e.responseStatus?.response==='declined') continue;
+        const base = {uid:'ms:'+e.id, summary:(e.subject||'(No title)').trim(), location:(e.location?.displayName||'').trim(), description:(e.bodyPreview||'').trim()};
+        if (e.isAllDay){ const s=e.start.dateTime.slice(0,10), en=e.end.dateTime.slice(0,10);
+          for (let d=s; d<en; d=addDays(d,1)) if (d>=from && d<=to) out.push({e:base, day:d, mins:null, key:`${base.uid}|${d}`}); }
+        else { const dt = new Date(e.start.dateTime.replace(/(\.\d+)?$/,'') + (e.start.timeZone==='UTC'?'Z':''));
+          const day = ymd(dt); if (day>=from && day<=to) out.push({e:base, day, mins:dt.getHours()*60+dt.getMinutes(), key:base.uid}); }
+      }
+      url = j['@odata.nextLink'] || null;
+    }
+  } else {
+    let page = '';
+    do { const j = await apiJson(acc, `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal.id)}/events?` + new URLSearchParams({
+          timeMin:startIso, timeMax:endIso, singleEvents:'true', orderBy:'startTime', maxResults:'250', ...(page?{pageToken:page}:{})}), interactive);
+      for (const e of j.items||[]){
+        if (e.status==='cancelled' || (e.attendees||[]).some(a=>a.self && a.responseStatus==='declined')) continue;
+        const base = {uid:'g:'+cal.id+':'+e.id, summary:(e.summary||'(No title)').trim(), location:(e.location||'').trim(), description:(e.description||'').replace(/<[^>]+>/g,' ').trim()};
+        if (e.start.date){ for (let d=e.start.date; d<e.end.date; d=addDays(d,1)) if (d>=from && d<=to) out.push({e:base, day:d, mins:null, key:`${base.uid}|${d}`}); }
+        else { const dt = new Date(e.start.dateTime); const day = ymd(dt); if (day>=from && day<=to) out.push({e:base, day, mins:dt.getHours()*60+dt.getMinutes(), key:base.uid}); }
+      }
+      page = j.nextPageToken || '';
+    } while (page);
+  }
+  return out;
+}
+function accLabel(acc){ return acc.type==='g' ? 'Gmail' : acc.kind==='work' ? 'Outlook (work)' : 'Outlook'; }
+async function loadCalendars(from, to, interactive){
+  // Pulls every chosen calendar from every connected account into Day Plan.
+  const tot = {added:0, updated:0, skipped:0}, problems = [];
+  for (const acc of await getAccounts()){
+    try {
+      if (!acc.calendars){ acc.calendars = await listCalendars(acc, interactive); await saveAccount(acc); }
+      for (const cal of acc.calendars.filter(c=>c.on)){
+        const occ = (await fetchEvents(acc, cal, from, to, interactive)).sort((a,b)=>a.day.localeCompare(b.day)||(a.mins??-1)-(b.mins??-1));
+        const r = await importOccurrences(occ, `${accLabel(acc)}: ${cal.name}`); for (const k in tot) tot[k]+=r[k];
+      }
+    } catch(e){ problems.push({acc, needsSignIn: e instanceof NeedsSignIn, msg:e.message}); }
+  }
+  return {tot, problems};
+}
+async function autoFriday(){
+  // Friday morning: quietly load next week from connected calendars if not done yet.
+  if (!cloudReady() || new Date().getDay()!==5 || !navigator.onLine) return;
+  const accs = await getAccounts(); if (!accs.length) return;
+  const [ns, ne] = weekBounds('next');
+  if ((await DB.get('meta','importedWeek'))?.value === ns) return;
+  const {tot, problems} = await loadCalendars(ns, ne, false);
+  if (!problems.length){ await DB.put('meta',{key:'importedWeek',value:ns}); await checkFriday(); render(); toast(`Next week loaded: ${tot.added} new from your calendars`); }
+  else { S.calProblem = true; render(); }
+}
+async function loadNextWeekInteractive(){
+  const [ns, ne] = weekBounds('next');
+  toast('Loading your calendars…');
+  const {tot, problems} = await loadCalendars(ns, ne, true);
+  if (!problems.length){ await DB.put('meta',{key:'importedWeek',value:ns}); S.calProblem=false; await checkFriday(); }
+  render();
+  toast(problems.length ? `Loaded ${tot.added}. Couldn't reach: ${problems.map(p=>p.acc.email).join(', ')}` : `Next week loaded: ${tot.added} new, ${tot.updated} updated`);
+}
+
+/* --- OneDrive sync: one data file + photos in Nuclear Paperless's own app folder; OneDrive keeps version history --- */
+const DRIVE = 'https://graph.microsoft.com/v1.0/me/drive/special/approot';
+let syncing = false, syncAgain = false, syncTimer = null;
+S.sync = {state:'off', at:null, msg:''};
+async function driveAccount(){ return (await getAccounts()).find(a=>a.type==='ms' && a.kind==='personal'); }
+function scheduleSync(){ clearTimeout(syncTimer); syncTimer = setTimeout(()=>syncNow(false), 2500); }
+function mergeRecords(local, remote){
+  // Newest change wins per item or list; deletions are kept as markers so they spread to every device.
+  const out = new Map(local.map(x=>[x.id,x])); let changedLocal = false, changedRemote = false;
+  const seen = new Set();
+  for (const r of remote){ seen.add(r.id); const l = out.get(r.id);
+    if (!l || (r.updatedAt||0) > (l.updatedAt||0)){ out.set(r.id, r); changedLocal = true; }
+    else if ((l.updatedAt||0) > (r.updatedAt||0)) changedRemote = true; }
+  for (const l of local) if (!seen.has(l.id)) changedRemote = true;
+  return {merged:[...out.values()], changedLocal, changedRemote};
+}
+async function syncNow(interactive){
+  const acc = await driveAccount(); if (!acc || !navigator.onLine){ S.sync.state = acc ? 'offline' : 'off'; return; }
+  if (syncing){ syncAgain = true; return; }
+  syncing = true; S.sync.state='syncing'; renderSyncBadge();
+  try {
+    for (let attempt=0; attempt<3; attempt++){
+      // 1) read remote
+      let remote = {items:[], lists:[]}, etag = null;
+      const r = await api(acc, `${DRIVE}:/dayline-data.json`, {}, interactive);
+      if (r.ok){ const meta = await r.json(); etag = meta.eTag;
+        const c = await api(acc, `${DRIVE}:/dayline-data.json:/content`, {}, interactive); if (c.ok) remote = await c.json(); }
+      else if (r.status!==404) throw new Error(`OneDrive said ${r.status}`);
+      // 2) merge
+      const mi = mergeRecords([...S.items.values()], remote.items||[]), ml = mergeRecords([...S.lists.values()], remote.lists||[]);
+      if (mi.changedLocal) for (const it of mi.merged){ const cur = S.items.get(it.id); if (cur!==it){ S.items.set(it.id,it); await DB.put('items',it); } }
+      if (ml.changedLocal) for (const l of ml.merged){ const cur = S.lists.get(l.id); if (cur!==l){ S.lists.set(l.id,l); await DB.put('lists',l); } }
+      // 3) photos: upload ours that are missing there, download theirs that are missing here
+      const remotePhotos = new Set(remote.photos||[]), localPhotos = new Set((await DB.all('photos')).map(p=>p.id));
+      const wanted = new Set(); for (const it of S.items.values()) if (!it.deleted) (it.photos||[]).forEach(id=>wanted.add(id));
+      for (const id of wanted){
+        if (localPhotos.has(id) && !remotePhotos.has(id)){ const p = await DB.get('photos',id);
+          const u = await api(acc, `${DRIVE}:/photos/${id}.jpg:/content`, {method:'PUT', headers:{'Content-Type':'image/jpeg'}, body:p.blob}, interactive);
+          if (u.ok) remotePhotos.add(id); }
+        else if (!localPhotos.has(id) && remotePhotos.has(id)){
+          const d = await api(acc, `${DRIVE}:/photos/${id}.jpg:/content`, {}, interactive); if (d.ok) await DB.put('photos',{id, blob:await d.blob()}); }
+      }
+      // 4) write back if anything here is newer
+      if (mi.changedRemote || ml.changedRemote || !etag || [...remotePhotos].some(id=>!(remote.photos||[]).includes(id))){
+        const body = JSON.stringify({app:'dayline', version:1, savedAt:new Date().toISOString(), items:[...S.items.values()], lists:[...S.lists.values()], photos:[...remotePhotos]});
+        const w = await api(acc, `${DRIVE}:/dayline-data.json:/content`, {method:'PUT', headers:{'Content-Type':'application/json', ...(etag?{'If-Match':etag}:{})}, body}, interactive);
+        if (w.status===412) continue; // another device saved first: merge again
+        if (!w.ok) throw new Error(`OneDrive said ${w.status}`);
+      }
+      break;
+    }
+    S.sync = {state:'ok', at:Date.now(), msg:''};
+    if (S.view!=='settings' || !document.querySelector('.sheet')) render();
+  } catch(e){
+    S.sync = {state: e instanceof NeedsSignIn ? 'signin' : 'error', at:S.sync.at, msg:e.message};
+  } finally {
+    syncing = false; renderSyncBadge();
+    if (syncAgain){ syncAgain = false; scheduleSync(); }
+  }
+}
+function syncText(){
+  const s = S.sync;
+  if (s.state==='off') return 'Not backed up yet';
+  if (s.state==='syncing') return 'Syncing…';
+  if (s.state==='offline') return 'Offline: will sync when back online';
+  if (s.state==='signin') return 'Sign in again to keep syncing';
+  if (s.state==='error') return 'Sync problem: ' + s.msg;
+  return 'Backed up to OneDrive' + (s.at ? ' at ' + fmtTime(s.at) : '');
+}
+function renderSyncBadge(){ const el = document.getElementById('syncbadge'); if (el){ el.textContent = syncText(); el.dataset.state = S.sync.state; } }
+
+/* --- Settings: connected accounts --- */
+async function renderAccountsInto(el){
+  if (!cloudReady()){ el.innerHTML = `<p class="note">Signing in to Microsoft and Google works once Nuclear Paperless is hosted at its own web address. Until then, use "Import calendar file" below.</p>`; return; }
+  const accs = await getAccounts();
+  el.innerHTML = (accs.length ? accs.map(a=>`<div class="acct" data-id="${esc(a.id)}">
+      <div class="row"><b style="flex:1">${esc(a.email)}</b><span class="note">${esc(accLabel(a))}${a.kind==='personal'?' + OneDrive':''}</span></div>
+      <div class="cals">${a.calendars ? a.calendars.map((c,i)=>`<label class="row note"><input type="checkbox" data-cal="${i}" ${c.on?'checked':''} style="width:auto"> ${esc(c.name)}</label>`).join('') : '<span class="note">Calendars load on first use</span>'}</div>
+      <div class="row"><button class="btn sec" data-acc="refresh">Refresh calendars</button><button class="btn danger" data-acc="remove">Disconnect</button></div>
+    </div>`).join('') : '<p class="note">No accounts connected yet.</p>') +
+    `<div class="row" style="margin-top:10px">
+      ${CONFIG.msClientId?`<button class="btn" data-acc="ms-personal">Connect personal Microsoft (OneDrive + Outlook)</button><button class="btn sec" data-acc="ms-work">Connect Stagevision Outlook</button>`:''}
+      ${CONFIG.googleClientId?`<button class="btn sec" data-acc="google">Connect a Gmail account</button>`:''}
+    </div>
+    ${accs.length?`<div class="row" style="margin-top:10px"><button class="btn" data-acc="loadnext">Load next week now</button>${accs.some(a=>a.type==='ms'&&a.kind==='personal')?'<button class="btn sec" data-acc="syncnow">Sync now</button>':''}</div>`:''}`;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-acc]'); const cb = e.target.closest('input[data-cal]');
+  if (cb){ const box = cb.closest('.acct'); const accs = await getAccounts(); const a = accs.find(x=>x.id===box.dataset.id);
+    a.calendars[+cb.dataset.cal].on = cb.checked; await saveAccount(a); return; }
+  if (!b) return;
+  const act = b.dataset.acc, box = b.closest('.acct');
+  try {
+    if (act==='ms-personal'){ await connectMicrosoft('personal'); toast('Microsoft account connected'); syncNow(true); }
+    else if (act==='ms-work'){ await connectMicrosoft('work'); toast('Stagevision Outlook connected'); }
+    else if (act==='google'){ await connectGoogle(); toast('Gmail account connected'); }
+    else if (act==='loadnext'){ await loadNextWeekInteractive(); }
+    else if (act==='syncnow'){ await syncNow(true); }
+    else if (act==='refresh' || act==='remove'){
+      const accs = await getAccounts(); const a = accs.find(x=>x.id===box.dataset.id);
+      if (act==='remove'){ if (!(await ask(`Disconnect ${a.email}? Activities already loaded stay.`,'Disconnect'))) return; await setAccounts(accs.filter(x=>x!==a)); }
+      else { const old = a.calendars||[]; a.calendars = (await listCalendars(a, true)).map(c=>({...c, on: old.find(o=>o.id===c.id)?.on ?? c.on})); await saveAccount(a); }
+    }
+  } catch(err){
+    const m = String(err.message||err);
+    toast(/AADSTS65001|AADSTS90094|admin/i.test(m) ? 'Stagevision IT needs to approve Nuclear Paperless before your work calendar can connect' : m);
+  }
+  const el = document.getElementById('accounts'); if (el) renderAccountsInto(el);
+});
+
+/* ---------- Voice inbox (Siri / Claude) ---------- */
+// The inbox address (with its secret key) is kept on this device and in your private OneDrive data, never in the app's code.
+const WEEKDAYS = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+function resolveDay(word){
+  const t = today(), w = String(word||'').toLowerCase().trim();
+  if (!w || w==='today') return t;
+  if (w==='tomorrow') return addDays(t,1);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(w)) return w;
+  const i = WEEKDAYS.findIndex(d=>w.startsWith(d.slice(0,3)));
+  if (i>=0){ let d = addDays(t,1); while (parseYmd(d).getDay()!==i) d = addDays(d,1); return d; }
+  return t;
+}
+const SECTION_WORDS = [['plan',/^(day ?plan|plan|schedule|calendar)$/],['work',/^work$/],['must',/^(must( do)?|urgent)$/],['should',/^(should( do)?)$/],['want',/^(want( to do)?|wants?)$/]];
+function matchSection(s){ s = String(s||'').toLowerCase().trim(); for (const [k,re] of SECTION_WORDS) if (re.test(s)) return k; return null; }
+function matchList(s){ s = String(s||'').toLowerCase().replace(/\s+list$/,'').trim(); return s ? sortedLists().find(l=>l.name.toLowerCase()===s) : null; }
+function parseVoice(entry){
+  // Works out where a spoken activity goes. Examples:
+  //  "must do call the dentist", "work: send the quote tomorrow", "add milk to groceries", "2pm site visit on Monday"
+  let text = String(entry.text||'').trim().replace(/^(please\s+)?(add|put)\s+/i,'');
+  let section = matchSection(entry.list), list = section ? null : matchList(entry.list), day = entry.date ? resolveDay(entry.date) : null;
+  if (!section && !list){
+    const m = /^(day ?plan|plan|schedule|work|must(?: do)?|should(?: do)?|want(?: to do)?)\s*[:,\-–]?\s+(.+)$/i.exec(text);
+    if (m){ section = matchSection(m[1]); text = m[2]; }
+  }
+  if (!section && !list){
+    const m = /^(.+?)\s+(?:to|on|in)\s+(?:my\s+|the\s+)?(.+?)(?:\s+list)?$/i.exec(text);
+    if (m){ const s = matchSection(m[2]), l = s ? null : matchList(m[2]); if (s||l){ section = s; list = l; text = m[1]; } }
+  }
+  if (!day){
+    const m = /\s+(?:on\s+)?(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i.exec(text);
+    if (m){ day = resolveDay(m[1]); text = text.slice(0, m.index); }
+  }
+  const [title, ...more] = text.split('\n');
+  if (!section && !list) section = parseTime(title) ? 'plan' : 'must';
+  return {container: list ? 'list:'+list.id : dayC(day||today(), section), title: title.trim(), notes: more.join('\n').trim()};
+}
+async function inboxUrl(){ return (await DB.get('meta','inboxUrl'))?.value || ''; }
+let draining = false;
+async function drainInbox(){
+  const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || draining || !navigator.onLine) return;
+  draining = true;
+  try {
+    const r = await fetch(base + '/pending'); if (!r.ok) return;
+    const {items=[]} = await r.json(); if (!items.length) return;
+    const done = [];
+    for (const e of items){
+      if (live().some(i=>i.inboxId===e.id)){ done.push(e.id); continue; } // already collected on another device
+      const p = parseVoice(e); if (!p.title) { done.push(e.id); continue; }
+      await addItem(p.container, p.title, {notes:p.notes, inboxId:e.id, from:e.source||'Voice'});
+      done.push(e.id);
+    }
+    await fetch(base + '/ack', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ids:done})});
+    render(); toast(`${items.length} new from Siri / Claude`);
+  } catch {} finally { draining = false; }
+}
+async function editInbox(){
+  const cur = await inboxUrl();
+  const sc = sheet(`<h2>Voice inbox</h2>
+    <p class="note">Paste the private inbox address here. Activities you add with Siri or Claude are collected whenever Nuclear Paperless opens.</p>
+    <label class="field"><span>Inbox address</span><input id="i-url" value="${esc(cur)}" placeholder="https://nuclear-paperless-inbox…workers.dev/your-key" autocomplete="off"></label>
+    <div class="row" style="justify-content:flex-end"><button class="btn sec" id="i-cancel">Cancel</button><button class="btn" id="i-save">Save</button></div>`);
+  sc.querySelector('#i-cancel').onclick = () => sc.remove();
+  sc.querySelector('#i-save').onclick = async () => {
+    const v = sc.querySelector('#i-url').value.trim();
+    if (v && !/^https:\/\/[^\s]+$/.test(v)) return toast('That doesn\'t look like a web address');
+    await DB.put('meta',{key:'inboxUrl', value:v}); sc.remove(); render(); drainInbox(); };
+}
+
+/* ---------- Backup ---------- */
+const blobToB64 = b => new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(fr.result); fr.readAsDataURL(b); });
+async function exportBackup(){
+  const photos = [];
+  for (const p of await DB.all('photos')) photos.push({id:p.id, data:await blobToB64(p.blob)});
+  const data = {app:'dayline', version:1, exportedAt:new Date().toISOString(),
+    items:[...S.items.values()], lists:[...S.lists.values()], photos};
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+  a.download = `nuclear-paperless-backup-${today()}.json`; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+function importBackup(){
+  const inp = document.createElement('input'); inp.type='file'; inp.accept='application/json,.json';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    let data; try { data = JSON.parse(await f.text()); } catch { return toast('That file is not a Nuclear Paperless backup'); }
+    if (data.app!=='dayline') return toast('That file is not a Nuclear Paperless backup');
+    if (!(await ask('Replace everything on this device with this backup?','Restore'))) return;
+    for (const s of ['items','lists','photos']) await DB.clear(s);
+    for (const it of data.items||[]) await DB.put('items',it);
+    for (const l of data.lists||[]) await DB.put('lists',l);
+    for (const p of data.photos||[]) await DB.put('photos',{id:p.id, blob:await (await fetch(p.data)).blob()});
+    await load(); await seed(); render(); toast('Backup restored');
+  };
+  inp.click();
+}
+
+/* ---------- Boot ---------- */
+function memoryOnly(){
+  const mem = {items:new Map(),lists:new Map(),photos:new Map(),meta:new Map()};
+  const k = (st,v) => st==='meta'?v.key:v.id;
+  Object.assign(DB,{ all:async st=>[...mem[st].values()], get:async(st,key)=>mem[st].get(key),
+    put:async(st,v)=>{mem[st].set(k(st,v),v)}, del:async(st,key)=>{mem[st].delete(key)}, clear:async st=>{mem[st].clear()} });
+}
+async function load(){
+  S.items = new Map((await DB.all('items')).map(i=>[i.id,i]));
+  S.lists = new Map((await DB.all('lists')).map(l=>[l.id,l]));
+}
+async function seed(){
+  // Every list belongs to a section; older data gets a "My lists" section.
+  let g = sortedGroups()[0];
+  if (!g){ g = {id:uid(),kind:'group',name:'My lists',order:0,createdAt:Date.now()}; await saveList(g); }
+  for (const l of sortedLists()) if (!l.groupId || !S.lists.get(l.groupId) || S.lists.get(l.groupId).deleted){ l.groupId = g.id; await saveList(l); }
+  if (await DB.get('meta','seeded')) return;
+  for (const [n,icn] of [['Groceries','cart'],['Packing','bag']])
+    await saveList({id:uid(),name:n,icon:icn,groupId:g.id,order:S.lists.size,createdAt:Date.now()});
+  await DB.put('meta',{key:'seeded',value:true});
+}
+let lastDay = today();
+function onWake(){
+  const t = today();
+  if (t!==lastDay){ if (S.date===lastDay) S.date=t; lastDay=t; render(); }
+  runReview(false); checkFriday();
+  if (cloudReady() && !document.hidden) syncNow(false);
+  if (!document.hidden) drainInbox();
+}
+(async () => {
+  try { await DB.open(); await load(); await seed(); }
+  catch(e){ memoryOnly(); toast('Storage is unavailable here, so changes will not be saved'); }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+  await checkFriday(); render(); runReview(false);
+  if (cloudReady()){ syncNow(false); autoFriday(); addEventListener('online', ()=>syncNow(false)); }
+  drainInbox(); addEventListener('online', drainInbox);
+  document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) onWake(); });
+  setInterval(onWake, 60000);
+  try { if ('serviceWorker' in navigator && location.protocol!=='file:') navigator.serviceWorker.register('sw.js').catch(()=>{}); } catch {}
+})();
+</script>
+</body>
+</html>
