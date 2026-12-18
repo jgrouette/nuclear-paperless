@@ -560,7 +560,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 23)</p>
   </main>`;
 }
 
@@ -1735,7 +1735,8 @@ function onWake(){
   setInterval(onWake, 60000);
   try { if ('serviceWorker' in navigator && location.protocol!=='file:'){
     const had = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.register('sw.js').then(r => { r.update(); setInterval(()=>r.update(), 30*60*1000); }).catch(()=>{});
+    navigator.serviceWorker.register('sw.js').then(r => { r.update(); setInterval(()=>r.update(), 2*60*1000);
+      addEventListener('focus', ()=>r.update()); document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) r.update(); }); }).catch(()=>{});
     // When a new version takes over, reload once so you see it straight away.
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !document.querySelector('.sheet')) location.reload(); });
   } } catch {}
