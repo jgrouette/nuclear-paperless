@@ -382,14 +382,14 @@ function renderDay(){
     <p class="note" style="margin:6px 0 10px">Bring next week's Outlook and Gmail events into Day Plan.</p>
     <div class="row"><button class="btn" data-act="loadnext">Load next week</button><button class="btn sec" data-act="fridaylater">Not this week</button></div></section>`;
   const unfiled = inC('unfiled',false).length;
-  const all = [...(unfiled?['unfiled']:[]), ...SECTIONS.map(x=>dayC(d,x.key)), ...daySections(d).map(x=>'sec:'+x.id)].map(colKey);
+  const all = [...SECTIONS.map(x=>dayC(d,x.key)), ...daySections(d).map(x=>'sec:'+x.id), ...(unfiled?['unfiled']:[])].map(colKey);
   const allCol = all.every(k=>S.collapsed.has(k));
   out += `<div class="row" style="justify-content:flex-end;margin:2px 2px -4px"><button class="pill" data-act="collapseall">${allCol?'Expand all':'Collapse all'}</button></div>`;
-  if (unfiled) out += renderSection('unfiled', 'Not Yet Filed', 'inbox').replace('<section class="section">','<section class="section unfiled">')
-    .replace(/<label class="add">[\s\S]*?<\/label>/, `<p class="note" style="margin:4px 12px 10px">Added by Siri. Drag each one into a list below, or tap it and choose Move to.</p>`);
   for (const s of SECTIONS) out += renderSection(dayC(d,s.key), s.name, s.icon);
   for (const ds of daySections(d)) out += renderSection('sec:'+ds.id, ds.name, ds.icon||'briefcase',
     `<button class="iconbtn" style="width:30px;height:30px" data-act="secmenu" data-id="${ds.id}" aria-label="Section options">${ic('dots')}</button>`);
+  if (unfiled) out += renderSection('unfiled', 'Not Yet Filed', 'inbox').replace('<section class="section">','<section class="section unfiled">')
+    .replace(/<label class="add">[\s\S]*?<\/label>/, `<p class="note" style="margin:4px 12px 10px">Added by Siri. Drag each one into a list above, or tap it and choose Move to.</p>`);
   out += `<button class="addsec" data-act="newdaysec">${ic('plus')}<span>Add section (e.g. a project)</span></button>`;
   return out + '</main>';
 }
@@ -524,7 +524,7 @@ function renderSettings(){
   </section>
   <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('people')}</span><span class="t">Add by voice (Siri &amp; Claude)</span></div>
-    <p class="note">Say "Hey Siri, add to Paperless", then say the activity. Everything from Siri lands in <b>Not Yet Filed</b> at the top of the day, for you to drag where it belongs. If you name a list ("must do call the dentist", "add milk to groceries"), it's noted on the activity. Ask "Hey Siri, what's on my list?" to hear today read out.</p>
+    <p class="note">Say "Hey Siri, add to Paperless", then say the activity. Everything from Siri lands in <b>Not Yet Filed</b> at the bottom of each day, for you to drag where it belongs. If you name a list ("must do call the dentist", "add milk to groceries"), it's noted on the activity. Ask "Hey Siri, what's on my list?" to hear today read out.</p>
     <button class="btn sec" data-act="inbox">Set inbox address…</button>
   </section>
   <section class="section" style="padding:14px">
