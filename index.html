@@ -1120,7 +1120,7 @@ async function checkFriday(){
    Sign-in happens in a popup on Microsoft's / Google's own pages; Nuclear Paperless never sees a password. */
 const CONFIG = {
   msClientId: 'f3462b8f-faf5-47d6-a589-2fe85ebe4f56',        // Microsoft Entra app (personal + work accounts), SPA redirect = this page's address
-  googleClientId: '',    // Google Cloud OAuth client (Web), authorised origin = this site
+  googleClientId: '299831837802-n4ljkcm9te2br224q11a5ag2smsujcvk.apps.googleusercontent.com',    // Google Cloud OAuth client (Web), authorised origin = this site
 };
 const REDIRECT = location.origin + location.pathname;
 const cloudReady = () => /^https?:$/.test(location.protocol) && (CONFIG.msClientId || CONFIG.googleClientId);
