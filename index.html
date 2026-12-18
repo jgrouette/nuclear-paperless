@@ -1527,7 +1527,12 @@ function onWake(){
   drainInbox(); addEventListener('online', drainInbox);
   document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) onWake(); });
   setInterval(onWake, 60000);
-  try { if ('serviceWorker' in navigator && location.protocol!=='file:') navigator.serviceWorker.register('sw.js').catch(()=>{}); } catch {}
+  try { if ('serviceWorker' in navigator && location.protocol!=='file:'){
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then(r => { r.update(); setInterval(()=>r.update(), 30*60*1000); }).catch(()=>{});
+    // When a new version takes over, reload once so you see it straight away.
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !document.querySelector('.sheet')) location.reload(); });
+  } } catch {}
 })();
 </script>
 </body>
