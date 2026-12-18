@@ -1467,20 +1467,16 @@ async function pushSnapshot(){
 }
 let snapTimer; function scheduleSnapshot(){ clearTimeout(snapTimer); snapTimer = setTimeout(pushSnapshot, 4000); }
 /* AnyList meal plan -> one "Dinner: …" activity per day in Day Plan (via the voice inbox, which holds the private AnyList link) */
-let lastMeals = 0;
-async function syncMeals(force){
-  const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || !navigator.onLine) return;
-  if (!force && Date.now() - lastMeals < 15*60*1000) return; lastMeals = Date.now();
-  let text; try { const r = await fetch(base + '/meals'); if (!r.ok) return; text = await r.text(); } catch { return; }
+/* AnyList meal plan: one "Dinner: …" Day Plan activity per day, from the same AnyList connection as the grocery list */
+async function applyMeals(meals){
   const from = today(), to = addDays(from, 7);
-  const occ = occurrences(parseIcs(text), from, to);
-  const labelled = occ.some(o => /\b(breakfast|lunch|dinner|supper|snack)\b/i.test(o.e.summary + ' ' + o.e.description));
+  const labelled = meals.some(m => m.label);
   const byDay = {};
-  for (const o of occ){
-    const blob = o.e.summary + ' ' + o.e.description;
-    if (labelled && !/\b(dinner|supper)\b/i.test(blob)) continue;
-    const name = o.e.summary.replace(/^\s*(dinner|supper)\s*[:\-–]\s*/i,'').trim(); if (!name) continue;
-    (byDay[o.day] ||= []).includes(name) || byDay[o.day].push(name);
+  for (const m of meals){
+    if (m.date < from || m.date > to) continue;
+    if (labelled && !/\b(dinner|supper)\b/i.test(m.label)) continue;
+    const name = (m.title.replace(/^\s*(dinner|supper)\s*[:\-–]\s*/i,'').trim() + (m.leftover ? ' (leftovers)' : '')).trim(); if (!name) continue;
+    (byDay[m.date] ||= []).includes(name) || byDay[m.date].push(name);
   }
   let changed = false;
   for (let d = from; d <= to; d = addDays(d,1)){
@@ -1492,7 +1488,7 @@ async function syncMeals(force){
       else if (ex.title !== title){ ex.title = title; await saveItem(ex); changed = true; }
     }
   }
-  if (changed) render();
+  return changed;
 }
 /* AnyList grocery mirror (read-only copy, refreshed every few minutes while the app is open) */
 let lastAnyList = 0;
@@ -1500,6 +1496,7 @@ async function syncAnyList(force){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || !navigator.onLine) return;
   if (!force && Date.now() - lastAnyList < 5*60*1000) return; lastAnyList = Date.now();
   let data; try { const r = await fetch(base + '/anylist'); if (!r.ok) return; data = await r.json(); } catch { return; }
+  if (Array.isArray(data.meals) && await applyMeals(data.meals)) render();
   const want = ((await DB.get('meta','anylistName'))?.value || '').toLowerCase().trim();
   const src = (data.lists||[]).find(l => want ? l.name.toLowerCase()===want : /grocer/i.test(l.name)) || (!want && data.lists?.[0]);
   if (!src) return;
@@ -1530,7 +1527,7 @@ async function editInbox(){
   sc.querySelector('#i-save').onclick = async () => {
     const v = sc.querySelector('#i-url').value.trim();
     if (v && !/^https:\/\/[^\s]+$/.test(v)) return toast('That doesn\'t look like a web address');
-    await DB.put('meta',{key:'inboxUrl', value:v}); await DB.put('meta',{key:'anylistName', value:sc.querySelector('#i-al').value.trim()}); syncAnyList(true); sc.remove(); render(); drainInbox(); syncMeals(true); pushSnapshot(); };
+    await DB.put('meta',{key:'inboxUrl', value:v}); await DB.put('meta',{key:'anylistName', value:sc.querySelector('#i-al').value.trim()}); syncAnyList(true); sc.remove(); render(); drainInbox(); pushSnapshot(); };
 }
 
 /* ---------- Backup ---------- */
@@ -1588,7 +1585,7 @@ function onWake(){
   if (t!==lastDay){ if (S.date===lastDay) S.date=t; lastDay=t; render(); }
   runReview(false); checkFriday();
   if (cloudReady() && !document.hidden) syncNow(false);
-  if (!document.hidden){ drainInbox(); syncMeals(); syncAnyList(); scheduleSnapshot(); }
+  if (!document.hidden){ drainInbox(); syncAnyList(); scheduleSnapshot(); }
 }
 (async () => {
   try { await DB.open(); await load(); await seed(); }
@@ -1597,7 +1594,7 @@ function onWake(){
   try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}
   await checkFriday(); render(); runReview(false);
   if (cloudReady()){ syncNow(false); autoFriday(); addEventListener('online', ()=>syncNow(false)); }
-  drainInbox(); syncMeals(); syncAnyList(); scheduleSnapshot(); addEventListener('online', ()=>{ drainInbox(); syncMeals(); syncAnyList(true); scheduleSnapshot(); });
+  drainInbox(); syncAnyList(); scheduleSnapshot(); addEventListener('online', ()=>{ drainInbox(); syncAnyList(true); scheduleSnapshot(); });
   setInterval(()=>{ if (!document.hidden) syncAnyList(); }, 5*60*1000);
   document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) onWake(); });
   setInterval(onWake, 60000);

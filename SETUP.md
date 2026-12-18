@@ -46,10 +46,9 @@ Google shows a one-time "Google hasn't verified this app" screen. That's expecte
 
 ### AnyList (meal plan and grocery mirror)
 In the same worker's **Settings › Variables and Secrets**, add these:
-- `ANYLIST_MEALS_URL` (Secret): in AnyList, open **Meal Plan › ⋯ › Email, Print, Share & Subscribe › Subscribe in External Apps**, turn on **External Calendar App Integration**, then tap **Copy Calendar Link** and paste it here.
-- `ANYLIST_EMAIL` and `ANYLIST_PASSWORD` (both Secrets): your AnyList sign-in, which the grocery mirror needs. They're stored encrypted in your Cloudflare account and are never shown again.
+- `ANYLIST_EMAIL` and `ANYLIST_PASSWORD` (both Secrets): your AnyList sign-in. The meal plan and the grocery mirror both use it. They're stored encrypted in your Cloudflare account and are never shown again.
 
-Each day's dinners become one Day Plan activity, such as "Dinner: Tacos, Caesar salad". Your AnyList grocery list appears under Lists as "Grocery (AnyList)" and refreshes every few minutes while the app is open. It's read-only, so make changes in AnyList. The grocery mirror uses AnyList's private, unofficial connection, so an AnyList update could break it. If that happens, tell Claude.
+Each day's dinners become one Day Plan activity, such as "Dinner: Tacos, Caesar salad". If you use meal labels in AnyList, only meals labelled Dinner (or Supper) are included; if you don't use labels, every meal that day is. Your AnyList grocery list appears under Lists as "Grocery (AnyList)" and refreshes every few minutes while the app is open. It's read-only, so make changes in AnyList. Both use AnyList's private, unofficial connection, so an AnyList update could break it. If that happens, tell Claude.
 
 ### Siri shortcut ("Hey Siri, add to Nuclear Paperless")
 In the Shortcuts app on your iPhone, create a new shortcut named **Add to my list** with three actions:

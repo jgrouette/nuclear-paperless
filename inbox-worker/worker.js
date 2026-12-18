@@ -6,8 +6,8 @@
 //   POST /<KEY>/ack        {"ids":[...]} -> remove collected ones (Nuclear Paperless)
 //   POST /<KEY>/snapshot   private copy of the coming week's lists (Nuclear Paperless, after each sync)
 //   GET  /<KEY>/read       today's lists as text for Siri to speak  (?day=tomorrow, ?list=must|groceries|…)
-//   GET  /<KEY>/meals      your AnyList meal plan calendar (secret ANYLIST_MEALS_URL), passed through for the app
-//   GET  /<KEY>/anylist    your AnyList shopping lists, read-only (secrets ANYLIST_EMAIL, ANYLIST_PASSWORD).
+//   GET  /<KEY>/anylist    your AnyList shopping lists and meal plan, read-only (secrets ANYLIST_EMAIL, ANYLIST_PASSWORD).
+//   GET  /<KEY>/meals      just the meal plan (yesterday to three weeks ahead)
 //                          Unofficial: AnyList has no public API, so this may stop working if AnyList changes theirs.
 //   POST /<KEY>/mcp        Claude custom connector (MCP, tools "add_to_nuclear_paperless" and "read_nuclear_paperless")
 // Setup: KV namespace bound as INBOX, secret SECRET_KEY (a long random string).
@@ -75,19 +75,37 @@ async function anylistTokens(env, fresh){
   await env.INBOX.put('al:tokens:old', JSON.stringify(t));
   return t;
 }
-async function anylistLists(env){
+async function anylistData(env){
   const get = async t => fetch('https://www.anylist.com/data/user-data/get', {method:'POST', headers:{
     'X-AnyLeaf-API-Version':'3', 'X-AnyLeaf-Client-Identifier':t.clientId, authorization:'Bearer '+t.access}});
   let t = await anylistTokens(env), r = await get(t);
   if (r.status === 401){ await env.INBOX.delete('al:tokens'); t = await anylistTokens(env, true); r = await get(t); }
   if (!r.ok) throw new Error(`AnyList said ${r.status}`);
   const root = pbRead(new Uint8Array(await r.arrayBuffer()));
+  // Shopping lists: PBUserDataResponse 1 -> ShoppingListsResponse 1 -> ShoppingList (1 id, 3 name, 4 items)
   const slr = root[1] ? pbRead(root[1][0]) : {};
-  return (slr[1]||[]).map(b => { const l = pbRead(b);
+  const lists = (slr[1]||[]).map(b => { const l = pbRead(b);
     return { id: pbStr(l[1]?.[0]), name: pbStr(l[3]?.[0]), items: (l[4]||[]).map(ib => { const it = pbRead(ib);
       const q = it[21] ? pbStr(pbRead(it[21][0])[1]?.[0]) : pbStr(it[18]?.[0]);
       return { id: pbStr(it[1]?.[0]), name: pbStr(it[4]?.[0]), details: pbStr(it[5]?.[0]), quantity: q, checked: !!(it[6] && it[6][0]),
         sort: it[17] ? Number(it[17][0]) : 0 }; }) }; });
+  // Recipes: PBUserDataResponse 3 -> PBRecipeDataResponse 3 -> PBRecipe (1 id, 3 name)
+  const rdr = root[3] ? pbRead(root[3][0]) : {};
+  const recipes = new Map((rdr[3]||[]).map(b => { const x = pbRead(b); return [pbStr(x[1]?.[0]), pbStr(x[3]?.[0])]; }));
+  // Meal plan: PBUserDataResponse 4 -> PBCalendarResponse (4 events, 6 labels)
+  //   PBCalendarEvent: 1 id, 4 date (YYYY-MM-DD), 5 title, 7 recipeId, 8 labelId, 9 orderAdded, 11 labelSort, 17 isLeftover
+  //   PBCalendarLabel: 1 id, 5 name, 6 sortIndex
+  const cal = root[4] ? pbRead(root[4][0]) : {};
+  const labels = new Map((cal[6]||[]).map(b => { const x = pbRead(b); return [pbStr(x[1]?.[0]), pbStr(x[5]?.[0])]; }));
+  const from = localDate(env.TZ, -1), to = localDate(env.TZ, 21);
+  const meals = (cal[4]||[]).map(b => { const e = pbRead(b);
+    const date = pbStr(e[4]?.[0]).slice(0,10), recipe = recipes.get(pbStr(e[7]?.[0])) || '';
+    return { id: pbStr(e[1]?.[0]), date, title: pbStr(e[5]?.[0]) || recipe, recipe, details: pbStr(e[6]?.[0]),
+      label: labels.get(pbStr(e[8]?.[0])) || '', leftover: !!(e[17] && e[17][0]),
+      sort: e[11] ? Number(e[11][0]) : e[9] ? Number(e[9][0]) : 0 }; })
+    .filter(m => m.date >= from && m.date <= to && m.title)
+    .sort((a,b) => a.date.localeCompare(b.date) || a.sort - b.sort);
+  return {lists, meals};
 }
 
 // ---- Reading lists back (Siri / Claude) ----
@@ -197,15 +215,8 @@ export default {
       const u = new URL(req.url); const snap = JSON.parse(await env.INBOX.get('snapshot') || 'null');
       return new Response(speak(snap, u.searchParams.get('day'), u.searchParams.get('list')), {headers:{'Content-Type':'text/plain; charset=utf-8', ...CORS}});
     }
-    if (action === 'meals' && req.method === 'GET'){
-      if (!env.ANYLIST_MEALS_URL) return json({error:'Meal plan link not set'}, 404);
-      const url = env.ANYLIST_MEALS_URL.trim().replace(/^webcal:/i, 'https:');
-      const r = await fetch(url, {cf:{cacheTtl:600, cacheEverything:true}});
-      if (!r.ok) return json({error:`AnyList said ${r.status}`}, 502);
-      return new Response(await r.text(), {headers:{'Content-Type':'text/calendar; charset=utf-8', ...CORS}});
-    }
-    if (action === 'anylist' && req.method === 'GET'){
-      try { return json({lists: await anylistLists(env)}); }
+    if ((action === 'anylist' || action === 'meals') && req.method === 'GET'){
+      try { const d = await anylistData(env); return json(action === 'meals' ? {meals:d.meals} : d); }
       catch(e){ return json({error: e.message}, 502); }
     }
     if (action === 'mcp'){
