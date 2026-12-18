@@ -1124,7 +1124,8 @@ const CONFIG = {
 };
 const REDIRECT = location.origin + location.pathname;
 const cloudReady = () => /^https?:$/.test(location.protocol) && (CONFIG.msClientId || CONFIG.googleClientId);
-const MS_AUTH = 'https://login.microsoftonline.com/common/oauth2/v2.0';
+// Personal accounts sign in through /consumers, work accounts through /organizations.
+const msAuth = kind => `https://login.microsoftonline.com/${kind==='work'?'organizations':'consumers'}/oauth2/v2.0`;
 const MS_SCOPES_PERSONAL = 'openid profile email offline_access User.Read Calendars.Read Files.ReadWrite.AppFolder';
 const MS_SCOPES_WORK = 'openid profile email offline_access User.Read Calendars.Read';
 const G_SCOPES = 'openid email https://www.googleapis.com/auth/calendar.readonly';
@@ -1162,8 +1163,8 @@ async function getAccounts(){ return (await DB.get('meta','accounts'))?.value ||
 async function setAccounts(a){ await DB.put('meta',{key:'accounts', value:a}); }
 async function saveAccount(acc){ const a = await getAccounts(); const i = a.findIndex(x=>x.id===acc.id); if (i>=0) a[i]=acc; else a.push(acc); await setAccounts(a); }
 
-async function msTokenRequest(params){
-  const r = await fetch(MS_AUTH + '/token', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
+async function msTokenRequest(kind, params){
+  const r = await fetch(msAuth(kind) + '/token', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
     body:new URLSearchParams({client_id:CONFIG.msClientId, ...params})});
   const j = await r.json(); if (!r.ok) throw new Error(j.error_description || j.error || 'Microsoft sign-in failed');
   return j;
@@ -1172,10 +1173,10 @@ async function connectMicrosoft(kind){ // kind: 'personal' (OneDrive + calendar)
   const verifier = randStr(), state = randStr();
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   const scope = kind==='personal' ? MS_SCOPES_PERSONAL : MS_SCOPES_WORK;
-  const url = `${MS_AUTH}/authorize?` + new URLSearchParams({client_id:CONFIG.msClientId, response_type:'code', redirect_uri:REDIRECT,
+  const url = `${msAuth(kind)}/authorize?` + new URLSearchParams({client_id:CONFIG.msClientId, response_type:'code', redirect_uri:REDIRECT,
     scope, state, code_challenge:challenge, code_challenge_method:'S256', prompt:'select_account', response_mode:'query'});
   const {code} = await authPopup(url, state);
-  const tok = await msTokenRequest({grant_type:'authorization_code', code, redirect_uri:REDIRECT, code_verifier:verifier, scope});
+  const tok = await msTokenRequest(kind, {grant_type:'authorization_code', code, redirect_uri:REDIRECT, code_verifier:verifier, scope});
   const c = jwtClaims(tok.id_token);
   const acc = {id:'ms:'+(c.oid||c.sub), type:'ms', kind, email:c.preferred_username||c.email||'Microsoft account', scope,
     access:tok.access_token, exp:Date.now()+(tok.expires_in-120)*1000, refresh:tok.refresh_token, calendars:null};
@@ -1195,7 +1196,7 @@ class NeedsSignIn extends Error {}
 async function token(acc, interactive){
   if (acc.access && acc.exp > Date.now()) return acc.access;
   if (acc.type==='ms' && acc.refresh){
-    try { const t = await msTokenRequest({grant_type:'refresh_token', refresh_token:acc.refresh, scope:acc.scope});
+    try { const t = await msTokenRequest(acc.kind, {grant_type:'refresh_token', refresh_token:acc.refresh, scope:acc.scope});
       acc.access=t.access_token; acc.exp=Date.now()+(t.expires_in-120)*1000; if (t.refresh_token) acc.refresh=t.refresh_token;
       await saveAccount(acc); return acc.access; } catch { /* refresh expired: fall through */ }
   }
