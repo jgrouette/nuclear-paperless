@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Nuclear PL">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-64.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>Nuclear Paperless</title>
 <meta name="claude:search" content="A daily planner and checklist app. Each day has five lists (Day Plan, Work, Must Do, Should Do, Want to Do); activities can be dragged between lists, checked off into a Done section, and given details such as notes, photos and web links shown beneath them. Includes standing lists such as groceries and an end-of-day review of unfinished items. Clean, minimal to-do list style.">
@@ -429,7 +429,7 @@ function openCount(date){ return SECTIONS.reduce((n,s)=>n+inC(dayC(date,s.key),f
 function navHtml(wide){
   const days = weekDays(S.week||0), t = today();
   const wkLabel = !S.week ? 'This week' : S.week===1 ? 'Next week' : S.week===-1 ? 'Last week' : `Week of ${fmtShort(days[0])}`;
-  let o = wide ? `<div class="brand"><img src="icon.svg" alt="">Nuclear Paperless</div>` : '';
+  let o = wide ? `<div class="brand"><img src="icon-180.png" alt="">Nuclear Paperless</div>` : '';
   o += `<div class="nav-sec"><div class="nav-h"><span>${esc(wkLabel)}</span>
       <button data-act="week" data-n="-1" aria-label="Previous week">${ic('left')}</button>
       <button data-act="week" data-n="1" aria-label="Next week">${ic('right')}</button></div>
