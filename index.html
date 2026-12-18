@@ -560,7 +560,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 23)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 24)</p>
   </main>`;
 }
 
@@ -1300,7 +1300,7 @@ async function listCalendars(acc, interactive){
     const j = await apiJson(acc, 'https://graph.microsoft.com/v1.0/me/calendars?$select=id,name,isDefaultCalendar,canEdit&$top=100', interactive);
     return j.value.map(c=>({id:c.id, name:c.name, on:!!c.isDefaultCalendar || c.canEdit}));
   }
-  const j = await apiJson(acc, 'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250', interactive);
+  const j = await apiJson(acc, 'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250&showHidden=true', interactive);
   return j.items.map(c=>({id:c.id, name:c.summaryOverride||c.summary, on:!!c.primary || c.accessRole==='owner' || c.accessRole==='writer'}));
 }
 async function fetchEvents(acc, cal, from, to, interactive){
