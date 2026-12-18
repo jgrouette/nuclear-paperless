@@ -50,8 +50,8 @@ In the same worker's **Settings › Variables and Secrets**, add these:
 
 Each day's dinners become one Day Plan activity, such as "Dinner: Tacos, Caesar salad". If you use meal labels in AnyList, only meals labelled Dinner (or Supper) are included; if you don't use labels, every meal that day is. Your AnyList grocery list appears under Lists as "Grocery (AnyList)" and refreshes every few minutes while the app is open. It's read-only, so make changes in AnyList. Both use AnyList's private, unofficial connection, so an AnyList update could break it. If that happens, tell Claude.
 
-### Siri shortcut ("Hey Siri, add to Nuclear Paperless")
-In the Shortcuts app on your iPhone, create a new shortcut named **Add to my list** with three actions:
+### Siri shortcut ("Hey Siri, add to Paperless")
+In the Shortcuts app on your iPhone, create a new shortcut named **Add to Paperless** with three actions:
 1. **Dictate Text**
 2. **Get Contents of URL**
    - URL: your inbox address followed by `/add`
