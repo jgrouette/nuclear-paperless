@@ -145,6 +145,7 @@ nav.tabs button.on{color:var(--accent)}
 .iconpick button{height:42px;border-radius:10px;display:grid;place-items:center;color:var(--muted);border:1px solid var(--line)}
 .iconpick button.on{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
 .note{font-size:13px;color:var(--muted)}
+.addsec{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:10px 0 14px;padding:14px;border:2px dashed var(--accent);border-radius:var(--radius);color:var(--accent);font-weight:600;background:var(--accent-soft)}
 .themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:8px 0}
 .theme{display:flex;align-items:center;gap:8px;padding:9px;border:1.5px solid var(--line);border-radius:10px;font-size:14px;text-align:left}
 .theme.on{border-color:var(--accent);background:var(--accent-soft)}
@@ -383,7 +384,7 @@ function renderDay(){
   for (const s of SECTIONS) out += renderSection(dayC(d,s.key), s.name, s.icon);
   for (const ds of daySections(d)) out += renderSection('sec:'+ds.id, ds.name, ds.icon||'briefcase',
     `<button class="iconbtn" style="width:30px;height:30px" data-act="secmenu" data-id="${ds.id}" aria-label="Section options">${ic('dots')}</button>`);
-  out += `<button class="nav-item add" style="justify-content:center;margin:6px 0 10px" data-act="newdaysec">${ic('plus')}<span>Add a section to this day (e.g. a project)</span></button>`;
+  out += `<button class="addsec" data-act="newdaysec">${ic('plus')}<span>Add section (e.g. a project)</span></button>`;
   return out + '</main>';
 }
 
