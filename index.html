@@ -1125,19 +1125,19 @@ function calTitle(o){
   const name = o.e.summary + (o.e.location ? ` / ${o.e.location}` : '');
   return o.mins==null ? `All day - ${name}` : `${fmtClock(o.mins)} - ${name}`;
 }
-async function importOccurrences(occ, calName){
+async function importOccurrences(occ, calName, log){
   let added = 0, updated = 0, skipped = 0;
   const byKey = new Map([...S.items.values()].filter(i=>i.calKey).map(i=>[i.calKey,i]));
   for (const o of occ){
     const title = calTitle(o), c = dayC(o.day,'plan'), ex = byKey.get(o.key);
-    if (ex && ex.deleted){ skipped++; continue; } // you deleted it: leave it deleted
+    if (ex && ex.deleted){ skipped++; log?.push({title, where:'deleted earlier', id:ex.id}); continue; } // you deleted it: leave it deleted
     if (ex){
       // Already imported: refresh it if the calendar changed and you haven't edited it.
-      if (!ex.done && !ex.userEdited && (ex.title!==title || ex.container!==c)){ ex.title = title; ex.notes = o.e.description || ex.notes; await moveItem(ex, c, null); updated++; }
-      else skipped++;
+      if (!ex.done && !ex.userEdited && (ex.title!==title || ex.container!==c)){ ex.title = title; ex.notes = o.e.description || ex.notes; await moveItem(ex, c, null); updated++; log?.push({title, where:'updated, '+containerName(c)}); }
+      else { skipped++; log?.push({title, where:(ex.done?'done, ':'')+containerName(ex.container)}); }
       continue;
     }
-    const it = await addItem(c, title, {notes:o.e.description.slice(0,2000), calKey:o.key, cal:calName});
+    const it = await addItem(c, title, {notes:o.e.description.slice(0,2000), calKey:o.key, cal:calName}); log?.push({title, where:'new, '+containerName(c)});
     if (o.mins==null){ await moveItem(it, c, 0); }
     added++;
   }
@@ -1337,18 +1337,18 @@ async function fetchEvents(acc, cal, from, to, interactive){
 function accLabel(acc){ return acc.type==='g' ? 'Gmail' : acc.kind==='work' ? 'Outlook (work)' : 'Outlook'; }
 async function loadCalendars(from, to, interactive, only){
   // Pulls every chosen calendar from every connected account (or just the ones given) into Day Plan.
-  const tot = {added:0, updated:0, skipped:0}, problems = [], cals = [];
+  const tot = {added:0, updated:0, skipped:0}, problems = [], cals = [], log = [];
   for (const acc of only || await getAccounts()){
     try {
       if (!acc.calendars){ acc.calendars = await listCalendars(acc, interactive); await saveAccount(acc); }
       for (const cal of acc.calendars.filter(c=>c.on)){
         const occ = (await fetchEvents(acc, cal, from, to, interactive)).sort((a,b)=>a.day.localeCompare(b.day)||(a.mins??-1)-(b.mins??-1));
-        const r = await importOccurrences(occ, `${accLabel(acc)}: ${cal.name}`); for (const k in tot) tot[k]+=r[k];
+        const r = await importOccurrences(occ, `${accLabel(acc)}: ${cal.name}`, log); for (const k in tot) tot[k]+=r[k];
         cals.push({acc:acc.id, name:cal.name, n:occ.length});
       }
     } catch(e){ problems.push({acc, needsSignIn: e instanceof NeedsSignIn, msg:e.message}); }
   }
-  return {tot, problems, cals};
+  return {tot, problems, cals, log};
 }
 async function autoFriday(){
   // Friday morning: quietly load next week from connected calendars if not done yet.
@@ -1372,7 +1372,9 @@ async function loadNextWeekInteractive(){
   sc.querySelector('#ln-close').onclick = () => sc.remove();
   const tot = {added:0, updated:0, skipped:0}, state = new Map();
   const paint = () => { rowsEl.innerHTML = [...state.values()].map(r => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line);gap:10px">
-      <div style="flex:1"><b>${esc(accLabel(r.acc))}</b> <span class="note">${esc(r.acc.email)}</span><div class="note">${esc(r.msg)}</div></div>
+      <div style="flex:1"><b>${esc(accLabel(r.acc))}</b> <span class="note">${esc(r.acc.email)}</span><div class="note">${esc(r.msg)}</div>
+        ${r.log?.length?`<details class="note"><summary>Show events</summary>${r.log.map(x=>`<div>${esc(x.title)} <i>(${esc(x.where)})</i></div>`).join('')}</details>`:''}
+        ${r.log?.some(x=>x.id)?`<button class="btn sec" style="margin-top:6px" data-restore="${esc(r.acc.id)}">Bring back ${r.log.filter(x=>x.id).length} deleted</button>`:''}</div>
       ${r.needsSignIn?`<button class="btn sec" data-re="${esc(r.acc.id)}">Sign in again</button>`:''}</div>`).join('')
       + `<p style="margin:10px 0 0"><b>${tot.added} new, ${tot.updated} updated</b> in your Day Plans${tot.skipped?`, ${tot.skipped} already there`:''}.</p>`; };
   const finish = async () => {
@@ -1381,16 +1383,19 @@ async function loadNextWeekInteractive(){
   };
   const runOne = async (acc, interactive) => {
     state.set(acc.id, {acc, msg:'Loading…'}); paint();
-    const {tot:t, problems, cals} = await loadCalendars(from, ne, interactive, [acc]);
+    const {tot:t, problems, cals, log} = await loadCalendars(from, ne, interactive, [acc]);
     const off = (acc.calendars||[]).filter(c=>!c.on).length;
     const detail = cals.length ? cals.map(c=>`${c.name}: ${c.n} event${c.n===1?'':'s'}`).join(' · ') : 'No calendars ticked in Settings';
     for (const k in tot) tot[k]+=t[k];
     const pr = problems[0];
     state.set(acc.id, pr ? {acc, needsSignIn: pr.needsSignIn || /sign-in|blocked|closed/i.test(pr.msg), failed:true, msg: pr.needsSignIn ? 'Sign-in expired. Tap Sign in again.' : pr.msg}
-                         : {acc, msg:`${t.added} new, ${t.updated} updated, ${t.skipped} already there. ${detail}${off?` (${off} calendar${off>1?'s':''} not ticked)`:''}`});
+                         : {acc, log, msg:`${t.added} new, ${t.updated} updated, ${t.skipped} already there. ${detail}${off?` (${off} calendar${off>1?'s':''} not ticked)`:''}`});
     paint();
   };
   rowsEl.addEventListener('click', async e => {
+    const rid = e.target.closest('[data-restore]')?.dataset.restore;
+    if (rid){ const r = state.get(rid); for (const x of r.log.filter(x=>x.id)){ const it = S.items.get(x.id); if (it){ it.deleted = false; await saveItem(it); x.where = 'restored, '+containerName(it.container); delete x.id; } }
+      paint(); render(); return; }
     const id = e.target.closest('[data-re]')?.dataset.re; if (!id) return;
     const acc = (await getAccounts()).find(a=>a.id===id); if (!acc) return;
     try { acc.type==='ms' ? await connectMicrosoft(acc.kind) : await connectGoogle(acc.email); }
