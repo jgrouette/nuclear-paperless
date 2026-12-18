@@ -1443,6 +1443,11 @@ function parseVoice(entry){
   if (!section && !list) section = parseTime(title) ? 'plan' : 'must';
   return {named, container: list ? (list.kind==='daysec' ? 'sec:' : 'list:')+list.id : dayC(day||today(), section), title: title.trim(), notes: more.join('\n').trim()};
 }
+// Siri dictation: the spoken word "dash" becomes " - ", and every word starts with a capital letter.
+function siriFormat(t){
+  return String(t||'').replace(/\s*\bdash\b\s*/gi,' - ').replace(/\s+[-–—]\s+/g,' - ').replace(/\s{2,}/g,' ').trim()
+    .replace(/(^|[\s(\/"])(\p{Ll})/gu, (_,pre,ch)=>pre+ch.toUpperCase());
+}
 async function inboxUrl(){ return (await DB.get('meta','inboxUrl'))?.value || ''; }
 let draining = false;
 async function drainInbox(){
@@ -1456,6 +1461,7 @@ async function drainInbox(){
       if (live().some(i=>i.inboxId===e.id)){ done.push(e.id); continue; } // already collected on another device
       const p = parseVoice(e); if (!p.title) { done.push(e.id); continue; }
       const siri = !e.source || /siri/i.test(e.source); // Siri items wait in Not Yet Filed; Claude's go straight to their list
+      if (siri) p.title = siriFormat(p.title);
       const notes = siri && p.named ? [`Siri heard: ${containerName(p.container)}`, p.notes].filter(Boolean).join('\n') : p.notes;
       await addItem(siri ? 'unfiled' : p.container, p.title, {notes, inboxId:e.id, from:e.source||'Voice'});
       done.push(e.id);

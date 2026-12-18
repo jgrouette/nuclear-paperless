@@ -59,7 +59,7 @@ In the Shortcuts app on your iPhone, create a new shortcut named **Add to Paperl
    - Request Body: File, then tap File › Select Variable › Dictated Text
 4. **Speak Text**: "Added"
 
-Everything you add with Siri lands in **Not Yet Filed** at the bottom of every day page, for you to drag where it belongs. If you name a list ("must do call the dentist", "add milk to groceries"), the app notes it on the activity. Activities Claude adds go straight to the list you asked for.
+Everything you add with Siri lands in **Not Yet Filed** at the bottom of every day page, for you to drag where it belongs. If you name a list ("must do call the dentist", "add milk to groceries"), the app notes it on the activity. Saying "dash" types " - ", and every word starts with a capital letter. Activities Claude adds go straight to the list you asked for.
 
 ### Siri reads your lists ("Hey Siri, what's on my list?")
 Create a second shortcut named **What's on my list** with three actions:
