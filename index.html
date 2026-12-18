@@ -146,6 +146,7 @@ nav.tabs button.on{color:var(--accent)}
 .iconpick button.on{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
 .note{font-size:13px;color:var(--muted)}
 .addsec{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:10px 0 14px;padding:14px;border:2px dashed var(--accent);border-radius:var(--radius);color:var(--accent);font-weight:600;background:var(--accent-soft)}
+.section.unfiled{border:2px solid var(--accent)}
 .themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:8px 0}
 .theme{display:flex;align-items:center;gap:8px;padding:9px;border:1.5px solid var(--line);border-radius:10px;font-size:14px;text-align:left}
 .theme.on{border-color:var(--accent);background:var(--accent-soft)}
@@ -225,6 +226,7 @@ const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;'
 /* Containers: "day:YYYY-MM-DD:section" or "list:<id>" */
 const dayC = (date, sec) => `day:${date}:${sec}`;
 const parseC = c => { const p = c.split(':');
+  if (c==='unfiled') return {type:'unfiled'};
   if (p[0]==='day') return {type:'day', date:p[1], sec:p[2]};
   if (p[0]==='sec'){ const ds = S.lists.get(p[1]); return {type:'sec', id:p[1], date: ds ? ds.date : '', name: ds ? ds.name : 'Section'}; }
   return {type:'list', id:p[1]}; };
@@ -319,6 +321,7 @@ function containerName(c){
   const p = parseC(c);
   if (p.type==='day'){ const s = SECTIONS.find(x=>x.key===p.sec); return `${s?s.name:p.sec} · ${relDay(p.date)}`; }
   if (p.type==='sec') return `${p.name} · ${relDay(p.date)}`;
+  if (p.type==='unfiled') return 'Not Yet Filed';
   const l = S.lists.get(p.id); return l ? l.name : 'List';
 }
 
@@ -378,9 +381,12 @@ function renderDay(){
   if (fridayDue && isToday) out += `<section class="section" style="padding:14px;border-color:var(--accent)"><div class="row"><span style="color:var(--accent)">${ic('cal')}</span><b style="flex:1">It's Friday: load next week's calendar</b></div>
     <p class="note" style="margin:6px 0 10px">Bring next week's Outlook and Gmail events into Day Plan.</p>
     <div class="row"><button class="btn" data-act="loadnext">Load next week</button><button class="btn sec" data-act="fridaylater">Not this week</button></div></section>`;
-  const all = [...SECTIONS.map(x=>dayC(d,x.key)), ...daySections(d).map(x=>'sec:'+x.id)].map(colKey);
+  const unfiled = inC('unfiled',false).length;
+  const all = [...(unfiled?['unfiled']:[]), ...SECTIONS.map(x=>dayC(d,x.key)), ...daySections(d).map(x=>'sec:'+x.id)].map(colKey);
   const allCol = all.every(k=>S.collapsed.has(k));
   out += `<div class="row" style="justify-content:flex-end;margin:2px 2px -4px"><button class="pill" data-act="collapseall">${allCol?'Expand all':'Collapse all'}</button></div>`;
+  if (unfiled) out += renderSection('unfiled', 'Not Yet Filed', 'inbox').replace('<section class="section">','<section class="section unfiled">')
+    .replace(/<label class="add">[\s\S]*?<\/label>/, `<p class="note" style="margin:4px 12px 10px">Added by Siri. Drag each one into a list below, or tap it and choose Move to.</p>`);
   for (const s of SECTIONS) out += renderSection(dayC(d,s.key), s.name, s.icon);
   for (const ds of daySections(d)) out += renderSection('sec:'+ds.id, ds.name, ds.icon||'briefcase',
     `<button class="iconbtn" style="width:30px;height:30px" data-act="secmenu" data-id="${ds.id}" aria-label="Section options">${ic('dots')}</button>`);
@@ -454,6 +460,8 @@ function navHtml(wide){
         <span class="daynum">${dt.getDate()}</span><span class="t">${esc(dt.toLocaleDateString(undefined,{weekday:'long'}))}</span>
         ${d===t?'<span class="dot" title="Today"></span>':''}<span class="n">${n||''}</span></button>`; }).join('')}
   </div>`;
+  const nu = inC('unfiled',false).length;
+  if (nu) o += `<div class="nav-sec"><button class="nav-item" data-act="goday" data-d="${t}"><span class="ic" style="color:var(--accent)">${ic('inbox')}</span><span class="t">Not Yet Filed</span><span class="n" style="color:var(--accent);font-weight:700">${nu}</span></button></div>`;
   for (const g of sortedGroups()){
     const ls = sortedLists().filter(l=>l.groupId===g.id);
     o += `<div class="nav-sec"><div class="nav-h"><span>${esc(g.name)}</span><button data-act="editgroup" data-id="${g.id}" aria-label="Section settings">${ic('dots')}</button></div>
@@ -516,7 +524,7 @@ function renderSettings(){
   </section>
   <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('people')}</span><span class="t">Add by voice (Siri &amp; Claude)</span></div>
-    <p class="note">Say "Hey Siri, add to Paperless", then e.g. "must do call the dentist", "work send the quote tomorrow" or "add milk to groceries". With no list named, it goes to today's Must Do, or Day Plan if it starts with a time. Ask "Hey Siri, what's on my list?" to hear today read out.</p>
+    <p class="note">Say "Hey Siri, add to Paperless", then say the activity. Everything from Siri lands in <b>Not Yet Filed</b> at the top of the day, for you to drag where it belongs. If you name a list ("must do call the dentist", "add milk to groceries"), it's noted on the activity. Ask "Hey Siri, what's on my list?" to hear today read out.</p>
     <button class="btn sec" data-act="inbox">Set inbox address…</button>
   </section>
   <section class="section" style="padding:14px">
@@ -640,6 +648,7 @@ function destinationOptions(current){
   const p = parseC(current);
   if (p.type==='sec' && p.date && p.date!==t && p.date!==tm) o += dayGroup(p.date, relDay(p.date));
   if (p.type==='day' && p.date!==t && p.date!==tm) o += dayGroup(p.date, relDay(p.date));
+  if (current==='unfiled') o += `<option value="unfiled" selected>Not Yet Filed (leave here)</option>`;
   o += dayGroup(t,'Today') + dayGroup(tm,'Tomorrow');
   const ls = sortedLists();
   if (ls.length) o += `<optgroup label="Lists">${ls.map(l=>`<option value="list:${l.id}" ${'list:'+l.id===current?'selected':''}>${esc(l.name)}</option>`).join('')}</optgroup>`;
@@ -1430,8 +1439,9 @@ function parseVoice(entry){
     if (m){ day = resolveDay(m[1]); text = text.slice(0, m.index); }
   }
   const [title, ...more] = text.split('\n');
+  const named = !!(section || list || day);
   if (!section && !list) section = parseTime(title) ? 'plan' : 'must';
-  return {container: list ? (list.kind==='daysec' ? 'sec:' : 'list:')+list.id : dayC(day||today(), section), title: title.trim(), notes: more.join('\n').trim()};
+  return {named, container: list ? (list.kind==='daysec' ? 'sec:' : 'list:')+list.id : dayC(day||today(), section), title: title.trim(), notes: more.join('\n').trim()};
 }
 async function inboxUrl(){ return (await DB.get('meta','inboxUrl'))?.value || ''; }
 let draining = false;
@@ -1445,7 +1455,9 @@ async function drainInbox(){
     for (const e of items){
       if (live().some(i=>i.inboxId===e.id)){ done.push(e.id); continue; } // already collected on another device
       const p = parseVoice(e); if (!p.title) { done.push(e.id); continue; }
-      await addItem(p.container, p.title, {notes:p.notes, inboxId:e.id, from:e.source||'Voice'});
+      const siri = !e.source || /siri/i.test(e.source); // Siri items wait in Not Yet Filed; Claude's go straight to their list
+      const notes = siri && p.named ? [`Siri heard: ${containerName(p.container)}`, p.notes].filter(Boolean).join('\n') : p.notes;
+      await addItem(siri ? 'unfiled' : p.container, p.title, {notes, inboxId:e.id, from:e.source||'Voice'});
       done.push(e.id);
     }
     await fetch(base + '/ack', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ids:done})});
@@ -1462,7 +1474,7 @@ async function pushSnapshot(){
       .map(x=>({key:x.key, name:x.name, items: inC(x.c,false).map(i=>speakable(i.title))}));
     days[d] = {sections};
   }
-  const lists = sortedLists().map(l=>({name:l.name, items: inC('list:'+l.id,false).map(i=>i.title)}));
+  const lists = [{name:'Not Yet Filed', items: inC('unfiled',false).map(i=>i.title)}, ...sortedLists().map(l=>({name:l.name, items: inC('list:'+l.id,false).map(i=>i.title)}))];
   const body = JSON.stringify({at:new Date().toLocaleString(), tz:Intl.DateTimeFormat().resolvedOptions().timeZone, days, lists});
   try { await fetch(base + '/snapshot', {method:'POST', headers:{'Content-Type':'application/json'}, body}); } catch {}
 }
