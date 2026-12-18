@@ -99,6 +99,12 @@ aside.side{display:none}
 .linkrow button{width:38px;color:var(--muted)}
 .handle{color:var(--muted);touch-action:none;padding:2px 2px;cursor:grab;opacity:.7}
 .item.dragging{opacity:.35}
+.item{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;position:relative}
+.item .body{cursor:grab}
+.item.swiping{transition:none}
+.item.snap{transition:transform .2s ease}
+.swipe-bg{position:absolute;inset:0;background:#dc2626;color:#fff;display:flex;align-items:center;justify-content:flex-end;padding-right:18px;font-weight:600;z-index:0}
+.items{position:relative}
 .placeholder{height:44px;border-top:1px solid var(--line);background:var(--accent-soft)}
 .ghost{position:fixed;z-index:100;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.2);border-radius:10px;opacity:.95}
 .add{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--line);color:var(--muted)}
@@ -609,22 +615,70 @@ $app.addEventListener('keydown', async e => {
 });
 
 /* ---------- Drag & drop (pointer based: works with mouse, finger, pencil) ---------- */
-let drag = null;
-$app.addEventListener('pointerdown', e => {
-  const hd = e.target.closest('.handle'); if (!hd) return;
-  e.preventDefault();
-  const li = hd.closest('.item'); const r = li.getBoundingClientRect();
+let drag = null, press = null, swipe = null, eatClick = false;
+function startDrag(li, e){
+  const r = li.getBoundingClientRect();
   const ghost = li.cloneNode(true); ghost.classList.add('ghost');
   Object.assign(ghost.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px'});
   document.body.appendChild(ghost);
   const ph = document.createElement('li'); ph.className='placeholder';
   li.after(ph); li.classList.add('dragging'); li.style.display='none';
-  drag = {id:hd.dataset.id, li, ghost, ph, dy:e.clientY-r.top, pid:e.pointerId};
-  hd.setPointerCapture?.(e.pointerId);
+  drag = {id:li.dataset.id, li, ghost, ph, dy:e.clientY-r.top, pid:e.pointerId};
+  navigator.vibrate?.(15);
+}
+const lockedItem = li => { const it = S.items.get(li.dataset.id); return !it || S.lists.get(parseC(it.container).id)?.mirror; };
+// Grab an activity anywhere to move it (mouse: just drag; finger: press and hold), or slide it left to delete.
+$app.addEventListener('pointerdown', e => {
+  if (e.button > 0) return;
+  const li = e.target.closest('.item'); if (!li || !li.closest('#app ul.items') || lockedItem(li)) return;
+  if (e.target.closest('.check, a, input, textarea, select, img, button:not(.handle)')) return;
+  const done = li.classList.contains('done');
+  if (e.target.closest('.handle')){ e.preventDefault(); startDrag(li, e); return; }
+  press = {li, done, x0:e.clientX, y0:e.clientY, pid:e.pointerId, touch:e.pointerType!=='mouse', timer:null};
+  if (press.touch && !done) press.timer = setTimeout(() => { if (press && press.li===li){ const p = press; press = null; startDrag(li, {clientY:p.y0, pointerId:p.pid}); eatClick = true; } }, 350);
 });
+function endSwipe(cancelled){
+  const sw = swipe; swipe = null; if (!sw) return;
+  const w = sw.li.offsetWidth, gone = !cancelled && sw.dx < -Math.min(140, w*0.35);
+  sw.li.classList.add('snap'); sw.li.style.transform = gone ? `translateX(${-w}px)` : '';
+  setTimeout(async () => {
+    sw.bg.remove(); sw.li.classList.remove('snap','swiping');
+    if (!gone) return;
+    const it = S.items.get(sw.li.dataset.id); if (!it) return;
+    await softDelete(it); render();
+    toast('Deleted', async () => { it.deleted = false; await saveItem(it); render(); });
+  }, 200);
+}
+window.addEventListener('pointermove', e => {
+  if (swipe && e.pointerId===swipe.pid){ swipe.dx = Math.min(0, e.clientX - swipe.x0); swipe.li.style.transform = `translateX(${swipe.dx}px)`; return; }
+  if (!press || e.pointerId!==press.pid) return;
+  const dx = e.clientX-press.x0, dy = e.clientY-press.y0;
+  if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+  const p = press; press = null; clearTimeout(p.timer);
+  if (dx < 0 && Math.abs(dx) > Math.abs(dy)*1.3){ // slide left: delete
+    const bg = document.createElement('div'); bg.className='swipe-bg'; bg.textContent='Delete';
+    bg.style.top = p.li.offsetTop+'px'; bg.style.height = p.li.offsetHeight+'px'; bg.style.bottom='auto';
+    p.li.parentElement.insertBefore(bg, p.li); p.li.classList.add('swiping'); p.li.style.zIndex = 1; p.li.style.background = 'var(--card)';
+    swipe = {li:p.li, bg, x0:p.x0, dx, pid:p.pid}; eatClick = true; return;
+  }
+  if (!p.touch && !p.done){ startDrag(p.li, {clientY:p.y0, pointerId:p.pid}); eatClick = true; } // mouse: plain drag
+}, {passive:true});
+// While dragging or sliding on a touch screen, stop the page from scrolling instead.
+// Touch screens: follow the finger with touch events too, since some browsers stop sending pointer moves once a touch starts.
+document.addEventListener('touchmove', e => { if (!drag && !swipe) return; e.preventDefault();
+  const t = e.touches[0]; if (!t) return;
+  if (drag) dragMove({clientX:t.clientX, clientY:t.clientY});
+  else { swipe.dx = Math.min(0, t.clientX - swipe.x0); swipe.li.style.transform = `translateX(${swipe.dx}px)`; } }, {passive:false});
+document.addEventListener('touchend', () => { if (drag) endDrag(); if (swipe) endSwipe(false); });
+document.addEventListener('touchcancel', () => { if (swipe) endSwipe(true); });
+const endPress = e => { if (press && e.pointerId===press.pid){ clearTimeout(press.timer); press = null; } if (swipe && e.pointerId===swipe.pid) endSwipe(e.type==='pointercancel'); };
+window.addEventListener('pointerup', e => { endPress(e); setTimeout(()=>{ eatClick = false; }, 0); }); window.addEventListener('pointercancel', endPress);
+document.addEventListener('click', e => { if (eatClick){ eatClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
 window.addEventListener('pointermove', e => {
   if (!drag || e.pointerId!==drag.pid) return;
-  e.preventDefault();
+  e.preventDefault(); dragMove(e);
+},{passive:false});
+function dragMove(e){
   drag.ghost.style.top = (e.clientY-drag.dy)+'px';
   // autoscroll near edges
   const m=70; if (e.clientY<m) window.scrollBy(0,-12); else if (e.clientY>innerHeight-m-60) window.scrollBy(0,12);
@@ -636,7 +690,7 @@ window.addEventListener('pointermove', e => {
   let before = null;
   for (const r of rows){ const b=r.getBoundingClientRect(); if (e.clientY < b.top+b.height/2){ before=r; break; } }
   if (before) ul.insertBefore(drag.ph,before); else ul.appendChild(drag.ph);
-},{passive:false});
+}
 async function endDrag(e){
   if (!drag || (e && e.pointerId!==drag.pid)) return;
   const d = drag; drag = null;
@@ -1073,9 +1127,10 @@ function calTitle(o){
 }
 async function importOccurrences(occ, calName){
   let added = 0, updated = 0, skipped = 0;
-  const byKey = new Map(live().filter(i=>i.calKey).map(i=>[i.calKey,i]));
+  const byKey = new Map([...S.items.values()].filter(i=>i.calKey).map(i=>[i.calKey,i]));
   for (const o of occ){
     const title = calTitle(o), c = dayC(o.day,'plan'), ex = byKey.get(o.key);
+    if (ex && ex.deleted){ skipped++; continue; } // you deleted it: leave it deleted
     if (ex){
       // Already imported: refresh it if the calendar changed and you haven't edited it.
       if (!ex.done && !ex.userEdited && (ex.title!==title || ex.container!==c)){ ex.title = title; ex.notes = o.e.description || ex.notes; await moveItem(ex, c, null); updated++; }
