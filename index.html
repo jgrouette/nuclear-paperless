@@ -528,7 +528,7 @@ function renderList(){
   S.collapsed.delete(c);
   if (l.mirror==='anylist') return `<header class="top">
     <button class="iconbtn" data-act="tab" data-v="lists" aria-label="Back">${ic('left')}</button><h1>${esc(l.name)}</h1><span style="width:38px"></span></header>
-    <main><p class="note" style="margin:8px 4px">A live copy of your AnyList list, refreshed every few minutes. Make changes in AnyList.</p>${renderSection(c, l.name, l.icon).replace(/<label class="add">[\s\S]*?<\/label>/,'')}</main>`;
+    <main><p class="note" style="margin:8px 4px">AnyList syncing is paused. This is the last copy from AnyList; make changes in AnyList.</p>${renderSection(c, l.name, l.icon).replace(/<label class="add">[\s\S]*?<\/label>/,'')}</main>`;
   return `<header class="top">
     <button class="iconbtn" data-act="tab" data-v="lists" aria-label="Back">${ic('left')}</button>
     <h1>${esc(l.name)}</h1>
@@ -560,7 +560,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 26)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 27)</p>
   </main>`;
 }
 
@@ -1674,7 +1674,10 @@ async function applyMeals(meals){
 }
 /* AnyList grocery mirror (read-only copy, refreshed every few minutes while the app is open) */
 let lastAnyList = 0;
+// Paused 2026-12-19: AnyList asked us to stop. No automatic AnyList calls until a lighter, approved design replaces this.
+const ANYLIST_PAUSED = true;
 async function syncAnyList(force){
+  if (ANYLIST_PAUSED) return;
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || !navigator.onLine) return;
   if (!force && Date.now() - lastAnyList < 5*60*1000) return; lastAnyList = Date.now();
   let data; try { const r = await fetch(base + '/anylist'); if (!r.ok) return; data = await r.json(); } catch { return; }
