@@ -99,6 +99,8 @@ aside.side{display:none}
 .linkrow button{width:38px;color:var(--muted)}
 .handle{color:var(--muted);touch-action:none;padding:2px 2px;cursor:grab;opacity:.7}
 .item.dragging{opacity:.35}
+.item.flash{animation:flash 1.6s ease}
+@keyframes flash{0%,40%{background:var(--accent-soft)}100%{background:var(--card)}}
 .qs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .qs button{font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);background:var(--accent-soft)}
 .item{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;position:relative}
@@ -362,6 +364,7 @@ function render(){
   else if (S.view==='lists') html = renderLists();
   else if (S.view==='list') html = renderList();
   else if (S.view==='settings') html = renderSettings();
+  else if (S.view==='search') html = renderSearch();
   const wide = WIDE.matches;
   html = `<div class="shell">${wide?`<aside class="side">${navHtml(true)}</aside>`:''}<div class="content">${html}</div></div>`;
   html += `<nav class="tabs">
@@ -486,6 +489,7 @@ function navHtml(wide){
   // Once next week is loaded (or has anything in it), it shows under this week. On Monday it becomes "This week" and last week drops off.
   if (!S.week){ const nx = weekDays(1);
     if (S.nextLoaded === nx[0] || nx.some(d=>openCount(d))) o += `<div class="nav-sec"><div class="nav-h"><span>Next week</span></div>${nx.map(dayBtn).join('')}</div>`; }
+  o += `<button class="nav-item ${S.view==='search'?'on':''}" data-act="search">${ic('note')}<span class="t">Search</span></button>`;
   o += `<button class="nav-item add" data-act="pickdate">${ic('cal')}<span class="t">Earlier days and other dates…</span></button>`;
   const nu = inC('unfiled',false).length;
   o += `<div class="nav-sec"><button class="nav-item" data-act="goday" data-d="${t}"><span class="ic" style="color:var(--accent)">${ic('inbox')}</span><span class="t">Not Yet Filed</span><span class="n" style="color:var(--accent);font-weight:700">${nu||''}</span></button></div>`;
@@ -522,6 +526,25 @@ function editGroup(g){
   setTimeout(()=>sc.querySelector('#g-name').focus(),50);
 }
 
+/* Search: any activity or note, on any day or list, done or not */
+function searchResults(q){
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean); if (!words.length) return [];
+  return live().filter(i => { const hay = (i.title+' '+(i.notes||'')+' '+(i.links||[]).map(l=>l.label+' '+l.url).join(' ')).toLowerCase(); return words.every(w=>hay.includes(w)); })
+    .sort((a,b) => (parseC(b.container).date||'').localeCompare(parseC(a.container).date||'') || a.order-b.order).slice(0,200);
+}
+function searchListHtml(q){
+  const r = searchResults(q);
+  if (!q.trim()) return '<p class="note" style="margin:12px 4px">Type a word to find any activity, note or link, on any day.</p>';
+  if (!r.length) return '<p class="note" style="margin:12px 4px">Nothing found.</p>';
+  return `<p class="note" style="margin:8px 4px">${r.length}${r.length===200?'+':''} found</p><section class="section"><ul class="items">${r.map(i=>`<li class="item ${i.done?'done':''}" data-id="${i.id}" style="cursor:pointer">
+    <div class="body" data-act="goitem" data-id="${i.id}"><div class="title">${esc(i.title)}</div>${i.notes?`<div class="detail">${esc(i.notes.slice(0,200))}</div>`:''}<div class="meta">${esc(containerName(i.container))}${i.done?' · done':''}</div></div></li>`).join('')}</ul></section>`;
+}
+function renderSearch(){
+  return `<header class="top"><span style="width:38px"></span><h1>Search</h1><span style="width:38px"></span></header>
+    <main><label class="add" style="border:1px solid var(--line);border-radius:12px;background:var(--card);margin:6px 0">${ic('note')}<input id="q" value="${esc(S.q||'')}" placeholder="Search activities and notes" autocomplete="off" enterkeyhint="search"></label>
+    <div id="sr">${searchListHtml(S.q||'')}</div></main>`;
+}
+$app.addEventListener('input', e => { if (e.target.id==='q'){ S.q = e.target.value; document.getElementById('sr').innerHTML = searchListHtml(S.q); } });
 function renderLists(){
   return `<header class="top"><span style="width:38px"></span><h1>Lists</h1><span style="width:38px"></span></header><main class="listsview">${navHtml(false)}</main>`;
 }
@@ -564,7 +587,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 35)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 36)</p>
   </main>`;
 }
 
@@ -596,6 +619,10 @@ $app.addEventListener('click', async e => {
   else if (a==='goday'){ S.date = el.dataset.d; S.view='day'; render(); window.scrollTo(0,0); }
   else if (a==='week'){ S.week = (S.week||0) + +el.dataset.n; render(); }
   else if (a==='pickdate'){ pickDate(); }
+  else if (a==='search'){ S.view='search'; render(); setTimeout(()=>document.getElementById('q')?.focus(),30); }
+  else if (a==='goitem'){ const it = S.items.get(el.dataset.id); if (!it) return; const pc = parseC(it.container);
+    if (pc.type==='list'){ S.listId = pc.id; S.view='list'; } else { S.date = pc.date || today(); S.view='day'; syncWeek(); }
+    render(); setTimeout(()=>{ const li = document.querySelector(`.item[data-id="${it.id}"]`); if (li){ li.scrollIntoView({block:'center'}); li.classList.add('flash'); } else openItem(it); }, 30); }
   else if (a==='qs'){ const it = S.items.get(el.dataset.id); if (!it) return; const to = el.dataset.to, prev = it.container;
     const day = S.view==='day' ? S.date : today(), c = to==='tom' ? dayC(addDays(today(),1),'must') : dayC(day, to);
     await moveItem(it, c, null); render();
@@ -1914,7 +1941,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v35';
+const APP_BUILD = 'nuclear-paperless-v36';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
