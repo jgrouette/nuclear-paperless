@@ -440,6 +440,7 @@ function itemHtml(it){
   const meta = [];
   if (it.done && it.doneAt) meta.push(`Done ${esc(fmtTime(it.doneAt))}`);
   if (it.from) meta.push(`↪ from ${esc(it.from)}`);
+  if (it.repeat) meta.push('↻ repeats');
   if (it.cal) meta.push(`${ic('cal')}${esc(it.cal)}`);
   if (it.done){ const n=(it.photos||[]).length+(it.links||[]).length+(it.notes?1:0); if (n) meta.push(`${ic('note')}${n} detail${n>1?'s':''}`); }
   let det = '';
@@ -587,7 +588,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 36)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 37)</p>
   </main>`;
 }
 
@@ -770,6 +771,7 @@ function openItem(it){
     <label class="field"><span>Details</span><textarea id="f-notes" placeholder="Comments, phone numbers, web addresses…">${esc(it.notes)}</textarea></label>
     <div class="field"><span>Photos</span><div class="photos" id="f-photos"></div></div>
     <div class="field"><span>Links</span><div id="f-links"></div><button class="btn sec" id="f-addlink" style="padding:8px 12px">${ic('plus')} Add link</button></div>
+    ${repeatFieldHtml(it)}
     <label class="field"><span>Move to</span><select id="f-dest">${destinationOptions(it.container)}</select></label>
     <div class="row" id="f-date-row" style="display:none"><label class="field" style="flex:1"><span>Day</span><input type="date" id="f-date"></label>
       <label class="field" style="flex:1"><span>List</span><select id="f-sec">${SECTIONS.map(s=>`<option value="${s.key}">${s.name}</option>`).join('')}</select></label></div>
@@ -799,6 +801,8 @@ function openItem(it){
     for (const f of e.target.files){ const blob = await resizeImage(f); const id=uid(); await DB.put('photos',{id,blob}); photos.push(id); added.push(id); }
     e.target.value=''; drawPhotos();
   });
+  const $rp = sc.querySelector('#f-repeat'), $rd = sc.querySelector('#f-rdays');
+  if ($rp) $rp.addEventListener('change', ()=>{ $rd.style.display = $rp.value==='weekly' ? 'flex' : 'none'; });
   const $dest = sc.querySelector('#f-dest'), $dr = sc.querySelector('#f-date-row');
   $dest.addEventListener('change', ()=>{ $dr.style.display = $dest.value==='__date'?'flex':'none'; if ($dest.value==='__date') sc.querySelector('#f-date').value = addDays(today(),2); });
   const close = () => sc.remove();
@@ -813,6 +817,7 @@ function openItem(it){
     const newTime = parseTime(it.title)?.mins;
     const newNotes = sc.querySelector('#f-notes').value.trim();
     if (it.calKey && (newNotes!==it.notes || normalizeTitle(sc.querySelector('#f-title').value)!==it.title)) it.userEdited = true;
+    if (it.series && (newNotes!==(it.notes||''))) it.edited = true;
     it.notes = newNotes;
     it.links = [...$ln.querySelectorAll('.linkrow')].map(r=>({label:r.querySelector('[data-l=label]').value.trim(), url:r.querySelector('[data-l=url]').value.trim()})).filter(l=>l.url);
     it.photos = photos;
@@ -821,10 +826,79 @@ function openItem(it){
     if (dest==='__date'){ const d = sc.querySelector('#f-date').value; if (d) dest = dayC(d, sc.querySelector('#f-sec').value); else dest = it.container; }
     if (!it.done && (dest!==it.container || (newTime!=null && newTime!==oldTime))) await moveItem(it, dest, null);
     else if (dest!==it.container){ it.container = dest; }
-    await saveItem(it); close(); render();
+    await saveItem(it);
+    if ($rp) await setRepeat(it, $rp.value, [...sc.querySelectorAll('#f-rdays input:checked')].map(x=>+x.value));
+    close(); render();
   };
 }
 
+/* ---------- Repeating activities ----------
+   Set Repeat on any activity in a day list. Copies appear on each matching day (looking ahead to the end of next week),
+   in the same list. Each copy is its own activity; unfinished ones carry into Not Yet Filed like everything else.
+   Turning Repeat off on any copy stops the series and removes its future copies. */
+const WDN = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], ORD = ['first','second','third','fourth','last'];
+function repeatBaseDate(it){ return it.repDate || parseC(it.container).date || today(); }
+function repeatOptions(d){
+  const dt = parseYmd(d), wd = dt.getDay(), dom = dt.getDate(), nth = Math.min(4, Math.ceil(dom/7)) - 1, isLast = dom + 7 > new Date(dt.getFullYear(), dt.getMonth()+1, 0).getDate();
+  return [['', "Doesn't repeat"], ['daily','Every day'], ['weekdays','Every weekday (Mon–Fri)'], ['weekly','Weekly on…'],
+    ['monthly',`Monthly on day ${dom}`], ['monthlynth',`Monthly on the ${isLast && nth===4-1 ? 'last' : ORD[nth]} ${dt.toLocaleDateString(undefined,{weekday:'long'})}`],
+    ['yearly',`Every year on ${dt.toLocaleDateString(undefined,{month:'long', day:'numeric'})}`]];
+}
+function repeatFieldHtml(it){
+  if (!/^day:/.test(it.container) && !(it.container==='unfiled' && it.series)) return '';
+  const r = it.repeat || {}, d = repeatBaseDate(it), days = r.days || [parseYmd(d).getDay()];
+  return `<label class="field"><span>Repeat</span><select id="f-repeat">${repeatOptions(d).map(([v,l])=>`<option value="${v}" ${(r.freq||'')===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
+    <div class="row" id="f-rdays" style="display:${r.freq==='weekly'?'flex':'none'};gap:6px;flex-wrap:wrap;margin:-4px 0 10px">${WDN.map((n,i)=>`<label class="pill" style="display:flex;gap:4px;align-items:center"><input type="checkbox" value="${i}" ${days.includes(i)?'checked':''} style="width:auto">${n}</label>`).join('')}</div>`;
+}
+function repeatMatches(r, base, d){
+  if (d < base) return false;
+  const a = parseYmd(base), b = parseYmd(d), wd = b.getDay();
+  switch (r.freq){
+    case 'daily': return true;
+    case 'weekdays': return wd>=1 && wd<=5;
+    case 'weekly': return (r.days||[a.getDay()]).includes(wd);
+    case 'monthly': { const last = new Date(b.getFullYear(), b.getMonth()+1, 0).getDate(); return b.getDate() === Math.min(a.getDate(), last); }
+    case 'monthlynth': { if (wd !== a.getDay()) return false; const nthA = Math.ceil(a.getDate()/7), lastA = a.getDate()+7 > new Date(a.getFullYear(), a.getMonth()+1, 0).getDate();
+      const nthB = Math.ceil(b.getDate()/7), lastB = b.getDate()+7 > new Date(b.getFullYear(), b.getMonth()+1, 0).getDate();
+      return (lastA && nthA>=4) ? lastB : nthB === nthA; }
+    case 'yearly': return a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
+  }
+  return false;
+}
+async function setRepeat(it, freq, days){
+  const old = it.repeat?.freq || '', sid = it.series || it.id;
+  const same = old===freq && (freq!=='weekly' || JSON.stringify(it.repeat?.days||[])===JSON.stringify(days));
+  if (same) return;
+  const series = [...S.items.values()].filter(i => i.series===sid || i.id===sid);
+  const t = today();
+  // remove future copies that haven't been touched; they're re-made from the new rule
+  for (const c of series) if (c.id!==it.id && !c.deleted && !c.done && (c.repDate||'') > t && !c.edited){ c.deleted = true; await saveItem(c); }
+  if (!freq){ for (const c of series){ if (c.repeat){ c.repeat = null; await saveItem(c); } } return; }
+  const sec = parseC(it.container).type==='day' ? parseC(it.container).sec : (it.repSec || 'must');
+  const rule = {freq, days: freq==='weekly' ? (days.length?days:[parseYmd(repeatBaseDate(it)).getDay()]) : null, sec, base: repeatBaseDate(it)};
+  for (const c of series) if (!c.deleted){ c.repeat = rule; c.series = sid; await saveItem(c); }
+  it.series = sid; it.repDate = it.repDate || repeatBaseDate(it); it.repeat = rule; await saveItem(it);
+  await generateRepeats();
+}
+let genRunning = false;
+async function generateRepeats(){
+  if (genRunning) return; genRunning = true;
+  try {
+    const t = today(), end = weekBounds('next')[1], bySeries = new Map();
+    for (const i of S.items.values()) if (i.series) (bySeries.get(i.series) || bySeries.set(i.series, []).get(i.series)).push(i);
+    let made = 0;
+    for (const [sid, copies] of bySeries){
+      const ruleFrom = copies.filter(c=>!c.deleted && c.repeat).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))[0]; if (!ruleFrom) continue;
+      const r = ruleFrom.repeat, have = new Set(copies.map(c=>c.repDate)); // includes deleted copies: a copy you deleted stays deleted
+      for (let d = t > r.base ? t : r.base; d <= end; d = addDays(d,1)){
+        if (have.has(d) || !repeatMatches(r, r.base, d)) continue;
+        const src = ruleFrom;
+        await addItem(dayC(d, r.sec), src.title, {notes:src.notes||'', links:src.links||[], series:sid, repDate:d, repeat:r}); made++;
+      }
+    }
+    if (made) render();
+  } finally { genRunning = false; }
+}
 function viewPhoto(src){
   const v = h(`<div class="viewer"><img src="${src}" alt=""></div>`);
   v.onclick = () => v.remove(); document.body.appendChild(v);
@@ -1935,13 +2009,13 @@ let lastDay = today();
 function onWake(){
   const t = today();
   if (t!==lastDay){ if (S.date===lastDay) S.date=t; lastDay=t; render(); }
-  carryOver(false); checkFriday();
+  carryOver(false); checkFriday(); generateRepeats();
   if (cloudReady() && !document.hidden) syncNow(false);
   if (!document.hidden){ drainInbox(); syncAnyList(); scheduleSnapshot(); autoRefreshCalendars(); checkForUpdate(); }
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v36';
+const APP_BUILD = 'nuclear-paperless-v37';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
@@ -1960,7 +2034,7 @@ async function checkForUpdate(){
   catch(e){ memoryOnly(); toast('Storage is unavailable here, so changes will not be saved'); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}
-  await checkFriday(); render(); await freshStart(); carryOver(false); tidyTeams();
+  await checkFriday(); render(); await freshStart(); carryOver(false); tidyTeams(); generateRepeats();
   if (cloudReady()){ syncNow(false); autoFriday().then(autoRefreshCalendars); addEventListener('online', ()=>syncNow(false)); }
   drainInbox(); syncAnyList(); scheduleSnapshot(); addEventListener('online', ()=>{ drainInbox(); syncAnyList(true); scheduleSnapshot(); });
   setInterval(()=>{ if (!document.hidden) syncAnyList(); }, 15*60*1000);
