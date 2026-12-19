@@ -72,7 +72,8 @@ aside.side{display:none}
 .cols{display:block}
 .col-h{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;padding:12px 4px 2px}
 .col-h svg.i{width:16px;height:16px}
-.col.projects .addsec{margin-top:10px}
+.addproj{width:100%;border-top:1px solid var(--line);color:var(--muted);text-align:left}
+.sub-head .iconbtn{margin-left:2px}.sub-head .iconbtn svg.i{width:16px;height:16px}
 .gsub{border-top:1px solid var(--line)}
 .sub-head{display:flex;align-items:center;gap:8px;padding:8px 14px 4px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:color-mix(in srgb,var(--pc) 55%,var(--muted));user-select:none;cursor:pointer}
 .sub-head .sd{width:8px;height:8px;border-radius:50%;background:var(--pc)}
@@ -83,7 +84,6 @@ aside.side{display:none}
   main.dayview{max-width:none;padding-left:20px;padding-right:20px}
   .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
   .cols .section{margin:0 0 14px}
-  .col.projects .col-h{padding-top:0}
 }
 @media (min-width:1200px){ .cols{grid-template-columns:repeat(4,minmax(0,1fr))} }
 .daystrip{display:flex;gap:4px;padding:2px 8px 8px;position:sticky;top:calc(var(--safe-t) + 58px);z-index:4;background:var(--bg)}
@@ -436,10 +436,7 @@ function renderDay(){
   out += `<div class="row" style="justify-content:flex-end;margin:2px 2px -4px"><button class="pill" data-act="collapseall">${allCol?'Expand all':'Collapse all'}</button></div>`;
   // Four columns on a wide screen: Day Plan | Work | Projects | Personal (one column on a phone, two in between)
   out += `<div class="cols"><div class="col">${renderSection(dayC(d,'plan'), 'Day Plan', 'sun')}</div>`;
-  out += `<div class="col">${renderGroup(d, GROUPS[0])}</div><div class="col projects"><div class="col-h">${ic('briefcase')}Projects</div>`;
-  for (const ds of daySections(d)) out += renderSection('sec:'+ds.id, ds.name, ds.icon||'briefcase',
-    `<button class="iconbtn" style="width:30px;height:30px" data-act="secmenu" data-id="${ds.id}" aria-label="Section options">${ic('dots')}</button>`);
-  out += `<button class="addsec" data-act="newdaysec">${ic('plus')}<span>Add a project</span></button></div>`;
+  out += `<div class="col">${renderGroup(d, GROUPS[0])}</div><div class="col">${renderProjects(d)}</div>`;
   out += `<div class="col">${renderGroup(d, GROUPS[1])}</div></div>`;
   out += `<div class="unfiled-wrap">` + renderSection('unfiled', 'Not Yet Filed', 'inbox').replace('<section class="section"','<section class="section unfiled"')
     .replace(/<label class="add">[\s\S]*?<\/label>/, `<p class="note" style="margin:4px 12px 10px">${unfiled?'Tap where each one goes, or drag it into a list above.':'Empty. Siri additions and unfinished activities from earlier days land here.'}</p>`);
@@ -491,6 +488,22 @@ function renderGroup(d, g){
   if (!col) for (const x of subs){
     const c = dayC(d,x.key), sc = isCollapsed(c), k = inC(c,false).length;
     out += `<div class="gsub" style="--pc:${SUB_COLORS[x.sub]}"><div class="sub-head" data-act="collapse" data-c="${c}"><span class="sd"></span>${esc(x.sub)}<span class="n">${k||''}</span>${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`;
+  }
+  return out + '</section>';
+}
+// Projects: one card like Work and Personal, with each project as a part inside it.
+function renderProjects(d){
+  const ps = daySections(d), gk = 'grp:projects', col = S.collapsed.has(gk);
+  const n = ps.reduce((t,x)=>t+inC('sec:'+x.id,false).length,0);
+  let out = `<section class="section group projects" style="--sc:#14b8a6">
+    <div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic('briefcase')}</span><span class="t">Projects</span><span class="n">${n}</span>${ic(col?'chevr':'chev')}</div>`;
+  if (!col){
+    for (const x of ps){
+      const c = 'sec:'+x.id, sc = isCollapsed(c), k = inC(c,false).length;
+      out += `<div class="gsub" style="--pc:${secColor(c)}"><div class="sub-head" data-act="collapse" data-c="${c}"><span class="sd"></span>${esc(x.name)}<span class="n">${k||''}</span>
+        <button class="iconbtn" style="width:24px;height:24px" data-act="secmenu" data-id="${x.id}" aria-label="Project options">${ic('dots')}</button>${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`;
+    }
+    out += `<button class="add addproj" data-act="newdaysec">${ic('plus')}<span>Add a project</span></button>`;
   }
   return out + '</section>';
 }
@@ -672,7 +685,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 44)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 45)</p>
   </main>`;
 }
 
@@ -691,7 +704,7 @@ $app.addEventListener('click', async e => {
   else if (a==='day'){ S.date = addDays(S.date, +el.dataset.n); syncWeek(); render(); }
   else if (a==='today'){ S.date = today(); syncWeek(); render(); }
   else if (a==='collapse'){ if (e.target.closest('[data-act=secmenu]')) return; const k=colKey(el.dataset.c); S.collapsed.has(k)?S.collapsed.delete(k):S.collapsed.add(k); saveCollapsed(); render(); }
-  else if (a==='collapseall'){ const cs = [...SECTIONS.map(x=>dayC(S.date,x.key)), ...daySections(S.date).map(d=>'sec:'+d.id)].map(colKey).concat(GROUPS.map(g=>'grp:'+g.key));
+  else if (a==='collapseall'){ const cs = [...SECTIONS.map(x=>dayC(S.date,x.key)), ...daySections(S.date).map(d=>'sec:'+d.id)].map(colKey).concat(GROUPS.map(g=>'grp:'+g.key), 'grp:projects');
     const allCol = cs.every(k=>S.collapsed.has(k)); cs.forEach(k=> allCol ? S.collapsed.delete(k) : S.collapsed.add(k)); saveCollapsed(); render(); }
   else if (a==='newdaysec'){ editDaySection(null); }
   else if (a==='secmenu'){ editDaySection(S.lists.get(el.dataset.id)); }
@@ -2123,7 +2136,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v44';
+const APP_BUILD = 'nuclear-paperless-v45';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
