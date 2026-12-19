@@ -13,6 +13,8 @@ A personal daily planner and checklist app that works offline and installs on yo
 - Calendar loading from Outlook and Gmail into Day Plan, automatically on Friday mornings
 - Every device reads and writes one shared copy on your own Cloudflare inbox; OneDrive keeps a backup
 - Import your Paperless lists (Settings › Import from Paperless)
+- Link a phone or iPad to your PC by scanning a QR code (Settings › Link phone and PC); no signing in on the phone
+- Select several activities on a day or in a list and move, copy or delete them together
 - Siri and Claude can add activities through a private voice inbox (`inbox-worker/`)
 - Claude Desktop can read and change everything in your lists (add, edit, tick off, delete, move and copy activities; create, rename, move and delete lists, list sections and projects) through a private local connector (`claude-desktop/`)
 

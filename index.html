@@ -96,8 +96,10 @@ aside.side{display:none}
 .nav-h .grp-tog:hover{background:none}
 .nav-sec.closed > .nav-item{display:none}
 .ghost.copying::after{content:'+ Copy';position:absolute;right:10px;top:6px;font-size:12px;font-weight:700;color:#fff;background:var(--accent);padding:2px 8px;border-radius:999px}
-.selbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:sticky;top:calc(var(--safe-t) + 52px);z-index:4;background:var(--card);border:1px solid var(--accent);border-radius:var(--radius);padding:8px 10px;margin:6px 0}
+.selbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:sticky;top:var(--hdr,calc(var(--safe-t) + 52px));z-index:4;background:var(--card);border:1px solid var(--accent);border-radius:var(--radius);padding:8px 10px;margin:6px 0}
 .selbar .btn{padding:7px 12px}
+.qrbox{background:#fff;border-radius:12px;padding:8px;max-width:320px;margin:10px auto 0}.qrbox svg{display:block;width:100%;height:auto}
+.qrcam{border-radius:12px;overflow:hidden;background:#000;aspect-ratio:1}.qrcam video{width:100%;height:100%;object-fit:cover;display:block}
 .check.selbox{border-radius:6px}.check.selbox.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .lists2{display:grid;grid-template-columns:320px minmax(0,1fr);min-height:100vh}
 .lpane{border-right:1px solid var(--line);padding:14px 10px 30px;position:sticky;top:0;height:100vh;overflow:auto;background:var(--bg)}
@@ -532,6 +534,7 @@ function render(){
   $app.innerHTML = html;
   for (const [c,v] of Object.entries(drafts)){ const el = $app.querySelector(`[data-addfor="${c}"]`); if (el) el.value = v; }
   if (keepFocus){ const el = $app.querySelector(`[data-addfor="${keepFocus}"]`); if (el) el.focus(); }
+  if (S.selC){ const hd = $app.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight+'px'); } // select bar sits just under the header
   hydratePhotos($app);
   const accEl = document.getElementById('accounts'); if (accEl) renderAccountsInto(accEl);
 }
@@ -544,13 +547,15 @@ function renderDay(){
     <button class="iconbtn" data-act="day" data-n="1" aria-label="Next day">${ic('right')}</button>
   </header>${WIDE.matches ? '' : dayStrip()}<main class="dayview">`;
   if (!isToday) out += `<div class="row" style="justify-content:center;margin:4px 0"><button class="pill" data-act="today">Jump to today</button></div>`;
+  if (S.needLink) out += `<section class="section" style="padding:14px;border-color:var(--accent)"><div class="row"><span style="color:var(--accent)">${ic('link')}</span><b style="flex:1">Link this device to see your lists</b></div>
+    <p class="note" style="margin:6px 0 10px">On your PC: Settings › Show code. Then tap Scan code here.</p><div class="row"><button class="btn" data-act="linkscan">Scan code</button></div></section>`;
   if (fridayDue && isToday) out += `<section class="section" style="padding:14px;border-color:var(--accent)"><div class="row"><span style="color:var(--accent)">${ic('cal')}</span><b style="flex:1">It's Friday: load next week's calendar</b></div>
     <p class="note" style="margin:6px 0 10px">Bring next week's Outlook and Gmail events into Day Plan.</p>
     <div class="row"><button class="btn" data-act="loadnext">Load next week</button><button class="btn sec" data-act="fridaylater">Not this week</button></div></section>`;
   const unfiled = inC('unfiled',false).length;
   const all = [...SECTIONS.map(x=>dayC(d,x.key)), ...daySections(d).map(x=>'sec:'+x.id), 'unfiled'].map(colKey);
   const allCol = all.every(k=>S.collapsed.has(k));
-  out += `<div class="row" style="justify-content:flex-end;margin:2px 2px -4px"><button class="pill" data-act="collapseall">${allCol?'Expand all':'Collapse all'}</button></div>`;
+  out += S.selC===DAYSEL ? selectBar(DAYSEL) : `<div class="row" style="justify-content:flex-end;gap:8px;margin:2px 2px -4px"><button class="pill" data-act="selstart" data-c="${DAYSEL}">Select</button><button class="pill" data-act="collapseall">${allCol?'Expand all':'Collapse all'}</button></div>`;
   // Four columns on a wide screen: Day Plan | Work | Projects | Personal (one column on a phone, two in between)
   out += `<div class="cols"><div class="col">${renderSection(dayC(d,'plan'), 'Day Plan', 'sun')}</div>`;
   out += `<div class="col">${renderGroup(d, GROUPS[0])}</div><div class="col">${renderProjects(d)}</div>`;
@@ -645,6 +650,11 @@ function linkify(text){
 const QUICK = [['Work',[['work','Must'],['wshould','Should'],['wwant','Want']]], ['Personal',[['must','Must'],['should','Should'],['want','Want']]], ['',[['plan','Day Plan'],['tom','Tomorrow'],['more','More…']]]];
 const quickHtml = id => `<div class="qs">${QUICK.map(([g,bs])=>`<span class="qg">${g?`<i>${g}</i>`:''}${bs.map(q=>`<button data-act="qs" data-id="${id}" data-to="${q[0]}">${q[1]}</button>`).join('')}</span>`).join('')}</div>`;
 S.sel = new Set(); S.selC = null;
+// Select mode: S.selC is one list, or 'dayview' for everything on the day page being shown.
+const DAYSEL = 'dayview';
+function onDayPage(it){ if (it.container==='unfiled') return true; const p = parseC(it.container); return (p.type==='day' || p.type==='sec') && p.date===S.date; }
+const selecting = it => !it.done && (S.selC===it.container || (S.selC===DAYSEL && S.view==='day' && onDayPage(it)));
+const selEnd = () => { S.selC = null; S.sel = new Set(); };
 const lockedDel = it => !!S.lists.get(parseC(it.container).id)?.mirror; // AnyList copies can't be changed here
 function itemHtml(it){
   if (it.divider && !it.done) return `<li class="item divider" data-id="${it.id}"><div class="body" data-act="open" data-id="${it.id}">${it.title?`<span>${esc(it.title)}</span>`:'<span class="dl"></span>'}</div><button class="del" data-act="delitem" data-id="${it.id}" aria-label="Delete">${ic('x')}</button></li>`;
@@ -665,7 +675,7 @@ function itemHtml(it){
     if (it.links && it.links.length) det += `<div class="links">${it.links.map(l=>`<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${ic('link')}${esc(l.label||prettyUrl(l.url))}</a>`).join('')}</div>`;
   }
   return `<li class="item ${it.done?'done':''}" data-id="${it.id}">
-    ${S.selC===it.container && !it.done ? `<button class="check selbox ${S.sel.has(it.id)?'on':''}" data-act="seltoggle" data-id="${it.id}" aria-label="Select">${S.sel.has(it.id)?ic('check'):''}</button>` : `<button class="check" data-act="check" data-id="${it.id}" aria-label="${it.done?'Mark not done':'Mark done'}">${it.done?ic('check'):''}</button>`}
+    ${selecting(it) ? `<button class="check selbox ${S.sel.has(it.id)?'on':''}" data-act="seltoggle" data-id="${it.id}" aria-label="Select">${S.sel.has(it.id)?ic('check'):''}</button>` : `<button class="check" data-act="check" data-id="${it.id}" aria-label="${it.done?'Mark not done':'Mark done'}">${it.done?ic('check'):''}</button>`}
     <div class="body" data-act="open" data-id="${it.id}"><div class="title">${esc(it.title)}</div>${det}${meta.length?`<div class="meta">${meta.join(' · ')}</div>`:''}${it.container==='unfiled' && !it.done ? quickHtml(it.id) : ''}</div>
     ${lockedDel(it)?'':`<button class="del" data-act="delitem" data-id="${it.id}" aria-label="Delete">${ic('x')}</button>`}
   </li>`;
@@ -803,7 +813,7 @@ function renderList(){
 // Select activities in a list to move or delete many at once.
 function selectBar(c){
   if (S.selC !== c) return `<div class="row" style="justify-content:flex-end;margin:4px 2px -2px"><button class="pill" data-act="selstart" data-c="${c}">Select</button></div>`;
-  const n = S.sel.size, all = inC(c,false).length;
+  const n = S.sel.size, all = c===DAYSEL ? live().filter(i=>selecting(i)).length : inC(c,false).length;
   return `<div class="selbar"><b style="flex:1">${n} selected</b>
     <button class="pill" data-act="selall">${n===all && all ? 'Select none' : 'Select all'}</button>
     <button class="btn" data-act="selmove" ${n?'':'disabled'}>Move to…</button>
@@ -825,8 +835,13 @@ function renderSettings(){
   </section>
   <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('people')}</span><span class="t">Add by voice (Siri &amp; Claude)</span></div>
-    <p class="note">Say "Hey Siri, add to Paperless", then say the activity. Everything from Siri lands in <b>Not Yet Filed</b> at the bottom of each day, for you to drag where it belongs. If you name a list ("must do call the dentist", "add milk to groceries"), it's noted on the activity. Ask "Hey Siri, what's on my list?" to hear today read out.</p>
-    <button class="btn sec" data-act="inbox">Set inbox address…</button>
+    <p class="note">Say "Hey Siri, add to Paperless", then say the activity. Everything from Siri lands in <b>Not Yet Filed</b> at the bottom of each day, unless you say where it goes. If you name a section or list ("work must do, call Bob", "add milk to groceries"), it goes straight there. Ask "Hey Siri, what's on my list?" to hear today read out.</p>
+    <div class="row"><button class="btn sec" data-act="inbox">Set inbox address…</button></div>
+  </section>
+  <section class="section" style="padding:14px">
+    <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('link')}</span><span class="t">Link phone and PC</span></div>
+    <p class="note">Connect a phone or iPad in one step, with no signing in: show the code on your PC, then scan it from the other device.</p>
+    <div class="row"><button class="btn sec" data-act="linkshow">Show code</button><button class="btn sec" data-act="linkscan">Scan code</button></div>
   </section>
   <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('cal')}</span><span class="t">End of day</span></div>
@@ -847,7 +862,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 68)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 69)</p>
   </main>`;
 }
 
@@ -873,7 +888,7 @@ $app.addEventListener('click', async e => {
   else if (a==='showdone'){ const c=el.dataset.c; S.showDone.has(c)?S.showDone.delete(c):S.showDone.add(c); render(); }
   else if (a==='check'){ const it=S.items.get(el.dataset.id); const was=it.done; await toggleDone(it); render();
     if (!was) toast('Checked off', async()=>{ await toggleDone(it); render(); }); }
-  else if (a==='open'){ const it = S.items.get(el.dataset.id); if (it && S.selC===it.container && !it.done){ S.sel.has(it.id) ? S.sel.delete(it.id) : S.sel.add(it.id); render(); } else openItem(it); }
+  else if (a==='open'){ const it = S.items.get(el.dataset.id); if (it && selecting(it)){ S.sel.has(it.id) ? S.sel.delete(it.id) : S.sel.add(it.id); render(); } else openItem(it); }
   else if (a==='newlist'){ editList(null, el.dataset.g); }
   else if (a==='newgroup'){ editGroup(null); }
   else if (a==='editgroup'){ editGroup(S.lists.get(el.dataset.id)); }
@@ -895,17 +910,17 @@ $app.addEventListener('click', async e => {
   else if (a==='restore'){ importBackup(); }
   else if (a==='paperless'){ importPaperless(); }
   else if (a==='selstart'){ S.selC = el.dataset.c; S.sel = new Set(); render(); }
-  else if (a==='selend'){ S.selC = null; S.sel = new Set(); render(); }
+  else if (a==='selend'){ selEnd(); render(); }
   else if (a==='seltoggle'){ const id = el.dataset.id; S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); render(); }
-  else if (a==='selall'){ const ids = inC(S.selC,false).map(i=>i.id); S.sel = S.sel.size===ids.length ? new Set() : new Set(ids); render(); }
-  else if (a==='seldel'){ const its = [...S.sel].map(id=>S.items.get(id)).filter(Boolean); for (const it of its) await softDelete(it); S.selC = null; S.sel = new Set(); render();
+  else if (a==='selall'){ const ids = S.selC===DAYSEL ? live().filter(i=>selecting(i)).map(i=>i.id) : inC(S.selC,false).map(i=>i.id); S.sel = S.sel.size===ids.length ? new Set() : new Set(ids); render(); }
+  else if (a==='seldel'){ const its = [...S.sel].map(id=>S.items.get(id)).filter(Boolean); for (const it of its) await softDelete(it); selEnd(); render();
     toast(`Deleted ${its.length}`, async()=>{ for (const it of its){ it.deleted = false; await saveItem(it); } render(); }); }
   else if (a==='selmove' || a==='selcopy'){ openMover([...S.sel].map(id=>S.items.get(id)), a==='selcopy'); }
   else if (a==='selnyf'){ const its = [...S.sel].map(id=>S.items.get(id)).filter(Boolean); if (!its.length) return;
     let undo;
     if (a==='selcopy'){ const made = []; for (const it of its) made.push(await copyItem(it, 'unfiled')); undo = async()=>{ for (const c of made) await softDelete(c); render(); }; }
     else { const prev = its.map(it=>[it, it.container]); let k = inC('unfiled',false).length; for (const it of its) await moveItem(it, 'unfiled', k++); undo = async()=>{ for (const [it,c] of prev) await moveItem(it, c, null); render(); }; }
-    S.selC = null; S.sel = new Set(); render(); toast(`${a==='selcopy'?'Copied':'Moved'} ${its.length} to Not Yet Filed`, undo); }
+    selEnd(); render(); toast(`${a==='selcopy'?'Copied':'Moved'} ${its.length} to Not Yet Filed`, undo); }
   else if (a==='delitem'){ const it = S.items.get(el.dataset.id); if (!it) return; await softDelete(it); render();
     toast('Deleted', async()=>{ it.deleted = false; await saveItem(it); render(); }); }
   else if (a==='toggrp'){ const k = 'lgrp:'+el.dataset.id; S.collapsed.has(k) ? S.collapsed.delete(k) : S.collapsed.add(k); saveCollapsed(); render(); }
@@ -913,6 +928,8 @@ $app.addEventListener('click', async e => {
   else if (a==='review'){ carryOver(true); }
   else if (a==='import'){ openImport(); }
   else if (a==='inbox'){ editInbox(); }
+  else if (a==='linkshow'){ linkShow(); }
+  else if (a==='linkscan'){ linkScan(); }
   else if (a==='theme'){ const t = currentTheme(); const id = el.dataset.id;
     await saveTheme(id==='custom' ? {...t, id, c1:t.c1||getComputedStyle(document.documentElement).getPropertyValue('--c1').trim(), c2:t.c2||getComputedStyle(document.documentElement).getPropertyValue('--c2').trim()} : {...t, id, ...(t.modeSet?{}:{mode:'auto'})}); }
   else if (a==='mode'){ await saveTheme({...currentTheme(), mode:el.dataset.m, modeSet:el.dataset.m!=='auto'}); }
@@ -1065,12 +1082,15 @@ function openMover(its, copy){
   const next = [0,1,2,3,4,5,6].map(k=>addDays(nextMon,k));
   const froms = its.map(i=>parseC(i.container)), first = froms[0];
   // On a day it keeps its section; from a list or Not Yet Filed it goes to Not Yet Filed for that day (you can change this).
-  let sec = first.type==='day' && froms.every(f=>f.type==='day' && f.sec===first.sec) ? first.sec : 'unfiled';
+  // Several activities from different sections of a day keep their own sections, unless you pick one.
+  const allDay = froms.every(f=>f.type==='day'), mixed = allDay && froms.some(f=>f.sec!==first.sec);
+  let sec = mixed ? 'keep' : allDay ? first.sec : 'unfiled';
   let tab = 'day', q = '';
   const ownProj = first.type==='sec' ? S.lists.get(first.id)?.name : null;
   const projs = [...new Set(daySections().filter(x=>x.date>=t).sort((a,b)=>a.date.localeCompare(b.date)||a.order-b.order).map(x=>x.name))];
   const projInfo = n => daySections().filter(x=>x.name===n).sort((a,b)=>b.date.localeCompare(a.date))[0];
   const secOpts = [...SECTIONS.map(x=>({key:x.key, name:x.group ? `${x.group==='work'?'Work':'Personal'} ${x.sub}` : x.name})), {key:'unfiled', name:'Not Yet Filed'}];
+  if (mixed) secOpts.unshift({key:'keep', name:'Same sections'});
   const label = its.length===1 ? esc(its[0].title) : `${its.length} activities`;
   const dayBtn = d => { const dt = parseYmd(d);
     return `<button class="wk-day${d===t?' today':''}" data-day="${d}" aria-label="${esc(fmtDay(d))}">
@@ -1101,15 +1121,17 @@ function openMover(its, copy){
   paint();
   const close = () => sc.remove(), opened = Date.now();
   const finish = async (dest, where, forDay, calMoved) => {
-    const todo = its.filter(i => i.container!==dest); if (!todo.length) return toast('It is already there');
+    const D = typeof dest==='function' ? dest : () => dest; // one place for all, or each its own (same section)
+    const todo = its.filter(i => i.container!==D(i)); if (!todo.length) return toast('It is already there');
     close();
-    if (copy){ const made = []; for (const i of todo) made.push(await copyItem(i, dest, forDay)); S.selC = null; S.sel = new Set(); render();
+    if (copy){ const made = []; for (const i of todo) made.push(await copyItem(i, D(i), forDay)); selEnd(); render();
       return toast(`Copied to ${where}`, async()=>{ for (const c of made) await softDelete(c); render(); }); }
     const prev = todo.map(i=>({i, c:i.container, k:inC(i.container,false).findIndex(x=>x.id===i.id), e:i.userEdited, f:i.forDay}));
-    let k = inC(dest,false).length;
+    const ks = new Map();
     for (const i of todo){ if (i.calKey && calMoved) i.userEdited = true; if (forDay) i.forDay = forDay; else delete i.forDay;
-      await moveItem(i, dest, todo.length>1 ? k++ : null); await saveItem(i); }
-    S.selC = null; S.sel = new Set(); render();
+      const to = D(i); if (!ks.has(to)) ks.set(to, inC(to,false).length);
+      await moveItem(i, to, todo.length>1 ? ks.get(to) : null); ks.set(to, ks.get(to)+1); await saveItem(i); }
+    selEnd(); render();
     toast(`Moved ${todo.length>1 ? todo.length+' ' : ''}to ${where}`, async () => { for (const p of prev){ p.i.userEdited = p.e; if (p.f) p.i.forDay = p.f; else delete p.i.forDay; await moveItem(p.i, p.c, Math.max(0,p.k)); await saveItem(p.i); } render(); });
   };
   sc.addEventListener('click', async e => {
@@ -1120,6 +1142,7 @@ function openMover(its, copy){
     const db = e.target.closest('[data-day]');
     if (db){ const d = db.dataset.day;
       if (sec==='unfiled') return finish('unfiled', `Not Yet Filed (for ${relDay(d)})`, d, false);
+      if (sec==='keep') return finish(i => dayC(d, parseC(i.container).sec), relDay(d), null, !froms.every(f=>f.date===d));
       return finish(dayC(d, sec), `${relDay(d)} · ${SECTIONS.find(x=>x.key===sec).name}`, null, !froms.every(f=>f.date===d)); }
     // A project lives on whatever day it is currently on, so tapping it moves the activity straight in.
     const pb = e.target.closest('[data-proj]'); if (pb){ const ds = projInfo(pb.dataset.proj); if (ds) await finish('sec:'+ds.id, ds.name, null, true); return; }
@@ -1143,6 +1166,50 @@ document.addEventListener('drop', async e => { if (!dragListId) return; const se
   render(); toast(`${l.name} is now in ${S.lists.get(gid)?.name||'that section'}`); });
 
 /* ---------- Sheets ---------- */
+/* ---------- Link phone and PC with a QR code ----------
+   The PC shows a code holding its private inbox address; the phone scans it with its camera and is connected.
+   The code is only drawn on your screen; nothing is sent anywhere. */
+const LINK_PREFIX = 'np-link:';
+let qrLibP = null;
+const qrLib = () => qrLibP ||= new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'qr-lib.js'; sc.onload = ok; sc.onerror = () => { qrLibP = null; no(new Error('Could not load the code reader. Check the connection.')); }; document.head.appendChild(sc); });
+async function linkShow(){
+  const url = await inboxUrl();
+  if (!url){ toast('This device is not linked yet. Scan the code from a device that is.'); return linkScan(); }
+  try { await qrLib(); } catch(e){ return toast(e.message); }
+  const q = qrcode(0, 'M'); q.addData(LINK_PREFIX + url); q.make();
+  const sc = sheet(`<h2>Link a phone</h2><p class="note">On the phone: open Nuclear Paperless › Settings › <b>Scan code</b>, and point it at this code. Keep this code private: it opens your lists.</p>
+    <div class="qrbox">${q.createSvgTag({cellSize:6, margin:3, scalable:true})}</div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="lk-done">Done</button></div>`);
+  sc.addEventListener('click', e => { if (e.target===sc || e.target.id==='lk-done') sc.remove(); });
+}
+async function linkScan(){
+  const sc = sheet(`<h2>Scan the code</h2><p class="note">On your PC: Nuclear Paperless › Settings › <b>Show code</b>. Point this camera at it.</p>
+    <div class="qrcam"><video playsinline muted autoplay></video></div><p class="note" id="lk-msg" style="margin-top:8px">Starting the camera…</p>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sec" id="lk-cancel">Cancel</button></div>`);
+  let stream = null, stop = false;
+  const close = () => { stop = true; stream?.getTracks().forEach(t=>t.stop()); sc.remove(); };
+  sc.addEventListener('click', e => { if (e.target===sc || e.target.id==='lk-cancel') close(); });
+  const msg = t => { const m = sc.querySelector('#lk-msg'); if (m) m.textContent = t; };
+  try { await qrLib(); stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}, audio:false}); }
+  catch(e){ return msg(/denied|allow|permission/i.test(e.message) ? 'The camera is blocked. Allow the camera for Nuclear Paperless in your phone settings, then try again.' : (e.message || 'The camera could not start.')); }
+  if (stop) return stream.getTracks().forEach(t=>t.stop());
+  const v = sc.querySelector('video'); v.srcObject = stream; await v.play().catch(()=>{}); msg('Looking for the code…');
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently:true});
+  const tick = async () => {
+    if (stop) return;
+    if (v.readyState >= 2 && v.videoWidth){ const w = Math.min(640, v.videoWidth), hgt = Math.round(v.videoHeight * w / v.videoWidth); cv.width = w; cv.height = hgt;
+      cx.drawImage(v, 0, 0, w, hgt); const code = jsQR(cx.getImageData(0, 0, w, hgt).data, w, hgt, {inversionAttempts:'dontInvert'});
+      if (code && code.data.startsWith(LINK_PREFIX)){ const url = code.data.slice(LINK_PREFIX.length).trim();
+        if (/^https:\/\/[^\s]+$/.test(url)){ close(); await linkWith(url); return; } msg('That code is not a Nuclear Paperless link.'); } }
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+async function linkWith(url){
+  await DB.put('meta', {key:'inboxUrl', value:url}); wMissing = false; wFullDone = false; S.needLink = false;
+  toast('Linked. Bringing in your lists…'); render();
+  try { await workerSync(); } catch {} drainInbox(); syncAnyList(true); scheduleSnapshot(); render();
+}
 function sheet(inner){
   const sc = h(`<div class="scrim"><div class="sheet" role="dialog" aria-modal="true">${inner}</div></div>`);
   document.body.appendChild(sc);
@@ -1175,7 +1242,7 @@ function moveSelected(){
   sc.querySelector('#mv-go').onclick = async () => {
     const to = sc.querySelector('#mv-to').value, prev = its.map(it=>[it, it.container]); if (!to || to===S.selC) return sc.remove();
     let k = inC(to,false).length; for (const it of its) await moveItem(it, to, k++);
-    sc.remove(); S.selC = null; S.sel = new Set(); render();
+    sc.remove(); selEnd(); render();
     toast(`Moved ${its.length} to ${containerName(to)}`, async()=>{ for (const [it,c] of prev) await moveItem(it, c, null); render(); });
   };
 }
@@ -2302,9 +2369,9 @@ function parseVoice(entry){
     if (m){ day = resolveDay(m[1]); text = text.slice(0, m.index); }
   }
   const [title, ...more] = text.split('\n');
-  const named = !!(section || list || day);
+  const named = !!(section || list || day), direct = !!(section || list);
   if (!section && !list) section = parseTime(title) ? 'plan' : 'must';
-  return {named, container: list ? (list.kind==='daysec' ? 'sec:' : 'list:')+list.id : dayC(day||today(), section), title: title.trim(), notes: more.join('\n').trim()};
+  return {named, direct, day, container: list ? (list.kind==='daysec' ? 'sec:' : 'list:')+list.id : dayC(day||today(), section), title: title.trim(), notes: more.join('\n').trim()};
 }
 // Siri dictation: the spoken word "dash" becomes " - ", and every word starts with a capital letter.
 function siriFormat(t){
@@ -2330,8 +2397,9 @@ async function drainInbox(){
       const p = parseVoice(e); if (!p.title) { done.push(e.id); continue; }
       const siri = !e.source || /siri/i.test(e.source); // Siri items wait in Not Yet Filed; Claude's go straight to their list
       if (siri) p.title = siriFormat(p.title);
-      const notes = siri && p.named ? [`Siri heard: ${containerName(p.container)}`, p.notes].filter(Boolean).join('\n') : p.notes;
-      await addItem(siri ? 'unfiled' : p.container, p.title, {notes, inboxId:e.id, from:e.source||'Voice'});
+      // Siri: when you say where it goes ("work must do, call Bob") it's filed straight there; otherwise it waits in Not Yet Filed.
+      const toNyf = siri && !p.direct;
+      await addItem(toNyf ? 'unfiled' : p.container, p.title, {notes:p.notes, inboxId:e.id, from:e.source||'Voice', ...(toNyf && p.day ? {forDay:p.day} : {})});
       done.push(e.id); added++;
     }
     await fetch(base + '/ack', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ids:done})});
@@ -2634,7 +2702,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v68';
+const APP_BUILD = 'nuclear-paperless-v69';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
@@ -2655,6 +2723,7 @@ async function checkForUpdate(){
   try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}
   await checkFriday(); render(); keepAwake(); await mergeGroups(); await freshStart(); await autoFinish(); carryOver(false); tidyTeams(); generateRepeats();
   if (cloudReady()){ syncNow(false); autoFriday().then(autoRefreshCalendars); addEventListener('online', ()=>syncNow(false)); }
+  inboxUrl().then(u => { S.needLink = IS_PHONE && !u; if (S.needLink) render(); });
   drainInbox(); syncAnyList(); scheduleSnapshot(); addEventListener('online', ()=>{ drainInbox(); syncAnyList(true); scheduleSnapshot(); });
   setInterval(()=>{ if (!document.hidden) syncAnyList(); }, 15*60*1000);
   document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) onWake(); });

@@ -1,7 +1,7 @@
 // Offline support. The page itself is fetched fresh whenever there's a connection
 // (so updates show immediately) and falls back to the saved copy when offline.
-const CACHE = 'nuclear-paperless-v68';
-const SHELL = ['./', 'index.html', 'manifest.json', 'favicon-atom-64.png', 'icon-atom-180.png', 'icon-atom-512.png', 'icons-lib.js'];
+const CACHE = 'nuclear-paperless-v69';
+const SHELL = ['./', 'index.html', 'manifest.json', 'favicon-atom-64.png', 'icon-atom-180.png', 'icon-atom-512.png', 'icons-lib.js', 'qr-lib.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
