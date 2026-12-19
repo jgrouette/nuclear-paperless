@@ -601,7 +601,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 39)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 40)</p>
   </main>`;
 }
 
@@ -1215,8 +1215,14 @@ function expand(ev, fromMs, toMs){
         if (wallKey(w) < wallKey(s)) continue; if (!push(w)){ go=false; break; } }
       if (!go) break;
     } else if (r.FREQ==='MONTHLY' || r.FREQ==='YEARLY'){
-      const mo = r.FREQ==='MONTHLY' ? (s.m-1 + k*iv) : (s.m-1 + k*12*iv);
+      // Yearly steps month by month so BYMONTH (e.g. June and December) works; other months are skipped.
+      const mo = r.FREQ==='MONTHLY' ? (s.m-1 + k*iv) : (s.m-1 + k);
       const y = s.y + Math.floor(mo/12), m = mo%12+1; let ws = [];
+      if (r.FREQ==='YEARLY'){
+        if ((y - s.y) % iv) continue;
+        const months = r.BYMONTH ? r.BYMONTH.split(',').map(Number) : [s.m];
+        if (!months.includes(m)) continue;
+      }
       if (byday){ for (const b of byday){ const mm = /^([+-]?\d+)?([A-Z]{2})$/.exec(b); if (!mm) continue;
           const dw = DOW.indexOf(mm[2]), cands = [];
           for (let d=1; d<=lastDay(y,m); d++) if (new Date(Date.UTC(y,m-1,d)).getUTCDay()===dw) cands.push(d);
@@ -1224,7 +1230,10 @@ function expand(ev, fromMs, toMs){
           (pick ? [pick] : nth===0 ? cands : []).forEach(d=>ws.push({...s,y,m,d})); } }
       else { const bmd = r.BYMONTHDAY ? r.BYMONTHDAY.split(',').map(Number) : [s.d];
         for (const d0 of bmd){ const d = d0<0 ? lastDay(y,m)+d0+1 : d0; if (d>=1 && d<=lastDay(y,m)) ws.push({...s,y,m,d}); } }
-      ws.sort((a,b)=>a.d-b.d); let go = true;
+      ws.sort((a,b)=>a.d-b.d);
+      // BYSETPOS picks from the month's matches, e.g. "last day of the month" = every day with BYSETPOS=-1.
+      if (r.BYSETPOS){ const all = ws; ws = r.BYSETPOS.split(',').map(Number).map(p => p>0 ? all[p-1] : all[all.length+p]).filter(Boolean).sort((a,b)=>a.d-b.d); }
+      let go = true;
       for (const w of ws){ if (wallKey(w) < wallKey(s)) continue; if (!push(w)){ go=false; break; } }
       if (!go) break;
     } else { out.push(s); break; }
@@ -1311,8 +1320,9 @@ function calTitle(o){
   const name = o.e.summary + (loc ? ` / ${loc}` : '');
   return o.mins==null ? `All day - ${name}${o.until ? ` (until ${fmtShort(o.until)})` : ''}` : `${fmtClock(o.mins)} - ${name}`;
 }
-async function importOccurrences(occ, calName, log){
+async function importOccurrences(occ, calName, log, range){
   let added = 0, updated = 0, skipped = 0;
+  if (range) await pruneCal(occ, calName, range);
   const byKey = new Map([...S.items.values()].filter(i=>i.calKey && !i.wiped).map(i=>[i.calKey,i]));
   for (const o of occ){
     const title = calTitle(o), c = dayC(o.day,'plan'), ex = byKey.get(o.key);
@@ -1331,6 +1341,17 @@ async function importOccurrences(occ, calName, log){
     added++;
   }
   return {added, updated, skipped};
+}
+// Entries a calendar no longer has on those days (moved, cancelled, or wrongly added before) are cleared,
+// unless you've ticked or edited them. They come back if the calendar has them again.
+async function pruneCal(occ, calName, {from, to}){
+  const keep = new Set(occ.map(o=>o.key)); let n = 0;
+  for (const it of live()){
+    if (!it.calKey || it.cal !== calName || it.done || it.userEdited || keep.has(it.calKey)) continue;
+    const p = parseC(it.container); if (p.type!=='day' || p.date<from || p.date>to) continue;
+    it.deleted = true; it.wiped = true; await saveItem(it); n++;
+  }
+  return n;
 }
 function weekBounds(which){ // Monday-Sunday
   const t = today(), dow = (parseYmd(t).getDay()+6)%7, mon = addDays(t,-dow);
@@ -1532,7 +1553,7 @@ async function loadLinkedNow(from, to){
   for (const c of calendars){
     const res = await fetch(`${base}/links?i=${c.i}`); if (!res.ok) throw new Error(`${c.name}: ${(await res.json().catch(()=>({}))).error || res.status}`);
     const occ = occurrences(parseIcs(await res.text()), from, to).sort((a,b)=>a.day.localeCompare(b.day)||(a.mins??-1)-(b.mins??-1));
-    const x = await importOccurrences(occ, c.name, log); for (const k in tot) tot[k]+=x[k];
+    const x = await importOccurrences(occ, c.name, log, {from, to}); for (const k in tot) tot[k]+=x[k];
     cals.push({name:c.name, n:occ.length});
   }
   return {tot, cals, log};
@@ -1554,7 +1575,7 @@ async function loadCalendarsNow(from, to, interactive, only){
       if (!acc.calendars){ acc.calendars = await listCalendars(acc, interactive); await saveAccount(acc); }
       for (const cal of acc.calendars.filter(c=>c.on)){
         const occ = (await fetchEvents(acc, cal, from, to, interactive)).sort((a,b)=>a.day.localeCompare(b.day)||(a.mins??-1)-(b.mins??-1));
-        const r = await importOccurrences(occ, `${accLabel(acc)}: ${cal.name}`, log); for (const k in tot) tot[k]+=r[k];
+        const r = await importOccurrences(occ, `${accLabel(acc)}: ${cal.name}`, log, {from, to}); for (const k in tot) tot[k]+=r[k];
         cals.push({acc:acc.id, name:cal.name, n:occ.length});
       }
     } catch(e){ problems.push({acc, needsSignIn: e instanceof NeedsSignIn, msg:e.message}); }
@@ -2028,7 +2049,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v39';
+const APP_BUILD = 'nuclear-paperless-v40';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
