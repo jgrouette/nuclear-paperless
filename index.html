@@ -69,6 +69,23 @@ aside.side{display:none}
 .nav-item.add:hover{color:var(--accent)}
 .join{display:inline-flex;align-items:center;gap:5px;margin-top:5px;padding:4px 12px;border-radius:999px;background:#5b5fc7;color:#fff;font-size:13px;font-weight:650;text-decoration:none}
 .join svg.i{width:16px;height:16px}
+.cols{display:block}
+.col-h{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;padding:12px 4px 2px}
+.col-h svg.i{width:16px;height:16px}
+.col.projects .addsec{margin-top:10px}
+.gsub{border-top:1px solid var(--line)}
+.sub-head{display:flex;align-items:center;gap:8px;padding:8px 14px 4px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:color-mix(in srgb,var(--pc) 55%,var(--muted));user-select:none;cursor:pointer}
+.sub-head .sd{width:8px;height:8px;border-radius:50%;background:var(--pc)}
+.sub-head .n{margin-left:auto;font-weight:600}
+.sub-head svg.i{width:16px;height:16px;color:var(--muted)}
+.gsub .add{padding-top:6px;padding-bottom:6px}
+@media (min-width:900px){
+  main.dayview{max-width:none;padding-left:20px;padding-right:20px}
+  .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+  .cols .section{margin:0 0 14px}
+  .col.projects .col-h{padding-top:0}
+}
+@media (min-width:1200px){ .cols{grid-template-columns:repeat(4,minmax(0,1fr))} }
 .daystrip{display:flex;gap:6px;overflow-x:auto;padding:2px 12px 8px;scrollbar-width:none;position:sticky;top:calc(var(--safe-t) + 58px);z-index:4;background:var(--bg)}
 .daystrip::-webkit-scrollbar{display:none}
 .dchip{flex:none;min-width:46px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--muted)}
@@ -77,12 +94,6 @@ aside.side{display:none}
 .dchip.today{border-color:var(--accent2)}
 .dchip.on{background:var(--accent);border-color:var(--accent);color:#fff}.dchip.on .d,.dchip.on .c{color:#fff}
 .dchip.nav{min-width:38px;justify-content:center}
-@media (min-width:1200px){
-  main.dayview{max-width:none;padding-left:20px;padding-right:20px}
-  .daygrid{columns:360px auto;column-gap:14px}
-  .daygrid>.section{break-inside:avoid;margin:0 0 14px;display:inline-block;width:100%}
-  main.dayview .addsec{max-width:520px;margin-left:auto;margin-right:auto}
-}
 .daynum{width:28px;text-align:center;font-weight:650}
 .wk{display:flex;align-items:center;gap:4px;padding:0 4px 4px}
 .wk .note{flex:1;text-align:center}
@@ -122,6 +133,7 @@ aside.side{display:none}
 .item.flash{animation:flash 1.6s ease}
 @keyframes flash{0%,40%{background:var(--accent-soft)}100%{background:var(--card)}}
 .qs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.qg{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;margin-right:8px}.qg i{font-style:normal;font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
 .qs button{font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);background:var(--accent-soft)}
 .item{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;position:relative}
 .item .body{cursor:grab}
@@ -232,13 +244,19 @@ const ic = (n, cls='') => `<svg class="i ${cls}" viewBox="0 0 24 24">${P[n]||P.l
 const LIST_ICONS = ['list','cart','bag','home','plane','heart','gift','book','wrench','dollar','film','people','star','briefcase','sun','inbox','note','cal'];
 
 /* ---------- Day sections ---------- */
+// The day's lists. Work and Personal each hold Must Do / Should Do / Want to Do.
+// (Keys stay as they were so nothing needs moving: 'work' is Work's Must Do; must/should/want are Personal's.)
 const SECTIONS = [
-  {key:'plan',   name:'Day Plan',   icon:'sun'},
-  {key:'work',   name:'Work',       icon:'briefcase'},
-  {key:'must',   name:'Must Do',    icon:'alert'},
-  {key:'should', name:'Should Do',  icon:'arrowup'},
-  {key:'want',   name:'Want to Do', icon:'star'},
+  {key:'plan',    name:'Day Plan',             icon:'sun'},
+  {key:'work',    name:'Work Must Do',         icon:'alert',   group:'work',     sub:'Must Do'},
+  {key:'wshould', name:'Work Should Do',       icon:'arrowup', group:'work',     sub:'Should Do'},
+  {key:'wwant',   name:'Work Want to Do',      icon:'star',    group:'work',     sub:'Want to Do'},
+  {key:'must',    name:'Personal Must Do',     icon:'alert',   group:'personal', sub:'Must Do'},
+  {key:'should',  name:'Personal Should Do',   icon:'arrowup', group:'personal', sub:'Should Do'},
+  {key:'want',    name:'Personal Want to Do',  icon:'star',    group:'personal', sub:'Want to Do'},
 ];
+const GROUPS = [{key:'work', name:'Work', icon:'briefcase', color:'#3b82f6'}, {key:'personal', name:'Personal', icon:'people', color:'#8b5cf6'}];
+const SUB_COLORS = {'Must Do':'#ef4444', 'Should Do':'#f97316', 'Want to Do':'#22c55e'};
 
 /* ---------- Dates ---------- */
 const pad = n => String(n).padStart(2,'0');
@@ -418,13 +436,16 @@ function renderDay(){
   const all = [...SECTIONS.map(x=>dayC(d,x.key)), ...daySections(d).map(x=>'sec:'+x.id), 'unfiled'].map(colKey);
   const allCol = all.every(k=>S.collapsed.has(k));
   out += `<div class="row" style="justify-content:flex-end;margin:2px 2px -4px"><button class="pill" data-act="collapseall">${allCol?'Expand all':'Collapse all'}</button></div>`;
-  out += `<div class="daygrid">`;
-  for (const s of SECTIONS) out += renderSection(dayC(d,s.key), s.name, s.icon);
+  // Four columns on a wide screen: Day Plan | Work | Projects | Personal (one column on a phone, two in between)
+  out += `<div class="cols"><div class="col">${renderSection(dayC(d,'plan'), 'Day Plan', 'sun')}</div>`;
+  out += `<div class="col">${renderGroup(d, GROUPS[0])}</div><div class="col projects"><div class="col-h">${ic('briefcase')}Projects</div>`;
   for (const ds of daySections(d)) out += renderSection('sec:'+ds.id, ds.name, ds.icon||'briefcase',
     `<button class="iconbtn" style="width:30px;height:30px" data-act="secmenu" data-id="${ds.id}" aria-label="Section options">${ic('dots')}</button>`);
-  out += renderSection('unfiled', 'Not Yet Filed', 'inbox').replace('<section class="section"','<section class="section unfiled"')
+  out += `<button class="addsec" data-act="newdaysec">${ic('plus')}<span>Add a project</span></button></div>`;
+  out += `<div class="col">${renderGroup(d, GROUPS[1])}</div></div>`;
+  out += `<div class="unfiled-wrap">` + renderSection('unfiled', 'Not Yet Filed', 'inbox').replace('<section class="section"','<section class="section unfiled"')
     .replace(/<label class="add">[\s\S]*?<\/label>/, `<p class="note" style="margin:4px 12px 10px">${unfiled?'Tap where each one goes, or drag it into a list above.':'Empty. Siri additions and unfinished activities from earlier days land here.'}</p>`);
-  out += `</div><button class="addsec" data-act="newdaysec">${ic('plus')}<span>Add section (e.g. a project)</span></button>`;
+  out += `</div>`;
   return out + '</main>';
 }
 
@@ -454,6 +475,29 @@ function secColor(c){
   let h = 0; for (const ch of (p[1]||c)) h = (h*31 + ch.charCodeAt(0)) >>> 0;
   return CUSTOM_COLORS[h % CUSTOM_COLORS.length];
 }
+function itemsBlock(c){
+  const act = inC(c,false), done = inC(c,true);
+  let out = `<ul class="items" data-c="${c}">${act.map(itemHtml).join('')}</ul>
+      <label class="add">${ic('plus')}<input data-addfor="${c}" placeholder="Add activity" enterkeyhint="done" autocomplete="off"></label>`;
+  if (done.length){
+    const sd = S.showDone.has(c);
+    out += `<button class="done-toggle" data-act="showdone" data-c="${c}">${ic(sd?'chev':'chevr')} Done (${done.length})</button>`;
+    if (sd) out += `<ul class="items done-list">${done.map(itemHtml).join('')}</ul>`;
+  }
+  return out;
+}
+// Work / Personal: one card with quiet Must Do, Should Do and Want to Do parts.
+function renderGroup(d, g){
+  const subs = SECTIONS.filter(x=>x.group===g.key), gk = 'grp:'+g.key, col = S.collapsed.has(gk);
+  const n = subs.reduce((t,x)=>t+inC(dayC(d,x.key),false).length,0);
+  let out = `<section class="section group" style="--sc:${g.color}">
+    <div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic(g.icon)}</span><span class="t">${esc(g.name)}</span><span class="n">${n}</span>${ic(col?'chevr':'chev')}</div>`;
+  if (!col) for (const x of subs){
+    const c = dayC(d,x.key), sc = isCollapsed(c), k = inC(c,false).length;
+    out += `<div class="gsub" style="--pc:${SUB_COLORS[x.sub]}"><div class="sub-head" data-act="collapse" data-c="${c}"><span class="sd"></span>${esc(x.sub)}<span class="n">${k||''}</span>${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`;
+  }
+  return out + '</section>';
+}
 function renderSection(c, name, icon, extra){
   const act = inC(c,false), done = inC(c,true), col = isCollapsed(c);
   let out = `<section class="section" style="--sc:${secColor(c)}">
@@ -462,15 +506,7 @@ function renderSection(c, name, icon, extra){
       <span class="n">${act.length}${done.length?` · ${done.length} done`:''}</span>
       ${extra||''}${ic(col?'chevr':'chev')}
     </div>`;
-  if (!col){
-    out += `<ul class="items" data-c="${c}">${act.map(itemHtml).join('')}</ul>
-      <label class="add">${ic('plus')}<input data-addfor="${c}" placeholder="Add activity" enterkeyhint="done" autocomplete="off"></label>`;
-    if (done.length){
-      const sd = S.showDone.has(c);
-      out += `<button class="done-toggle" data-act="showdone" data-c="${c}">${ic(sd?'chev':'chevr')} Done (${done.length})</button>`;
-      if (sd) out += `<ul class="items done-list">${done.map(itemHtml).join('')}</ul>`;
-    }
-  }
+  if (!col) out += itemsBlock(c);
   return out + '</section>';
 }
 
@@ -480,7 +516,8 @@ function linkify(text){
   return esc(text).replace(/\b(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/gi, m=>`<a href="${m}" target="_blank" rel="noopener">${m}</a>`);
 }
 // Quick sort for Not Yet Filed: one tap files an activity
-const QUICK = [['must','Must'],['should','Should'],['want','Want'],['work','Work'],['plan','Day Plan'],['tom','Tomorrow']];
+const QUICK = [['Work',[['work','Must'],['wshould','Should'],['wwant','Want']]], ['Personal',[['must','Must'],['should','Should'],['want','Want']]], ['',[['plan','Day Plan'],['tom','Tomorrow']]]];
+const quickHtml = id => `<div class="qs">${QUICK.map(([g,bs])=>`<span class="qg">${g?`<i>${g}</i>`:''}${bs.map(q=>`<button data-act="qs" data-id="${id}" data-to="${q[0]}">${q[1]}</button>`).join('')}</span>`).join('')}</div>`;
 function itemHtml(it){
   const meta = [];
   if (it.done && it.doneAt) meta.push(`Done ${esc(fmtTime(it.doneAt))}`);
@@ -498,7 +535,7 @@ function itemHtml(it){
   }
   return `<li class="item ${it.done?'done':''}" data-id="${it.id}">
     <button class="check" data-act="check" data-id="${it.id}" aria-label="${it.done?'Mark not done':'Mark done'}">${it.done?ic('check'):''}</button>
-    <div class="body" data-act="open" data-id="${it.id}"><div class="title">${esc(it.title)}</div>${det}${meta.length?`<div class="meta">${meta.join(' · ')}</div>`:''}${it.container==='unfiled' && !it.done ? `<div class="qs">${QUICK.map(q=>`<button data-act="qs" data-id="${it.id}" data-to="${q[0]}">${q[1]}</button>`).join('')}</div>` : ''}</div>
+    <div class="body" data-act="open" data-id="${it.id}"><div class="title">${esc(it.title)}</div>${det}${meta.length?`<div class="meta">${meta.join(' · ')}</div>`:''}${it.container==='unfiled' && !it.done ? quickHtml(it.id) : ''}</div>
     ${it.done?'':`<span class="handle" data-id="${it.id}" aria-label="Drag to move">${ic('grip')}</span>`}
   </li>`;
 }
@@ -639,7 +676,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 42)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 43)</p>
   </main>`;
 }
 
@@ -657,7 +694,7 @@ $app.addEventListener('click', async e => {
   else if (a==='day'){ S.date = addDays(S.date, +el.dataset.n); syncWeek(); render(); }
   else if (a==='today'){ S.date = today(); syncWeek(); render(); }
   else if (a==='collapse'){ if (e.target.closest('[data-act=secmenu]')) return; const k=colKey(el.dataset.c); S.collapsed.has(k)?S.collapsed.delete(k):S.collapsed.add(k); saveCollapsed(); render(); }
-  else if (a==='collapseall'){ const cs = [...SECTIONS.map(x=>dayC(S.date,x.key)), ...daySections(S.date).map(d=>'sec:'+d.id)].map(colKey);
+  else if (a==='collapseall'){ const cs = [...SECTIONS.map(x=>dayC(S.date,x.key)), ...daySections(S.date).map(d=>'sec:'+d.id)].map(colKey).concat(GROUPS.map(g=>'grp:'+g.key));
     const allCol = cs.every(k=>S.collapsed.has(k)); cs.forEach(k=> allCol ? S.collapsed.delete(k) : S.collapsed.add(k)); saveCollapsed(); render(); }
   else if (a==='newdaysec'){ editDaySection(null); }
   else if (a==='secmenu'){ editDaySection(S.lists.get(el.dataset.id)); }
@@ -771,7 +808,7 @@ function dragMove(e){
   const m=70; if (e.clientY<m) window.scrollBy(0,-12); else if (e.clientY>innerHeight-m-60) window.scrollBy(0,12);
   const under = document.elementFromPoint(e.clientX,e.clientY); if (!under) return;
   let ul = under.closest('ul.items[data-c]');
-  if (!ul){ const sec = under.closest('.section'); if (sec) ul = sec.querySelector('ul.items[data-c]'); }
+  if (!ul){ const sec = under.closest('.gsub, .section'); if (sec) ul = sec.querySelector('ul.items[data-c]'); }
   if (!ul) return;
   const rows = [...ul.querySelectorAll(':scope > .item:not(.dragging)')];
   let before = null;
@@ -1825,7 +1862,8 @@ function resolveDay(word){
   if (i>=0){ let d = addDays(t,1); while (parseYmd(d).getDay()!==i) d = addDays(d,1); return d; }
   return t;
 }
-const SECTION_WORDS = [['plan',/^(day ?plan|plan|schedule|calendar)$/],['work',/^work$/],['must',/^(must( do)?|urgent)$/],['should',/^(should( do)?)$/],['want',/^(want( to do)?|wants?)$/]];
+const SECTION_WORDS = [['plan',/^(day ?plan|plan|schedule|calendar)$/],['work',/^work( must( do)?)?$/],['wshould',/^work should( do)?$/],['wwant',/^work want( to do)?$/],
+  ['must',/^(personal )?(must( do)?|urgent)$/],['should',/^(personal )?should( do)?$/],['want',/^(personal )?(want( to do)?|wants?)$/],['must',/^personal$/]];
 function matchSection(s){ s = String(s||'').toLowerCase().trim(); for (const [k,re] of SECTION_WORDS) if (re.test(s)) return k; return null; }
 function matchList(s){ s = String(s||'').toLowerCase().replace(/\s+(list|section|project)$/,'').trim(); if (!s) return null;
   return sortedLists().find(l=>l.name.toLowerCase()===s)
@@ -1836,7 +1874,7 @@ function parseVoice(entry){
   let text = String(entry.text||'').trim().replace(/^(please\s+)?(add|put)\s+/i,'');
   let section = matchSection(entry.list), list = section ? null : matchList(entry.list), day = entry.date ? resolveDay(entry.date) : null;
   if (!section && !list){
-    const m = /^(day ?plan|plan|schedule|work|must(?: do)?|should(?: do)?|want(?: to do)?)\s*[:,\-–]?\s+(.+)$/i.exec(text);
+    const m = /^((?:work|personal)\s+(?:must|should|want)(?: to)?(?: do)?|day ?plan|plan|schedule|work|must(?: do)?|should(?: do)?|want(?: to do)?)\s*[:,\-–]?\s+(.+)$/i.exec(text);
     if (m){ section = matchSection(m[1]); text = m[2]; }
   }
   if (!section && !list){
@@ -1912,7 +1950,8 @@ async function pushSnapshot(){
     if (i.from) o.from = i.from; if (i.cal) o.calendar = i.cal; if (i.inboxId) o.inboxId = i.inboxId;
     open.push(o);
   }
-  const allLists = [...SECTIONS.map(x=>({name:x.name, kind:'day'})), {name:'Not Yet Filed', kind:'inbox'},
+  // Work/Personal parts are listed by full name (kind 'section') so the Claude Desktop connector can find "Work Should Do" etc.
+  const allLists = [...SECTIONS.map(x=>({name:x.name, kind: x.group ? 'section' : 'day'})), {name:'Not Yet Filed', kind:'inbox'},
     ...sortedLists().map(l=>({name:l.name, kind:'list', ...(l.mirror?{readOnly:true}:{})})),
     ...daySections().filter(d=>d.date>=from && d.date<=to).map(d=>({name:d.name, kind:'project', date:d.date}))];
   const content = JSON.stringify({today:t, tz:Intl.DateTimeFormat().resolvedOptions().timeZone, days, lists, v:2, open, allLists});
@@ -2087,7 +2126,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v42';
+const APP_BUILD = 'nuclear-paperless-v43';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
