@@ -711,7 +711,7 @@ function renderSettings(){
   </section>
   <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('sun')}</span><span class="t">Calendar → Day Plan</span></div>
-    <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
+    <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
   <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 51)</p>
@@ -1710,20 +1710,28 @@ async function loadCalendarsNow(from, to, interactive, only){
   }
   return {tot, problems, cals, log};
 }
-// Quietly refresh already-loaded calendar days a few times a day, so changes (and new formatting) update in place.
+// Quietly refresh already-loaded calendar days, so changes (and new formatting) update in place.
+// Each source has its own pace: Outlook every 15 minutes, calendar links such as iCloud every 3 hours, Gmail every 6 hours.
+const CAL_EVERY = {ms:15*60*1000, link:3*60*60*1000, g:6*60*60*1000};
+const CAL_KEYS = {ms:'np-cal-refresh-ms', link:'np-cal-refresh-link', g:'np-cal-refresh'};
 let calRefreshing = false;
 async function autoRefreshCalendars(){
-  if (calRefreshing || !cloudReady() || !navigator.onLine) return;
-  // Runs right away after every app update (so new formatting reaches existing entries), otherwise every 6 hours.
-  const last = +(localStorage.getItem('np-cal-refresh')||0), newBuild = localStorage.getItem('np-cal-build') !== APP_BUILD;
-  if (!newBuild && Date.now() - last < 6*60*60*1000) return;
-  const accs = await getAccounts(); if (!accs.length) return;
-  localStorage.setItem('np-cal-refresh', String(Date.now())); localStorage.setItem('np-cal-build', APP_BUILD);
+  if (calRefreshing || !navigator.onLine) return;
+  // Everything runs right away after every app update (so new formatting reaches existing entries).
+  const newBuild = localStorage.getItem('np-cal-build') !== APP_BUILD, now = Date.now();
+  const due = k => newBuild || now - +(localStorage.getItem(CAL_KEYS[k])||0) >= CAL_EVERY[k];
+  const accs = cloudReady() ? (await getAccounts()).filter(a => due(a.type==='ms' ? 'ms' : 'g')) : [];
+  const links = due('link') && !!(await inboxUrl());
+  if (!accs.length && !links) return;
+  for (const k of new Set(accs.map(a => a.type==='ms' ? 'ms' : 'g'))) localStorage.setItem(CAL_KEYS[k], String(now));
+  if (links) localStorage.setItem(CAL_KEYS.link, String(now));
+  localStorage.setItem('np-cal-build', APP_BUILD);
   calRefreshing = true; try {
   const [ns, ne] = weekBounds('next'), [, te] = weekBounds('this');
   const to = (await DB.get('meta','importedWeek'))?.value === ns ? ne : te;
-  const {tot} = await loadCalendars(today(), to, false);
-  try { const r = await loadLinkedCalendars(today(), to); if (r){ tot.added += r.tot.added; tot.updated += r.tot.updated; } } catch {}
+  const tot = {added:0, updated:0};
+  if (accs.length){ const {tot:t} = await loadCalendars(today(), to, false, accs); tot.added += t.added; tot.updated += t.updated; }
+  if (links) try { const r = await loadLinkedCalendars(today(), to); if (r){ tot.added += r.tot.added; tot.updated += r.tot.updated; } } catch {}
   if (tot.added || tot.updated) render();
   } finally { calRefreshing = false; }
 }
@@ -2162,7 +2170,7 @@ async function freshStart(){
     }
     localStorage.setItem('np-fresh', FRESH.id);
     await DB.put('meta',{key:'importedWeek', value:weekBounds('next')[0]}); // reload this week and next from your calendars
-    ['np-cal-refresh','np-cal-build','np-al-last'].forEach(k=>localStorage.removeItem(k));
+    ['np-cal-refresh','np-cal-refresh-ms','np-cal-refresh-link','np-cal-build','np-al-last'].forEach(k=>localStorage.removeItem(k));
     S.date = today(); render();
     if (items.length || lists.length) toast('Fresh start: everything cleared (a backup is saved in OneDrive). Loading your calendars…');
     if (acc) await syncNow(false);
@@ -2191,7 +2199,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v51';
+const APP_BUILD = 'nuclear-paperless-v52';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();

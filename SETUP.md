@@ -60,7 +60,7 @@ Each day's dinners become one Day Plan activity, such as "Dinner: Tacos, Caesar 
    For more calendars, put each on its own line.
 3. Update the worker code (Edit code › paste the latest `inbox-worker/worker.js` › Deploy).
 
-They load with **Load next week now** alongside your other calendars. Anyone who has a share link could view that calendar, so keep the link private; it only lives in your Cloudflare secret.
+They load with **Load next week now** alongside your other calendars, and refresh on their own every 3 hours while the app is open (Outlook refreshes every 15 minutes). Anyone who has a share link could view that calendar, so keep the link private; it only lives in your Cloudflare secret.
 
 ### Siri shortcut ("Hey Siri, add to Paperless")
 In the Shortcuts app on your iPhone, create a new shortcut named **Add to Paperless** with four actions:
