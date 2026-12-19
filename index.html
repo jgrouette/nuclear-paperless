@@ -614,6 +614,7 @@ function navHtml(wide, listsOnly){
   if (!S.week){ const nx = weekDays(1);
     if (S.nextLoaded === nx[0] || nx.some(d=>openCount(d))) o += `<div class="nav-sec"><div class="nav-h"><span>Next week</span></div>${nx.map(dayBtn).join('')}</div>`; }
   }
+  if (listsOnly) o += `<button class="nav-item add" data-act="newgroup">${ic('plus')}<span class="t">New section (to group your lists)</span></button>`;
   o += `<button class="nav-item ${S.view==='search'?'on':''}" data-act="search">${ic('note')}<span class="t">Search</span></button>`;
   if (!listsOnly){
   o += `<button class="nav-item add" data-act="pickdate">${ic('cal')}<span class="t">Earlier days and other dates…</span></button>`;
@@ -635,6 +636,11 @@ function editGroup(g){
   const isNew = !g;
   const sc = sheet(`<h2>${isNew?'New section':'Edit section'}</h2>
     <label class="field"><span>Name</span><input id="g-name" value="${esc(g?g.name:'')}" placeholder="e.g. Home, Projects, Shopping"></label>
+    <div class="field"><span>Lists in this section (tick to move a list here)</span>
+      <input class="ic-search" id="g-find" placeholder="Find a list" autocomplete="off">
+      <div id="g-lists" style="max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:8px">${sortedLists().map(l=>{ const lg = S.lists.get(l.groupId);
+        return `<label class="row" data-name="${esc(l.name.toLowerCase())}" style="gap:10px;padding:7px 10px;border-bottom:1px solid var(--line)"><input type="checkbox" data-l="${l.id}" ${g && l.groupId===g.id?'checked':''} style="width:auto">
+          <span style="color:var(--accent2)">${ic(l.icon)}</span><span style="flex:1">${esc(l.name)}${lg && (!g || lg.id!==g.id)?`<span class="note" style="display:block;margin:0">now in ${esc(lg.name)}</span>`:''}</span></label>`; }).join('')}</div></div>
     <div class="row" style="margin-top:16px;justify-content:space-between">
       ${isNew?'<span></span>':'<button class="btn danger" id="g-del">Delete section</button>'}
       <div class="row"><button class="btn sec" id="g-cancel">Cancel</button><button class="btn" id="g-save">Save</button></div></div>`);
@@ -644,10 +650,17 @@ function editGroup(g){
     const ls = sortedLists().filter(l=>l.groupId===g.id);
     if (ls.length){ toast(`Move or delete its ${ls.length} list${ls.length>1?'s':''} first`); return; }
     g.deleted = true; await saveList(g); sc.remove(); render(); };
+  sc.querySelector('#g-find').addEventListener('input', e => { const q = e.target.value.toLowerCase().trim();
+    sc.querySelectorAll('#g-lists [data-name]').forEach(r => r.style.display = !q || r.dataset.name.includes(q) ? '' : 'none'); });
   sc.querySelector('#g-save').onclick = async () => {
     const name = sc.querySelector('#g-name').value.trim(); if (!name) return;
-    if (isNew) await saveList({id:uid(),kind:'group',name,order:sortedGroups().length,createdAt:Date.now()});
+    if (isNew){ g = {id:uid(),kind:'group',name,order:sortedGroups().length,createdAt:Date.now()}; await saveList(g); }
     else { g.name = name; await saveList(g); }
+    // Ticked lists move here; unticked lists that were here go back to the first other section.
+    const other = sortedGroups().find(x=>x.id!==g.id);
+    for (const b of sc.querySelectorAll('#g-lists input[data-l]')){ const l = S.lists.get(b.dataset.l); if (!l) continue;
+      if (b.checked && l.groupId!==g.id){ l.groupId = g.id; l.order = sortedLists().filter(x=>x.groupId===g.id).length; await saveList(l); }
+      else if (!b.checked && l.groupId===g.id && other){ l.groupId = other.id; l.order = sortedLists().filter(x=>x.groupId===other.id).length; await saveList(l); } }
     sc.remove(); render();
   };
   setTimeout(()=>sc.querySelector('#g-name').focus(),50);
@@ -694,7 +707,7 @@ function renderSettings(){
   return `<header class="top"><span style="width:38px"></span><h1>Settings</h1><span style="width:38px"></span></header><main>${themeHtml()}
   <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('inbox')}</span><span class="t">Accounts, sync &amp; backup</span></div>
-    <p class="note" id="syncbadge" data-state="${S.sync.state}">${esc(syncText())}</p>
+    <div class="row" style="gap:10px"><p class="note" id="syncbadge" data-state="${S.sync.state}" style="flex:1;margin:0">${esc(syncText())}</p><button class="pill" data-act="syncnow">Sync now</button></div>
     <div id="accounts"></div>
     <p class="note" style="margin-top:14px">You can also keep a copy as a file:</p>
     <div class="row"><button class="btn" data-act="export">Download backup</button><button class="btn sec" data-act="restore">Restore from backup</button></div>
@@ -721,7 +734,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 54)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 55)</p>
   </main>`;
 }
 
@@ -767,6 +780,7 @@ $app.addEventListener('click', async e => {
   else if (a==='export'){ exportBackup(); }
   else if (a==='restore'){ importBackup(); }
   else if (a==='paperless'){ importPaperless(); }
+  else if (a==='syncnow'){ await syncNow(true); toast(S.sync.state==='ok' ? 'Synced with OneDrive' : syncText()); }
   else if (a==='review'){ carryOver(true); }
   else if (a==='import'){ openImport(); }
   else if (a==='inbox'){ editInbox(); }
@@ -2278,7 +2292,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v54';
+const APP_BUILD = 'nuclear-paperless-v55';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
