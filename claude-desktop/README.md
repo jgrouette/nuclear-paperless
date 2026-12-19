@@ -16,6 +16,12 @@ It asks for your inbox address once (Nuclear Paperless › Settings › Set inbo
 and restarts Claude Desktop. No admin rights or extra software are needed: it uses Windows PowerShell,
 which is part of Windows.
 
+### Or: install as an extension (newer Claude apps)
+
+In Claude: Settings › Desktop app › Extensions › Manage, then drag [`nuclear-paperless.mcpb`](nuclear-paperless.mcpb)
+onto the page, click Install, and paste your inbox address (Claude stores it privately). Use either this or the
+installer, not both.
+
 ## How it works
 
 ```

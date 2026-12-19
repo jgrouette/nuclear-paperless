@@ -30,7 +30,14 @@ function Ask($q, $default = 'Y') { $a = Read-Host "$q [$(if ($default -eq 'Y') {
 
 function Get-ConfigFiles {
   $files = New-Object System.Collections.ArrayList
-  [void]$files.Add((Join-Path $env:APPDATA 'Claude\claude_desktop_config.json'))
+  # Newer Claude apps keep it in %LOCALAPPDATA%\Claude-Data\<package id>\ (Settings > Desktop app > Extensions > Edit config).
+  if ($env:LOCALAPPDATA -and (Test-Path (Join-Path $env:LOCALAPPDATA 'Claude-Data'))) {
+    Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Claude-Data') -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+      $f = Join-Path $_.FullName 'claude_desktop_config.json'; if (Test-Path $f) { [void]$files.Add($f) }
+    }
+  }
+  $classic = Join-Path $env:APPDATA 'Claude\claude_desktop_config.json'
+  if ((Test-Path $classic) -or -not $files.Count) { [void]$files.Add($classic) }
   # Claude Desktop installed as an MSIX/Store package keeps its own copy of AppData.
   if ($env:LOCALAPPDATA -and (Test-Path (Join-Path $env:LOCALAPPDATA 'Packages'))) {
     Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Packages') -Directory -Filter 'Claude_*' -ErrorAction SilentlyContinue | ForEach-Object {
