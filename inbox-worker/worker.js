@@ -252,8 +252,12 @@ export default {
       const {b, items=[], lists=[]} = await req.json().catch(()=>({}));
       const n = Number(b); if (!(n>=0 && n<32)) return json({ok:false, message:'Bad part'}, 400);
       const bucket = JSON.parse(await env.INBOX.get('sync:b'+n) || '{"i":{},"l":{},"s":0}'), now = Date.now(); let changed = 0;
+      // A change made from the version stored here is taken. If both devices changed the same thing, the phone's change wins (else the newer one).
+      const wins = (r, cur) => { if (!cur) return true; if ((r.updatedAt||0) === (cur.updatedAt||0)) return false;
+        if (r.base !== undefined && r.base === cur.updatedAt) return true;
+        if (!!r.ph !== !!cur.ph) return !!r.ph; return (r.updatedAt||0) > (cur.updatedAt||0); };
       const take = (map, recs) => { for (const r of recs){ if (!r || !r.id) continue; const cur = map[r.id];
-        if (!cur || (r.updatedAt||0) > (cur.updatedAt||0)){ r._s = now; map[r.id] = r; changed++; } } };
+        if (wins(r, cur)){ delete r.base; r._s = now; map[r.id] = r; changed++; } } };
       take(bucket.i, items); take(bucket.l, lists);
       if (changed){
         bucket.s = now; await env.INBOX.put('sync:b'+n, JSON.stringify(bucket));

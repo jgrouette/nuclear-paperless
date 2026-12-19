@@ -384,8 +384,10 @@ const live = () => [...S.items.values()].filter(i => !i.deleted);
 const inC = (c, done) => live().filter(i => i.container===c && !!i.done===!!done)
   .sort((a,b) => done ? (b.doneAt||0)-(a.doneAt||0) : a.order-b.order);
 
-async function saveItem(it){ it.updatedAt = Date.now(); S.items.set(it.id,it); await DB.put('items',it); scheduleSync(); scheduleSnapshot(); }
-async function saveList(l){ l.updatedAt = Date.now(); S.lists.set(l.id,l); await DB.put('lists',l); scheduleSync(); scheduleSnapshot(); }
+// Phone (and iPad) edits win when the same thing was changed on two devices before they synced.
+const IS_PHONE = matchMedia('(pointer:coarse)').matches;
+async function saveItem(it){ it.updatedAt = Date.now(); if (IS_PHONE) it.ph = 1; else delete it.ph; S.items.set(it.id,it); await DB.put('items',it); scheduleSync(); scheduleSnapshot(); }
+async function saveList(l){ l.updatedAt = Date.now(); if (IS_PHONE) l.ph = 1; else delete l.ph; S.lists.set(l.id,l); await DB.put('lists',l); scheduleSync(); scheduleSnapshot(); }
 function nextOrder(c){ const a = inC(c,false); return a.length ? Math.max(...a.map(i=>i.order))+1 : 0; }
 
 // Day Plan entries all look alike: "9:00 AM - Name / Detail", each word starting with a capital (words like iPhone are left alone).
@@ -814,7 +816,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 60)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 61)</p>
   </main>`;
 }
 
@@ -2064,6 +2066,7 @@ function mergeRecords(local, remote){
 /* Shared copy on your own Cloudflare inbox: every device reads and writes the same place, with no sign-in to expire.
    Split into 32 parts so only the parts that changed are sent. Newest change wins per activity or list. */
 const SYNC_PARTS = 32;
+function conflictWinner(a, b){ if (!!a.ph !== !!b.ph) return a.ph ? a : b; return (a.updatedAt||0) >= (b.updatedAt||0) ? a : b; } // same rule as the inbox
 const syncPart = id => { let h = 0; for (const ch of String(id)) h = (h*31 + ch.charCodeAt(0)) >>> 0; return h % SYNC_PARTS; };
 let wSyncing = null, wFullDone = false, wMissing = false;
 function workerSync(){ if (!wSyncing) wSyncing = workerSyncNow().finally(()=>{ wSyncing = null; }); return wSyncing; }
@@ -2078,8 +2081,12 @@ async function workerSyncNow(){
   const inI = [], inL = [];
   for (const raw of Object.values(buckets)){ for (const x of Object.values(raw.i||{})) if ((x._s||0) > since) inI.push(x); for (const x of Object.values(raw.l||{})) if ((x._s||0) > since) inL.push(x); }
   let changed = false;
-  for (const x of inI){ const cur = S.items.get(x.id); if (!cur || (x.updatedAt||0) > (cur.updatedAt||0)){ S.items.set(x.id, x); await DB.put('items', x); changed = true; } }
-  for (const x of inL){ const cur = S.lists.get(x.id); if (!cur || (x.updatedAt||0) > (cur.updatedAt||0)){ S.lists.set(x.id, x); await DB.put('lists', x); changed = true; } }
+  // Take the shared version unless this device has its own unsent change; if both changed, the phone's wins (else the newer)
+  const takeRemote = (x, cur) => { if (!cur) return true; if ((x.updatedAt||0) === (cur.updatedAt||0)) return false;
+    const localEdit = cur.base === undefined ? true : cur.updatedAt !== cur.base; if (!localEdit) return true;
+    if (x.updatedAt === cur.base) return false; return conflictWinner(x, cur) === x; };
+  for (const x of inI){ const cur = S.items.get(x.id); if (takeRemote(x, cur)){ x.base = x.updatedAt; S.items.set(x.id, x); await DB.put('items', x); changed = true; } else if (cur && cur.updatedAt===x.updatedAt && cur.base!==cur.updatedAt){ cur.base = cur.updatedAt; await DB.put('items', cur); } }
+  for (const x of inL){ const cur = S.lists.get(x.id); if (takeRemote(x, cur)){ x.base = x.updatedAt; S.lists.set(x.id, x); await DB.put('lists', x); changed = true; } else if (cur && cur.updatedAt===x.updatedAt && cur.base!==cur.updatedAt){ cur.base = cur.updatedAt; await DB.put('lists', cur); } }
   // 2) send what changed here (recent changes are re-sent for a while; the inbox ignores anything it already has)
   const lastPush = +((await DB.get('meta','wpush'))?.value || 0), from = lastPush ? lastPush - 10*60*1000 : 0, t0 = Date.now();
   const parts = new Map();
@@ -2089,6 +2096,7 @@ async function workerSyncNow(){
   for (const body of parts.values()){
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
     if (!w.ok) throw new Error('Inbox said ' + w.status);
+    for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } // sent
   }
   await DB.put('meta', {key:'wpush', value:t0});
   await DB.put('meta', {key:'wsync', value:now}); wFullDone = true;
@@ -2119,7 +2127,10 @@ async function syncNow(interactive){
         const c = await api(acc, `${DRIVE}:/dayline-data.json:/content`, {}, interactive); if (c.ok) remote = await c.json(); }
       else if (r.status!==404) throw new Error(`OneDrive said ${r.status}`);
       // 2) merge
-      const mi = mergeRecords([...S.items.values()], remote.items||[]), ml = mergeRecords([...S.lists.values()], remote.lists||[]);
+      const backupOnly = !!wres?.ok; // the shared inbox copy is in charge; OneDrive just keeps a copy
+      const mi = mergeRecords([...S.items.values()], backupOnly ? [] : remote.items||[]), ml = mergeRecords([...S.lists.values()], backupOnly ? [] : remote.lists||[]);
+      if (backupOnly){ const newest = Math.max(0, ...[...S.items.values(), ...S.lists.values()].map(x=>x.updatedAt||0));
+        mi.changedLocal = false; ml.changedLocal = false; mi.changedRemote = ml.changedRemote = newest > +(localStorage.getItem('np-od-backup')||0); if (mi.changedRemote) localStorage.setItem('np-od-backup', String(newest)); }
       if (mi.changedLocal) for (const it of mi.merged){ const cur = S.items.get(it.id); if (cur!==it){ S.items.set(it.id,it); await DB.put('items',it); } }
       if (ml.changedLocal) for (const l of ml.merged){ const cur = S.lists.get(l.id); if (cur!==l){ S.lists.set(l.id,l); await DB.put('lists',l); } }
       // Share the inbox address with your other devices (kept in your private OneDrive app folder), so a phone
@@ -2576,7 +2587,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v60';
+const APP_BUILD = 'nuclear-paperless-v61';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
