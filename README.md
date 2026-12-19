@@ -4,6 +4,7 @@ A personal daily planner and checklist app that works offline and installs on yo
 
 - One page per day with Day Plan, Work, Must Do, Should Do and Want to Do
 - Drag activities within a list or between lists. Timed activities sort themselves into place.
+- Press and hold an activity, then let go, to move it to any day this week or next (right-click on a computer)
 - Checked-off items drop into a Done section and stay saved
 - Every activity can have details underneath: notes, photos and links
 - Standing lists such as Groceries, grouped into your own sections
