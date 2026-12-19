@@ -67,6 +67,8 @@ aside.side{display:none}
 .nav-item .dot{width:7px;height:7px;border-radius:50%;background:var(--accent2)}
 .nav-item.add{color:var(--muted);font-size:14px;border-top:0;padding:7px 10px}
 .nav-item.add:hover{color:var(--accent)}
+.join{display:inline-flex;align-items:center;gap:5px;margin-top:5px;padding:4px 12px;border-radius:999px;background:#5b5fc7;color:#fff;font-size:13px;font-weight:650;text-decoration:none}
+.join svg.i{width:16px;height:16px}
 .daystrip{display:flex;gap:6px;overflow-x:auto;padding:2px 12px 8px;scrollbar-width:none;position:sticky;top:calc(var(--safe-t) + 58px);z-index:4;background:var(--bg)}
 .daystrip::-webkit-scrollbar{display:none}
 .dchip{flex:none;min-width:46px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--muted)}
@@ -488,7 +490,9 @@ function itemHtml(it){
   if (it.done){ const n=(it.photos||[]).length+(it.links||[]).length+(it.notes?1:0); if (n) meta.push(`${ic('note')}${n} detail${n>1?'s':''}`); }
   let det = '';
   if (!it.done){
-    if (it.notes) det += `<div class="detail">${linkify(it.notes)}</div>`;
+    const tl = it.notes && it.notes.trim().match(TEAMS_RE);
+    if (tl && tl[0].length >= it.notes.trim().length - 1) det += `<a class="join" href="${esc(safeUrl(tl[0]))}" target="_blank" rel="noopener">${ic('people')}Join</a>`; // Teams meeting: just a Join button
+    else if (it.notes) det += `<div class="detail">${linkify(it.notes)}</div>`;
     if (it.photos && it.photos.length) det += `<div class="thumbs">${it.photos.map(id=>`<img data-photo="${id}" data-act="viewphoto" alt="Photo">`).join('')}</div>`;
     if (it.links && it.links.length) det += `<div class="links">${it.links.map(l=>`<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${ic('link')}${esc(l.label||prettyUrl(l.url))}</a>`).join('')}</div>`;
   }
@@ -635,7 +639,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 41)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 42)</p>
   </main>`;
 }
 
@@ -2083,7 +2087,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v41';
+const APP_BUILD = 'nuclear-paperless-v42';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
