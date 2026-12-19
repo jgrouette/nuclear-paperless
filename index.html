@@ -205,6 +205,7 @@ nav.tabs button.on{color:var(--accent)}
 .wk-day.past{opacity:.45}
 .wk-day.here{background:var(--accent-soft)}
 .wk-day:active{transform:scale(.95)}
+.wk-sub{font-size:13px;font-weight:600;color:var(--muted);margin:-6px 0 6px}
 .wk-secs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;margin:0 0 12px;scrollbar-width:none}
 .wk-secs button{flex:none;padding:7px 11px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:13px;font-weight:600}
 .wk-secs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -816,7 +817,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 61)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 62)</p>
   </main>`;
 }
 
@@ -1032,9 +1033,13 @@ function openWeekPicker(it){
   // Where it lands on the chosen day: the same section, or the same project. Lists and Not Yet Filed default to Personal Must Do.
   const proj = from.type==='sec' ? S.lists.get(from.id) : null;
   let sec = proj ? 'proj' : from.type==='day' ? from.sec : 'must';
+  // Your current projects (today onwards), so an activity can go straight into one
+  const projs = [...new Set(daySections().filter(x=>x.date>=t).sort((a,b)=>a.date.localeCompare(b.date)||a.order-b.order).map(x=>x.name))].filter(n=>!proj || n!==proj.name);
+  const projInfo = n => daySections().filter(x=>x.name===n).sort((a,b)=>b.date.localeCompare(a.date))[0];
   const opts = [...(proj ? [{key:'proj', name:proj.name}] : []), ...SECTIONS.map(x=>({key:x.key, name:x.group ? `${x.group==='work'?'Work':'Personal'} ${x.sub}` : x.name}))];
   const sc = sheet(`<div class="wk-sheet"><h2>Move to</h2><p class="wk-title">${esc(it.title)}</p>
     <div class="wk-secs" id="wk-secs">${opts.map(o=>`<button data-sec="${o.key}">${esc(o.name)}</button>`).join('')}</div>
+    ${projs.length ? `<div class="wk-sub">Projects</div><div class="wk-secs">${projs.map(n=>`<button data-sec="p:${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
     <div class="wk-nav"><button aria-label="Previous week" data-w="-1">‹</button><b id="wk-label"></b><button aria-label="Next week" data-w="1">›</button></div>
     <div id="wk-days"></div>
     <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn sec" id="wk-cancel">Cancel</button></div></div>`);
@@ -1062,16 +1067,17 @@ function openWeekPicker(it){
     close();
     const day = db.dataset.day, oldC = it.container, oldIdx = inC(oldC,false).findIndex(x=>x.id===it.id), oldEdited = it.userEdited;
     let dest, made = null;
-    if (sec==='proj'){
-      // The same project on that day, started there if it isn't yet.
-      let ds = daySections(day).find(x=>x.name===proj.name);
-      if (!ds){ ds = made = {id:uid(), kind:'daysec', name:proj.name, icon:proj.icon, date:day, order:daySections(day).length, createdAt:Date.now()}; await saveList(ds); }
+    const pName = sec==='proj' ? proj.name : sec.startsWith('p:') ? sec.slice(2) : null;
+    if (pName){
+      // That project on that day, started there if it isn't yet.
+      let ds = daySections(day).find(x=>x.name===pName);
+      if (!ds){ const src = sec==='proj' ? proj : projInfo(pName); ds = made = {id:uid(), kind:'daysec', name:pName, icon:src?.icon, date:day, order:daySections(day).length, createdAt:Date.now()}; await saveList(ds); }
       dest = 'sec:'+ds.id;
     } else dest = dayC(day, sec);
     if (dest===oldC) return toast('It is already there');
     if (it.calKey && from.date!==day) it.userEdited = true; // a calendar event you moved stays where you put it
     await moveItem(it, dest, null); await saveItem(it); render();
-    toast(`Moved to ${relDay(day)} · ${sec==='proj' ? proj.name : SECTIONS.find(x=>x.key===sec).name}`, async () => {
+    toast(`Moved to ${relDay(day)} · ${pName || SECTIONS.find(x=>x.key===sec).name}`, async () => {
       it.userEdited = oldEdited; await moveItem(it, oldC, Math.max(0,oldIdx)); await saveItem(it);
       if (made && !inC('sec:'+made.id,false).length && !inC('sec:'+made.id,true).length){ made.deleted = true; await saveList(made); }
       render();
@@ -2587,7 +2593,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v61';
+const APP_BUILD = 'nuclear-paperless-v62';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
