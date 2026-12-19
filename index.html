@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Nuclear PL">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="favicon-64.png" type="image/png">
-<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="favicon-atom-64.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-atom-180.png">
 <title>Nuclear Paperless</title>
 <meta name="claude:search" content="A daily planner and checklist app. Each day has five lists (Day Plan, Work, Must Do, Should Do, Want to Do); activities can be dragged between lists, checked off into a Done section, and given details such as notes, photos and web links shown beneath them. Includes standing lists such as groceries and an end-of-day review of unfinished items. Clean, minimal to-do list style.">
 <style>
@@ -477,7 +477,7 @@ function pickDate(){
 function navHtml(wide){
   const days = weekDays(S.week||0), t = today();
   const wkLabel = !S.week ? 'This week' : S.week===1 ? 'Next week' : S.week===-1 ? 'Last week' : `Week of ${fmtShort(days[0])}`;
-  let o = wide ? `<div class="brand"><img src="icon-180.png" alt="">Nuclear Paperless</div>` : '';
+  let o = wide ? `<div class="brand"><img src="icon-atom-180.png" alt="">Nuclear Paperless</div>` : '';
   const dayBtn = d => { const n=openCount(d), dt=parseYmd(d);
       return `<button class="nav-item ${S.view==='day'&&S.date===d?'on':''}" data-act="goday" data-d="${d}">
         <span class="daynum">${dt.getDate()}</span><span class="t">${esc(dt.toLocaleDateString(undefined,{weekday:'long'}))}</span>
@@ -588,7 +588,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 37)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 38)</p>
   </main>`;
 }
 
@@ -2015,7 +2015,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v37';
+const APP_BUILD = 'nuclear-paperless-v38';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();

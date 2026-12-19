@@ -5,16 +5,16 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#05070d",
+  "background_color": "#0E1A33",
   "theme_color": "#1e3a8a",
   "icons": [
     {
-      "src": "icon-180.png",
+      "src": "icon-atom-180.png",
       "sizes": "180x180",
       "type": "image/png"
     },
     {
-      "src": "icon-512.png",
+      "src": "icon-atom-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
