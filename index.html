@@ -86,6 +86,10 @@ aside.side{display:none}
   .cols .section{margin:0 0 14px}
 }
 @media (min-width:1200px){ .cols{grid-template-columns:repeat(4,minmax(0,1fr))} }
+.item.divider{padding-top:4px;padding-bottom:4px;min-height:0}
+.item.divider .body{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;font-weight:600;padding-left:4px}
+.item.divider .body::after,.item.divider .dl{content:'';flex:1;border-top:1px dashed var(--line)}
+.item.divider .dl{display:block;height:0}
 .daystrip{display:flex;gap:4px;padding:2px 8px 8px;position:sticky;top:calc(var(--safe-t) + 58px);z-index:4;background:var(--bg)}
 .daystrip::-webkit-scrollbar{display:none}
 .dchip{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--muted)}
@@ -536,7 +540,7 @@ function renderSection(c, name, icon, extra){
   let out = `<section class="section" style="--sc:${secColor(c)}">
     <div class="sec-head" data-act="collapse" data-c="${c}">
       <span class="ic">${ic(icon)}</span><span class="t">${esc(name)}</span>
-      <span class="n">${act.length}${done.length?` · ${done.length} done`:''}</span>
+      <span class="n">${act.filter(i=>!i.divider).length}${done.length?` · ${done.length} done`:''}</span>
       ${extra||''}${ic(col?'chevr':'chev')}
     </div>`;
   if (!col) out += itemsBlock(c);
@@ -552,6 +556,7 @@ function linkify(text){
 const QUICK = [['Work',[['work','Must'],['wshould','Should'],['wwant','Want']]], ['Personal',[['must','Must'],['should','Should'],['want','Want']]], ['',[['plan','Day Plan'],['tom','Tomorrow']]]];
 const quickHtml = id => `<div class="qs">${QUICK.map(([g,bs])=>`<span class="qg">${g?`<i>${g}</i>`:''}${bs.map(q=>`<button data-act="qs" data-id="${id}" data-to="${q[0]}">${q[1]}</button>`).join('')}</span>`).join('')}</div>`;
 function itemHtml(it){
+  if (it.divider && !it.done) return `<li class="item divider" data-id="${it.id}"><div class="body" data-act="open" data-id="${it.id}">${it.title?`<span>${esc(it.title)}</span>`:'<span class="dl"></span>'}</div><span class="handle" data-id="${it.id}" aria-label="Drag to move">${ic('grip')}</span></li>`;
   const meta = [];
   if (it.done && it.doneAt) meta.push(`Done ${esc(fmtTime(it.doneAt))}`);
   if (it.from) meta.push(`↪ from ${esc(it.from)}`);
@@ -618,7 +623,7 @@ function navHtml(wide, listsOnly){
   for (const g of sortedGroups()){
     const ls = sortedLists().filter(l=>l.groupId===g.id);
     o += `<div class="nav-sec"><div class="nav-h"><span>${esc(g.name)}</span><button data-act="editgroup" data-id="${g.id}" aria-label="Section settings">${ic('dots')}</button></div>
-      ${ls.map(l=>{ const n=inC('list:'+l.id,false).length;
+      ${ls.map(l=>{ const n=inC('list:'+l.id,false).filter(i=>!i.divider).length;
         return `<button class="nav-item ${S.view==='list'&&S.listId===l.id?'on':''}" data-act="openlist" data-id="${l.id}"><span class="ic">${ic(l.icon)}</span><span class="t">${esc(l.name)}</span><span class="n">${n||''}</span></button>`; }).join('')}
       <button class="nav-item add" data-act="newlist" data-g="${g.id}">${ic('plus')}<span class="t">New list</span></button></div>`;
   }
@@ -693,6 +698,8 @@ function renderSettings(){
     <div id="accounts"></div>
     <p class="note" style="margin-top:14px">You can also keep a copy as a file:</p>
     <div class="row"><button class="btn" data-act="export">Download backup</button><button class="btn sec" data-act="restore">Restore from backup</button></div>
+    <p class="note" style="margin-top:14px">Bring in your lists from the Paperless app (its .xml files, or the combined import file). You'll see them before anything is added.</p>
+    <button class="btn sec" data-act="paperless">Import from Paperless</button>
   </section>
   <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('people')}</span><span class="t">Add by voice (Siri &amp; Claude)</span></div>
@@ -714,7 +721,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 51)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 52)</p>
   </main>`;
 }
 
@@ -759,6 +766,7 @@ $app.addEventListener('click', async e => {
   else if (a==='openlist'){ S.listId = el.dataset.id; S.view='list'; render(); window.scrollTo(0,0); }
   else if (a==='export'){ exportBackup(); }
   else if (a==='restore'){ importBackup(); }
+  else if (a==='paperless'){ importPaperless(); }
   else if (a==='review'){ carryOver(true); }
   else if (a==='import'){ openImport(); }
   else if (a==='inbox'){ editInbox(); }
@@ -2097,6 +2105,70 @@ async function exportBackup(){
   a.download = `nuclear-paperless-backup-${today()}.json`; a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
+/* Paperless import: each Paperless list becomes a standing list in "From Paperless". Nothing is replaced or removed.
+   Takes Paperless .xml list files (any number) or one combined import file. Lists already brought in are skipped. */
+const PL_ICONS = {'Checkbox':'square-check','Snowflake':'snowflake','Sun':'sun','Airplane':'plane','Airplane 2':'plane-takeoff','Person - Walk':'footprints','Checkmark - circle':'badge-check','Home':'house','Graduation Cap':'graduation-cap','Repeat':'repeat','Briefcase':'briefcase','Hammer':'hammer','Guitar - Acoustic':'guitar','Trophy':'trophy','Jack-O-Lantern':'ghost','Quotation Mark':'quote','Fish':'fish','Alert 2':'siren','Rod Of Asclepius':'heart-pulse','Announcement':'megaphone','Search':'search','Record':'disc-3','Agenda':'notebook-pen','Flower 3':'flower','Checkered Flag':'flag','Money':'banknote','Car':'car','Avocado':'salad','Pizza':'pizza','Ticket':'ticket','Christmas tree':'tree-pine','Calendar':'calendar','Page - User':'contact','Chart - Stock':'chart-line','Hamburger':'hamburger','Office Building':'building','Asterisk':'asterisk','Dining':'utensils'};
+function plIcon(n){ return /^Day of the week/.test(n||'') ? 'calendar-days' : (PL_ICONS[n] || 'list'); }
+function parsePaperlessXml(text){
+  const doc = new DOMParser().parseFromString(text, 'application/xml'), r = doc.documentElement;
+  if (!r || r.nodeName!=='list') return null;
+  const get = (el, tag) => (el.getElementsByTagName(tag)[0]?.textContent || '').trim();
+  const items = [...r.getElementsByTagName('item')].map(it => { const o = {t:get(it,'itemName')}; const n = get(it,'itemNote'); if (n) o.n = n;
+    if (get(it,'itemCompleted')==='YES'){ o.done = 1; const d = get(it,'dateCompleted'); if (d) o.at = d; } return o; });
+  return {name:get(r,'listName'), icon:plIcon(get(r,'listIconName')), order:+get(r,'listDisplayOrder')||999, items};
+}
+// "- - - - -" and "-----{ WORK }-----" lines were dividers in Paperless; they stay as quiet labels, not tasks.
+function dividerLabel(t){
+  if (/^[\s\-–—=_*.~•]+$/.test(t)) return '';
+  const m = /^\s*[-–—=]{3,}\s*\{?\s*(.*?)\s*\}?\s*[-–—=]{3,}\s*$/.exec(t); return m ? m[1] : null;
+}
+function importPaperless(){
+  const inp = document.createElement('input'); inp.type='file'; inp.multiple = true; inp.accept='.xml,.json,text/xml,application/json';
+  inp.onchange = async () => {
+    let lists = [];
+    for (const f of inp.files){
+      const text = await f.text();
+      if (/\.json$/i.test(f.name)){ try { const d = JSON.parse(text); if (d.kind==='paperless-import') lists.push(...d.lists); } catch {} }
+      else { const l = parsePaperlessXml(text); if (l) lists.push(l); }
+    }
+    if (!lists.length) return toast("Those don't look like Paperless lists");
+    if (lists.some(l=>l.order!=null)) lists.sort((a,b)=>(a.order??0)-(b.order??0));
+    const have = new Set(sortedLists().map(l=>l.src).filter(Boolean));
+    const sc = sheet(`<h2>Import from Paperless</h2>
+      <p class="note">${lists.length} list${lists.length>1?'s':''} found. They'll go into a "From Paperless" section in Lists. Untick any you don't want.</p>
+      <div class="row" style="margin:8px 0"><button class="pill" id="pl-all">Select all</button><button class="pill" id="pl-none">Select none</button></div>
+      <div style="max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:10px">${lists.map((l,i)=>{ const done = have.has('paperless:'+l.name);
+        const open = l.items.filter(x=>!x.done && dividerLabel(x.t)===null).length;
+        return `<label class="row" style="gap:10px;padding:8px 10px;border-bottom:1px solid var(--line)"><input type="checkbox" data-i="${i}" ${done?'':'checked'} style="width:auto">
+          <span style="color:var(--accent2)">${ic(l.icon)}</span><span style="flex:1"><b>${esc(l.name)}</b><span class="note" style="display:block;margin:0">${done?'Already imported':`${open} open${l.items.length-open?` · ${l.items.length} lines in all`:''}`}</span></span></label>`; }).join('')}</div>
+      <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="pl-cancel">Cancel</button><button class="btn" id="pl-go">Import</button></div>`);
+    const boxes = () => [...sc.querySelectorAll('input[data-i]')];
+    sc.querySelector('#pl-all').onclick = () => boxes().forEach(b=>b.checked=true);
+    sc.querySelector('#pl-none').onclick = () => boxes().forEach(b=>b.checked=false);
+    sc.querySelector('#pl-cancel').onclick = () => sc.remove();
+    sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
+    sc.querySelector('#pl-go').onclick = async () => {
+      const pick = boxes().filter(b=>b.checked).map(b=>lists[+b.dataset.i]); if (!pick.length) return toast('Nothing selected');
+      sc.querySelector('#pl-go').disabled = true; sc.querySelector('#pl-go').textContent = 'Importing…';
+      let g = sortedGroups().find(x=>x.name==='From Paperless');
+      if (!g){ g = {id:uid(), kind:'group', name:'From Paperless', order:sortedGroups().length, createdAt:Date.now()}; await saveList(g); }
+      let order = sortedLists().filter(l=>l.groupId===g.id).length, n = 0;
+      for (const l of pick){
+        const list = {id:uid(), name:l.name, icon:l.icon||'list', groupId:g.id, order:order++, src:'paperless:'+l.name, createdAt:Date.now()};
+        await saveList(list);
+        let k = 0;
+        for (const x of l.items){
+          const dl = dividerLabel(x.t||''), at = x.at ? Date.parse(x.at.replace(' ','T').replace(' +0000','Z')) : NaN;
+          const it = {id:uid(), container:'list:'+list.id, title: dl!==null ? dl : (x.t||''), notes:x.n||'', photos:[], order:k++,
+            done:!!x.done && dl===null, doneAt: x.done && dl===null ? (isNaN(at) ? Date.now() : at) : null, createdAt:Date.now(), ...(dl!==null?{divider:true}:{})};
+          await saveItem(it); n++;
+        }
+      }
+      sc.remove(); S.view='lists'; render(); toast(`Imported ${pick.length} list${pick.length>1?'s':''} (${n} lines)`);
+    };
+  };
+  inp.click();
+}
 function importBackup(){
   const inp = document.createElement('input'); inp.type='file'; inp.accept='application/json,.json';
   inp.onchange = async () => {
@@ -2191,7 +2263,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v51';
+const APP_BUILD = 'nuclear-paperless-v52';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
