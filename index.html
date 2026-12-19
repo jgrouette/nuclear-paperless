@@ -721,7 +721,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 53)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 54)</p>
   </main>`;
 }
 
@@ -2196,6 +2196,17 @@ async function load(){
   S.items = new Map((await DB.all('items')).map(i=>[i.id,i]));
   S.lists = new Map((await DB.all('lists')).map(l=>[l.id,l]));
 }
+// Two devices can each make a "My lists" section before they first sync; sections with the same name are merged into one.
+async function mergeGroups(){
+  const byName = new Map(); let n = 0;
+  for (const g of sortedGroups().sort((a,b)=>(a.createdAt||0)-(b.createdAt||0))){
+    const k = g.name.trim().toLowerCase(), keep = byName.get(k);
+    if (!keep){ byName.set(k, g); continue; }
+    for (const l of [...S.lists.values()].filter(l=>!l.deleted && l.groupId===g.id)){ l.groupId = keep.id; l.order = sortedLists().filter(x=>x.groupId===keep.id).length; await saveList(l); }
+    g.deleted = true; await saveList(g); n++;
+  }
+  if (n) render();
+}
 async function seed(){
   // Every list belongs to a section; older data gets a "My lists" section.
   let g = sortedGroups()[0];
@@ -2261,13 +2272,13 @@ let lastDay = today();
 function onWake(){
   const t = today();
   if (t!==lastDay){ if (S.date===lastDay) S.date=t; lastDay=t; render(); }
-  autoFinish().then(()=>carryOver(false)); checkFriday(); generateRepeats();
+  autoFinish().then(()=>carryOver(false)); mergeGroups(); checkFriday(); generateRepeats();
   if (cloudReady() && !document.hidden) syncNow(false);
   if (!document.hidden){ drainInbox(); syncAnyList(); scheduleSnapshot(); autoRefreshCalendars(); checkForUpdate(); }
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v53';
+const APP_BUILD = 'nuclear-paperless-v54';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
@@ -2286,7 +2297,7 @@ async function checkForUpdate(){
   catch(e){ memoryOnly(); toast('Storage is unavailable here, so changes will not be saved'); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}
-  await checkFriday(); render(); keepAwake(); await freshStart(); await autoFinish(); carryOver(false); tidyTeams(); generateRepeats();
+  await checkFriday(); render(); keepAwake(); await mergeGroups(); await freshStart(); await autoFinish(); carryOver(false); tidyTeams(); generateRepeats();
   if (cloudReady()){ syncNow(false); autoFriday().then(autoRefreshCalendars); addEventListener('online', ()=>syncNow(false)); }
   drainInbox(); syncAnyList(); scheduleSnapshot(); addEventListener('online', ()=>{ drainInbox(); syncAnyList(true); scheduleSnapshot(); });
   setInterval(()=>{ if (!document.hidden) syncAnyList(); }, 15*60*1000);
