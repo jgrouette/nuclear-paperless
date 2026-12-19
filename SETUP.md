@@ -45,10 +45,13 @@ Google shows a one-time "Google hasn't verified this app" screen. That's expecte
 6. In Nuclear Paperless, go to Settings › Add by voice › Set inbox address and paste that address. Do this on any one device.
 
 ### AnyList (meal plan and grocery mirror)
-In the same worker's **Settings › Variables and Secrets**, add these:
-- `ANYLIST_EMAIL` and `ANYLIST_PASSWORD` (both Secrets): your AnyList sign-in. The meal plan and the grocery mirror both use it. They're stored encrypted in your Cloudflare account and are never shown again.
+**Only switch this on once AnyList has said it's OK.** AnyList paused the connection on Dec 19 because the first version pulled too often.
 
-Each day's dinners become one Day Plan activity, such as "Dinner: Tacos, Caesar salad". If you use meal labels in AnyList, only meals labelled Dinner (or Supper) are included; if you don't use labels, every meal that day is. Your AnyList grocery list appears under Lists as "Grocery (AnyList)" and refreshes every few minutes while the app is open. It's read-only, so make changes in AnyList. Both use AnyList's private, unofficial connection, so an AnyList update could break it. If that happens, tell Claude.
+In the worker's **Settings › Variables and Secrets**, add these Secrets: `ANYLIST_EMAIL`, `ANYLIST_PASSWORD`, and `ANYLIST_ENABLED` set to `yes`.
+
+How it behaves now: the worker reads AnyList **at most once an hour**, saves that copy, and every device reads the saved copy (devices check at most hourly). If AnyList ever refuses, the worker pauses itself for a day with no retries. To switch it off at any time, delete `ANYLIST_ENABLED`.
+
+Each day's dinners become one Day Plan activity, such as "Dinner: Tacos, Caesar salad". The grocery list appears under Lists as "Grocery (AnyList)", read-only.
 
 ### iCloud (and other calendars shared by link)
 1. On your iPhone, open **Calendar › Calendars**, tap the **ⓘ** next to the iCloud calendar, turn on **Public Calendar**, and tap **Share Link… › Copy**. (On a Mac: Calendar app, right-click the calendar › Share Calendar › Public Calendar.)

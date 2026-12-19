@@ -9,7 +9,9 @@
 //   POST /<KEY>/remove     {"id":"<inbox id>"} take back an activity Claude added: deleted here if not yet collected,
 //                          otherwise queued so the app removes it (the app only removes activities Claude added)
 //   GET  /<KEY>/read       today's lists as text for Siri to speak  (?day=tomorrow, ?list=must|groceries|…)
-//   GET  /<KEY>/anylist    your AnyList shopping lists and meal plan, read-only (secrets ANYLIST_EMAIL, ANYLIST_PASSWORD).
+//   GET  /<KEY>/anylist    your AnyList shopping lists and meal plan, read-only (secrets ANYLIST_EMAIL, ANYLIST_PASSWORD, ANYLIST_ENABLED=yes).
+//                          Fetched from AnyList at most once an hour and shared by every device; paused for a day if AnyList refuses.
+//   GET  /<KEY>/alstatus   AnyList sync status (never contacts AnyList)
 //   GET  /<KEY>/meals      just the meal plan (yesterday to three weeks ahead)
 //   GET  /<KEY>/links      calendar share links such as iCloud (secret CALENDAR_LINKS, one "Name = webcal://…" per line); ?i=N gives one .ics
 //                          Unofficial: AnyList has no public API, so this may stop working if AnyList changes theirs.
@@ -80,6 +82,27 @@ async function anylistTokens(env, fresh){
   await env.INBOX.put('al:tokens', JSON.stringify(t), {expirationTtl: 60*60*6});
   await env.INBOX.put('al:tokens:old', JSON.stringify(t));
   return t;
+}
+// AnyList is read at most once an hour, by this worker only, and every device gets that saved copy.
+// It only runs when the secret ANYLIST_ENABLED is "yes". Any refusal from AnyList pauses it for a day,
+// with no retries and no repeated sign-ins.
+const AL_EVERY = 60*60*1000, AL_PAUSE = 60*60*24;
+async function anylistCached(env){
+  const cached = JSON.parse(await env.INBOX.get('al:data') || 'null');
+  const stale = why => { if (cached) return {...cached.data, at:cached.at, stale:why}; throw new Error(why); };
+  if (env.ANYLIST_ENABLED !== 'yes') return stale('AnyList sync is switched off');
+  if (cached && Date.now() - cached.at < AL_EVERY) return {...cached.data, at:cached.at};
+  const paused = await env.INBOX.get('al:pause'); if (paused) return stale('AnyList sync is paused: ' + paused);
+  if (await env.INBOX.get('al:lock')) return stale('Refreshing'); // another request is already fetching
+  await env.INBOX.put('al:lock', '1', {expirationTtl: 120});
+  try {
+    const data = await anylistData(env);
+    const at = Date.now(); await env.INBOX.put('al:data', JSON.stringify({at, data}));
+    return {...data, at};
+  } catch(e){
+    await env.INBOX.put('al:pause', e.message.slice(0,200), {expirationTtl: AL_PAUSE});
+    return stale('AnyList sync is paused: ' + e.message);
+  } finally { await env.INBOX.delete('al:lock'); }
 }
 async function anylistData(env){
   const get = async t => fetch('https://www.anylist.com/data/user-data/get', {method:'POST', headers:{
@@ -245,9 +268,13 @@ export default {
       if (!r.ok) return json({error:`Calendar link said ${r.status}`}, 502);
       return new Response(await r.text(), {headers:{'Content-Type':'text/calendar; charset=utf-8', ...CORS}});
     }
+    if (action === 'alstatus' && req.method === 'GET'){ // never contacts AnyList
+      const c = JSON.parse(await env.INBOX.get('al:data') || 'null'), paused = await env.INBOX.get('al:pause');
+      return json({v:2, enabled: env.ANYLIST_ENABLED === 'yes', paused: !!paused, reason: paused || '', at: c?.at || null});
+    }
     if ((action === 'anylist' || action === 'meals') && req.method === 'GET'){
-      try { const d = await anylistData(env); return json(action === 'meals' ? {meals:d.meals} : d); }
-      catch(e){ return json({error: e.message}, 502); }
+      try { const d = await anylistCached(env); return json(action === 'meals' ? {meals:d.meals, at:d.at, stale:d.stale} : d); }
+      catch(e){ return json({error: e.message}, 503); }
     }
     if (action === 'mcp' || (!action && req.method === 'POST')){
       if (req.method === 'POST') return mcp(req, env);
