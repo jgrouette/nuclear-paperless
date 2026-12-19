@@ -165,6 +165,27 @@ nav.tabs button.on{color:var(--accent)}
 .sheet{background:var(--card);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(20px + var(--safe-b))}
 @media (min-width:700px){.sheet{border-radius:16px}}
 .sheet h2{margin:0 0 12px;font-size:18px}
+/* press and hold an activity: pick a day of the week */
+.wk-sheet h2{margin-bottom:2px}
+.wk-title{color:var(--muted);font-size:14px;margin:0 0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wk-nav{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px}
+.wk-nav b{font-size:15px}
+.wk-nav button{width:40px;height:40px;border-radius:10px;background:var(--line);color:var(--text);font-size:20px;line-height:1}
+.wk-days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.wk-wk{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:12px 2px 6px}
+.wk-wk:first-child{margin-top:0}
+.wk-day{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 0 9px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);min-width:0}
+.wk-day .d{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase}
+.wk-day .n{font-size:21px;font-weight:700;line-height:1.1}
+.wk-day .x{font-size:10px;font-weight:700;color:var(--accent);min-height:12px}
+.wk-day.today{border-color:var(--accent);border-width:2px}
+.wk-day.past{opacity:.45}
+.wk-day.here{background:var(--accent-soft)}
+.wk-day:active{transform:scale(.95)}
+.wk-secs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;margin:0 0 12px;scrollbar-width:none}
+.wk-secs button{flex:none;padding:7px 11px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:13px;font-weight:600}
+.wk-secs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.item.held{background:var(--accent-soft)}
 .field{display:block;margin:12px 0}
 .field>span{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
 .field input,.field textarea,.field select,.tri select,.tri input{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
@@ -786,7 +807,7 @@ function startDrag(li, e){
   document.body.appendChild(ghost);
   const ph = document.createElement('li'); ph.className='placeholder';
   li.after(ph); li.classList.add('dragging'); li.style.display='none';
-  drag = {id:li.dataset.id, li, ghost, ph, dy:e.clientY-r.top, pid:e.pointerId};
+  drag = {id:li.dataset.id, li, ghost, ph, dy:e.clientY-r.top, pid:e.pointerId, held:!!e.held, x0:e.clientX, y0:e.clientY, moved:false};
   navigator.vibrate?.(15);
 }
 const lockedItem = li => { const it = S.items.get(li.dataset.id); return !it || S.lists.get(parseC(it.container).id)?.mirror; };
@@ -798,7 +819,9 @@ $app.addEventListener('pointerdown', e => {
   const done = li.classList.contains('done');
   if (e.target.closest('.handle')){ e.preventDefault(); startDrag(li, e); return; }
   press = {li, done, x0:e.clientX, y0:e.clientY, pid:e.pointerId, touch:e.pointerType!=='mouse', timer:null};
-  if (press.touch && !done) press.timer = setTimeout(() => { if (press && press.li===li){ const p = press; press = null; startDrag(li, {clientY:p.y0, pointerId:p.pid}); eatClick = true; } }, 350);
+  if (press.touch && !done) press.timer = setTimeout(() => { if (press && press.li===li){ const p = press; press = null; startDrag(li, {clientX:p.x0, clientY:p.y0, pointerId:p.pid, held:true}); eatClick = true; } }, 350);
+  // Mouse: hold still for half a second, then let go, to pick a day.
+  if (!press.touch && !done) press.timer = setTimeout(() => { if (press && press.li===li){ press.held = true; li.classList.add('held'); navigator.vibrate?.(15); } }, 500);
 });
 function endSwipe(cancelled){
   const sw = swipe; swipe = null; if (!sw) return;
@@ -817,7 +840,7 @@ window.addEventListener('pointermove', e => {
   if (!press || e.pointerId!==press.pid) return;
   const dx = e.clientX-press.x0, dy = e.clientY-press.y0;
   if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-  const p = press; press = null; clearTimeout(p.timer);
+  const p = press; press = null; clearTimeout(p.timer); p.li.classList.remove('held');
   if (dx < 0 && Math.abs(dx) > Math.abs(dy)*1.3){ // slide left: delete
     const bg = document.createElement('div'); bg.className='swipe-bg'; bg.textContent='Delete';
     bg.style.top = p.li.offsetTop+'px'; bg.style.height = p.li.offsetHeight+'px'; bg.style.bottom='auto';
@@ -834,7 +857,8 @@ document.addEventListener('touchmove', e => { if (!drag && !swipe) return; e.pre
   else { swipe.dx = Math.min(0, t.clientX - swipe.x0); swipe.li.style.transform = `translateX(${swipe.dx}px)`; } }, {passive:false});
 document.addEventListener('touchend', () => { if (drag) endDrag(); if (swipe) endSwipe(false); });
 document.addEventListener('touchcancel', () => { if (swipe) endSwipe(true); });
-const endPress = e => { if (press && e.pointerId===press.pid){ clearTimeout(press.timer); press = null; } if (swipe && e.pointerId===swipe.pid) endSwipe(e.type==='pointercancel'); };
+const endPress = e => { if (press && e.pointerId===press.pid){ const p = press; clearTimeout(p.timer); press = null; p.li.classList.remove('held');
+    if (p.held && e.type==='pointerup'){ eatClick = true; openWeekPicker(S.items.get(p.li.dataset.id)); } } if (swipe && e.pointerId===swipe.pid) endSwipe(e.type==='pointercancel'); };
 window.addEventListener('pointerup', e => { endPress(e); setTimeout(()=>{ eatClick = false; }, 0); }); window.addEventListener('pointercancel', endPress);
 document.addEventListener('click', e => { if (eatClick){ eatClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
 window.addEventListener('pointermove', e => {
@@ -842,6 +866,7 @@ window.addEventListener('pointermove', e => {
   e.preventDefault(); dragMove(e);
 },{passive:false});
 function dragMove(e){
+  if (!drag.moved && Math.hypot((e.clientX??drag.x0)-drag.x0, e.clientY-drag.y0) > 10) drag.moved = true;
   drag.ghost.style.top = (e.clientY-drag.dy)+'px';
   // autoscroll near edges
   const m=70; if (e.clientY<m) window.scrollBy(0,-12); else if (e.clientY>innerHeight-m-60) window.scrollBy(0,12);
@@ -858,6 +883,7 @@ async function endDrag(e){
   if (!drag || (e && e.pointerId!==drag.pid)) return;
   const d = drag; drag = null;
   d.ghost.remove();
+  if (d.held && !d.moved){ render(); openWeekPicker(S.items.get(d.id)); return; } // held and let go without moving: pick a day
   const ul = d.ph.parentElement;
   if (ul && ul.dataset.c){
     const idx = [...ul.children].filter(x=>x===d.ph || (x.classList.contains('item') && !x.classList.contains('dragging'))).indexOf(d.ph);
@@ -867,6 +893,68 @@ async function endDrag(e){
 }
 window.addEventListener('pointerup', endDrag);
 window.addEventListener('pointercancel', endDrag);
+$app.addEventListener('contextmenu', e => {
+  const li = e.target.closest('.item'); if (!li || !li.closest('#app ul.items')) return;
+  e.preventDefault(); if (e.pointerType && e.pointerType!=='mouse') return; // touch: the hold gesture handles it
+  if (drag || lockedItem(li) || li.classList.contains('done')) return;
+  openWeekPicker(S.items.get(li.dataset.id));
+});
+
+/* ---------- Press and hold an activity: move it to a day of the week ---------- */
+function openWeekPicker(it){
+  if (!it || it.done || document.querySelector('.wk-sheet')) return;
+  const from = parseC(it.container), t = today();
+  const monOf = d => addDays(d, -((parseYmd(d).getDay()+6)%7));
+  let mon = monOf(from.date || (S.view==='day' ? S.date : t));
+  // Where it lands on the chosen day: the same section, or the same project. Lists and Not Yet Filed default to Personal Must Do.
+  const proj = from.type==='sec' ? S.lists.get(from.id) : null;
+  let sec = proj ? 'proj' : from.type==='day' ? from.sec : 'must';
+  const opts = [...(proj ? [{key:'proj', name:proj.name}] : []), ...SECTIONS.map(x=>({key:x.key, name:x.group ? `${x.group==='work'?'Work':'Personal'} ${x.sub}` : x.name}))];
+  const sc = sheet(`<div class="wk-sheet"><h2>Move to</h2><p class="wk-title">${esc(it.title)}</p>
+    <div class="wk-secs" id="wk-secs">${opts.map(o=>`<button data-sec="${o.key}">${esc(o.name)}</button>`).join('')}</div>
+    <div class="wk-nav"><button aria-label="Previous week" data-w="-1">‹</button><b id="wk-label"></b><button aria-label="Next week" data-w="1">›</button></div>
+    <div id="wk-days"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn sec" id="wk-cancel">Cancel</button></div></div>`);
+  // Two weeks at a time (the activity's week and the one after), so the days ahead are always one tap away.
+  const m = d => parseYmd(d).toLocaleDateString(undefined,{month:'short'}), span = (a,b) => `${m(a)} ${parseYmd(a).getDate()} – ${m(b)===m(a)?'':m(b)+' '}${parseYmd(b).getDate()}`;
+  const wkName = w => w===monOf(t) ? 'This week' : w===monOf(addDays(t,7)) ? 'Next week' : w===monOf(addDays(t,-7)) ? 'Last week' : span(w, addDays(w,6));
+  const paint = () => {
+    sc.querySelector('#wk-label').textContent = span(mon, addDays(mon,13));
+    sc.querySelector('#wk-days').innerHTML = [mon, addDays(mon,7)].map(w => `<div class="wk-wk">${esc(wkName(w))}</div><div class="wk-days">${[0,1,2,3,4,5,6].map(k => { const d = addDays(w,k), dt = parseYmd(d);
+      return `<button class="wk-day${d===t?' today':''}${d<t?' past':''}${d===from.date?' here':''}" data-day="${d}" aria-label="${esc(fmtDay(d))}">
+        <span class="d">${dt.toLocaleDateString(undefined,{weekday:'short'})}</span><span class="n">${dt.getDate()}</span>
+        <span class="x">${d===t?'Today':d===from.date?'Now':''}</span></button>`; }).join('')}</div>`).join('');
+    sc.querySelectorAll('[data-sec]').forEach(b => b.classList.toggle('on', b.dataset.sec===sec));
+  };
+  paint();
+  sc.querySelector('[data-sec].on')?.scrollIntoView({block:'nearest', inline:'center'});
+  const close = () => sc.remove();
+  const opened = Date.now();
+  sc.addEventListener('click', async e => {
+    if (Date.now() - opened < 400) return; // the tap that ended the hold
+    if (e.target===sc || e.target.closest('#wk-cancel')) return close();
+    const w = e.target.closest('[data-w]'); if (w){ mon = addDays(mon, 7*+w.dataset.w); return paint(); }
+    const sb = e.target.closest('[data-sec]'); if (sb){ sec = sb.dataset.sec; return paint(); }
+    const db = e.target.closest('[data-day]'); if (!db) return;
+    close();
+    const day = db.dataset.day, oldC = it.container, oldIdx = inC(oldC,false).findIndex(x=>x.id===it.id), oldEdited = it.userEdited;
+    let dest, made = null;
+    if (sec==='proj'){
+      // The same project on that day, started there if it isn't yet.
+      let ds = daySections(day).find(x=>x.name===proj.name);
+      if (!ds){ ds = made = {id:uid(), kind:'daysec', name:proj.name, icon:proj.icon, date:day, order:daySections(day).length, createdAt:Date.now()}; await saveList(ds); }
+      dest = 'sec:'+ds.id;
+    } else dest = dayC(day, sec);
+    if (dest===oldC) return toast('It is already there');
+    if (it.calKey && from.date!==day) it.userEdited = true; // a calendar event you moved stays where you put it
+    await moveItem(it, dest, null); await saveItem(it); render();
+    toast(`Moved to ${relDay(day)} · ${sec==='proj' ? proj.name : SECTIONS.find(x=>x.key===sec).name}`, async () => {
+      it.userEdited = oldEdited; await moveItem(it, oldC, Math.max(0,oldIdx)); await saveItem(it);
+      if (made && !inC('sec:'+made.id,false).length && !inC('sec:'+made.id,true).length){ made.deleted = true; await saveList(made); }
+      render();
+    });
+  });
+}
 
 /* ---------- Sheets ---------- */
 function sheet(inner){
@@ -2199,7 +2287,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v52';
+const APP_BUILD = 'nuclear-paperless-v53';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
