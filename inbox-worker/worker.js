@@ -17,6 +17,9 @@
 //                          Unofficial: AnyList has no public API, so this may stop working if AnyList changes theirs.
 //   POST /<KEY>/mcp        Claude custom connector (MCP, tools "add_to_nuclear_paperless" and "read_nuclear_paperless");
 //                          a POST to the bare inbox address /<KEY> is treated the same way
+//   GET  /<KEY>/sync?since=N  shared copy of all lists for every device (changed parts since N)
+//   POST /<KEY>/sync       {b, items, lists}: save changes for one of 32 parts (newest change wins per activity/list)
+//   GET|POST /<KEY>/photo?id=…  activity photos shared between devices
 // Setup: KV namespace bound as INBOX, secret SECRET_KEY (a long random string).
 
 const CORS = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Accept,Mcp-Session-Id,Mcp-Protocol-Version'};
@@ -236,6 +239,34 @@ export default {
       const {ids=[]} = await req.json().catch(()=>({}));
       await Promise.all(ids.slice(0,500).map(id => env.INBOX.delete('item:'+id)));
       return json({ok:true, removed:ids.length});
+    }
+    // ---- Shared copy for all devices (phone and PC read and write the same place) ----
+    if (action === 'sync' && req.method === 'GET'){
+      const since = +(new URL(req.url).searchParams.get('since')||0), now = Date.now();
+      const idx = JSON.parse(await env.INBOX.get('sync:index') || '{}');
+      const parts = [];
+      for (const [b, s] of Object.entries(idx)) if (s > since){ const raw = await env.INBOX.get('sync:b'+b); if (raw) parts.push(JSON.stringify(b)+':'+raw); }
+      return new Response(`{"now":${now},"buckets":{${parts.join(',')}}}`, {headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store', ...CORS}});
+    }
+    if (action === 'sync' && req.method === 'POST'){
+      const {b, items=[], lists=[]} = await req.json().catch(()=>({}));
+      const n = Number(b); if (!(n>=0 && n<32)) return json({ok:false, message:'Bad part'}, 400);
+      const bucket = JSON.parse(await env.INBOX.get('sync:b'+n) || '{"i":{},"l":{},"s":0}'), now = Date.now(); let changed = 0;
+      const take = (map, recs) => { for (const r of recs){ if (!r || !r.id) continue; const cur = map[r.id];
+        if (!cur || (r.updatedAt||0) > (cur.updatedAt||0)){ r._s = now; map[r.id] = r; changed++; } } };
+      take(bucket.i, items); take(bucket.l, lists);
+      if (changed){
+        bucket.s = now; await env.INBOX.put('sync:b'+n, JSON.stringify(bucket));
+        const idx = JSON.parse(await env.INBOX.get('sync:index') || '{}'); idx[n] = now; await env.INBOX.put('sync:index', JSON.stringify(idx));
+      }
+      return json({ok:true, changed});
+    }
+    if (action === 'photo'){
+      const id = (new URL(req.url).searchParams.get('id')||'').replace(/[^\w-]/g,'').slice(0,80); if (!id) return json({ok:false}, 400);
+      if (req.method === 'POST'){ const buf = await req.arrayBuffer(); if (buf.byteLength > 8000000) return json({ok:false, message:'Too large'}, 413);
+        await env.INBOX.put('photo:'+id, buf); return json({ok:true}); }
+      const v = await env.INBOX.get('photo:'+id, 'arrayBuffer'); if (!v) return json({ok:false}, 404);
+      return new Response(v, {headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store', ...CORS}});
     }
     if (action === 'snapshot' && req.method === 'POST'){
       const body = await req.text(); if (body.length > 1000000) return json({ok:false, message:'Too large'}, 413);

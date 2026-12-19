@@ -734,7 +734,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 55)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 56)</p>
   </main>`;
 }
 
@@ -1831,8 +1831,53 @@ function mergeRecords(local, remote){
   for (const l of local) if (!seen.has(l.id)) changedRemote = true;
   return {merged:[...out.values()], changedLocal, changedRemote};
 }
+/* Shared copy on your own Cloudflare inbox: every device reads and writes the same place, with no sign-in to expire.
+   Split into 32 parts so only the parts that changed are sent. Newest change wins per activity or list. */
+const SYNC_PARTS = 32;
+const syncPart = id => { let h = 0; for (const ch of String(id)) h = (h*31 + ch.charCodeAt(0)) >>> 0; return h % SYNC_PARTS; };
+let wSyncing = null, wFullDone = false, wMissing = false;
+function workerSync(){ if (!wSyncing) wSyncing = workerSyncNow().finally(()=>{ wSyncing = null; }); return wSyncing; }
+async function workerSyncNow(){
+  const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || wMissing || !navigator.onLine) return null;
+  // 1) bring in what other devices changed (everything once per app start, to heal any gap)
+  const since = wFullDone ? +((await DB.get('meta','wsync'))?.value || 0) : 0;
+  const r = await fetch(`${base}/sync?since=${since}`, {cache:'no-store'});
+  if (r.status===404){ wMissing = true; return null; } // inbox code not updated yet
+  if (!r.ok) throw new Error('Inbox said ' + r.status);
+  const {now, buckets={}} = await r.json();
+  const inI = [], inL = [];
+  for (const raw of Object.values(buckets)){ for (const x of Object.values(raw.i||{})) if ((x._s||0) > since) inI.push(x); for (const x of Object.values(raw.l||{})) if ((x._s||0) > since) inL.push(x); }
+  let changed = false;
+  for (const x of inI){ const cur = S.items.get(x.id); if (!cur || (x.updatedAt||0) > (cur.updatedAt||0)){ S.items.set(x.id, x); await DB.put('items', x); changed = true; } }
+  for (const x of inL){ const cur = S.lists.get(x.id); if (!cur || (x.updatedAt||0) > (cur.updatedAt||0)){ S.lists.set(x.id, x); await DB.put('lists', x); changed = true; } }
+  // 2) send what changed here (recent changes are re-sent for a while; the inbox ignores anything it already has)
+  const lastPush = +((await DB.get('meta','wpush'))?.value || 0), from = lastPush ? lastPush - 10*60*1000 : 0, t0 = Date.now();
+  const parts = new Map();
+  const add = (rec, kind) => { if ((rec.updatedAt||0) < from) return; const b = syncPart(rec.id); if (!parts.has(b)) parts.set(b, {b, items:[], lists:[]}); parts.get(b)[kind].push(rec); };
+  for (const it of S.items.values()) add(it, 'items');
+  for (const l of S.lists.values()) add(l, 'lists');
+  for (const body of parts.values()){
+    const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    if (!w.ok) throw new Error('Inbox said ' + w.status);
+  }
+  await DB.put('meta', {key:'wpush', value:t0});
+  await DB.put('meta', {key:'wsync', value:now}); wFullDone = true;
+  // 3) photos
+  const have = new Set((await DB.all('photos')).map(p=>p.id)), sent = new Set((await DB.get('meta','wphotos'))?.value || []);
+  for (const it of S.items.values()){ if (it.deleted) continue;
+    for (const id of it.photos||[]){
+      if (have.has(id) && !sent.has(id)){ const ph = await DB.get('photos', id); const u = await fetch(`${base}/photo?id=${encodeURIComponent(id)}`, {method:'POST', body:ph.blob}); if (u.ok) sent.add(id); }
+      else if (!have.has(id)){ const d = await fetch(`${base}/photo?id=${encodeURIComponent(id)}`); if (d.ok){ await DB.put('photos', {id, blob:await d.blob()}); have.add(id); sent.add(id); changed = true; } }
+    } }
+  await DB.put('meta', {key:'wphotos', value:[...sent]});
+  if (changed && !document.querySelector('.sheet')) render();
+  return {ok:true};
+}
 async function syncNow(interactive){
-  const acc = await driveAccount(); if (!acc || !navigator.onLine){ S.sync.state = acc ? 'offline' : 'off'; return; }
+  const wres = await workerSync().catch(e => ({err:e.message}));
+  const acc = await driveAccount(); if (!acc || !navigator.onLine){
+    S.sync = wres?.ok ? {state:'ok', at:Date.now(), msg:''} : wres?.err ? {state:'error', at:S.sync.at, msg:wres.err} : {state: acc ? 'offline' : 'off', at:S.sync.at, msg:''};
+    renderSyncBadge(); return; }
   if (syncing){ syncAgain = true; return; }
   syncing = true; S.sync.state='syncing'; renderSyncBadge();
   try {
@@ -1847,6 +1892,13 @@ async function syncNow(interactive){
       const mi = mergeRecords([...S.items.values()], remote.items||[]), ml = mergeRecords([...S.lists.values()], remote.lists||[]);
       if (mi.changedLocal) for (const it of mi.merged){ const cur = S.items.get(it.id); if (cur!==it){ S.items.set(it.id,it); await DB.put('items',it); } }
       if (ml.changedLocal) for (const l of ml.merged){ const cur = S.lists.get(l.id); if (cur!==l){ S.lists.set(l.id,l); await DB.put('lists',l); } }
+      // Share the inbox address with your other devices (kept in your private OneDrive app folder), so a phone
+      // that's connected to Microsoft finds the shared copy by itself.
+      try { const mine = await inboxUrl();
+        if (!mine){ const c = await api(acc, `${DRIVE}:/np-config.json:/content`, {}, false);
+          if (c.ok){ const cfg = await c.json(); if (cfg.inboxUrl){ await DB.put('meta',{key:'inboxUrl', value:cfg.inboxUrl}); wMissing = false; setTimeout(()=>{ workerSync().catch(()=>{}); drainInbox(); }, 100); } } }
+        else if (localStorage.getItem('np-cfg-shared') !== mine){ const w = await api(acc, `${DRIVE}:/np-config.json:/content`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({inboxUrl:mine})}, false); if (w.ok) localStorage.setItem('np-cfg-shared', mine); }
+      } catch {}
       // 3) photos: upload ours that are missing there, download theirs that are missing here
       const remotePhotos = new Set(remote.photos||[]), localPhotos = new Set((await DB.all('photos')).map(p=>p.id));
       const wanted = new Set(); for (const it of S.items.values()) if (!it.deleted) (it.photos||[]).forEach(id=>wanted.add(id));
@@ -1869,7 +1921,8 @@ async function syncNow(interactive){
     S.sync = {state:'ok', at:Date.now(), msg:''}; scheduleSnapshot();
     if (S.view!=='settings' || !document.querySelector('.sheet')) render();
   } catch(e){
-    S.sync = {state: e instanceof NeedsSignIn ? 'signin' : 'error', at:S.sync.at, msg:e.message};
+    // OneDrive is the backup copy; if the shared inbox copy worked, everything is still in step.
+    S.sync = wres?.ok ? {state:'ok', at:Date.now(), msg:''} : {state: e instanceof NeedsSignIn ? 'signin' : 'error', at:S.sync.at, msg:e.message};
   } finally {
     syncing = false; renderSyncBadge();
     if (syncAgain){ syncAgain = false; scheduleSync(); }
@@ -2292,7 +2345,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v55';
+const APP_BUILD = 'nuclear-paperless-v56';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
