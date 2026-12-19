@@ -681,11 +681,16 @@ function renderSettings(){
     <button class="btn sec" data-act="review">Move unfinished now</button>
   </section>
   <section class="section" style="padding:14px">
+    <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('sun')}</span><span class="t">Keep screen on</span></div>
+    <label class="row" style="gap:10px"><input type="checkbox" id="s-awake" ${awakeOn()?'checked':''} style="width:auto"><span>Don't let the screen turn off while the app is open</span></label>
+    <p class="note" style="margin-top:6px">${'wakeLock' in navigator ? 'Uses a little more battery. The screen still turns off if you lock the phone or switch to another app.' : 'This device or browser doesn\'t support keeping the screen on.'}</p>
+  </section>
+  <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('sun')}</span><span class="t">Calendar → Day Plan</span></div>
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 49)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 50)</p>
   </main>`;
 }
 
@@ -2142,6 +2147,18 @@ async function freshStart(){
     await checkFriday(); autoRefreshCalendars(); syncAnyList(); pushSnapshot();
   } finally { freshRunning = false; }
 }
+// Keep the screen on while the app is open (on unless switched off in Settings).
+let wakeLock = null;
+const awakeOn = () => localStorage.getItem('np-awake') !== 'off';
+async function keepAwake(){
+  if (!('wakeLock' in navigator)) return;
+  if (!awakeOn() || document.hidden){ if (wakeLock){ wakeLock.release().catch(()=>{}); wakeLock = null; } return; }
+  if (wakeLock && !wakeLock.released) return;
+  try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch {}
+}
+document.addEventListener('visibilitychange', keepAwake);
+['click','touchend'].forEach(ev => document.addEventListener(ev, () => { if (!wakeLock) keepAwake(); }, {passive:true})); // some phones only allow it after a tap
+document.addEventListener('change', e => { if (e.target && e.target.id==='s-awake'){ localStorage.setItem('np-awake', e.target.checked ? 'on' : 'off'); keepAwake(); } });
 let lastDay = today();
 function onWake(){
   const t = today();
@@ -2152,7 +2169,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v49';
+const APP_BUILD = 'nuclear-paperless-v50';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
@@ -2171,7 +2188,7 @@ async function checkForUpdate(){
   catch(e){ memoryOnly(); toast('Storage is unavailable here, so changes will not be saved'); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}
-  await checkFriday(); render(); await freshStart(); await autoFinish(); carryOver(false); tidyTeams(); generateRepeats();
+  await checkFriday(); render(); keepAwake(); await freshStart(); await autoFinish(); carryOver(false); tidyTeams(); generateRepeats();
   if (cloudReady()){ syncNow(false); autoFriday().then(autoRefreshCalendars); addEventListener('online', ()=>syncNow(false)); }
   drainInbox(); syncAnyList(); scheduleSnapshot(); addEventListener('online', ()=>{ drainInbox(); syncAnyList(true); scheduleSnapshot(); });
   setInterval(()=>{ if (!document.hidden) syncAnyList(); }, 15*60*1000);
