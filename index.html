@@ -394,6 +394,15 @@ const inC = (c, done) => live().filter(i => i.container===c && !!i.done===!!done
 
 // Phone (and iPad) edits win when the same thing was changed on two devices before they synced.
 const IS_PHONE = matchMedia('(pointer:coarse)').matches;
+// Phone text is 2 sizes bigger than on the PC (Jason, update 66). Adds 2px to every text size in the app's styles.
+(function biggerPhoneText(){
+  if (!matchMedia('(pointer:coarse) and (max-width: 760px)').matches) return;
+  const bump = rules => { for (const r of rules){
+    if (r.cssRules && !r.selectorText) { try { bump(r.cssRules); } catch {} continue; }
+    const fs = r.style && r.style.fontSize, m = fs && /^([\d.]+)px$/.exec(fs);
+    if (m) r.style.fontSize = (+m[1] + 2) + 'px'; } };
+  for (const sh of document.styleSheets){ try { if (!sh.href) bump(sh.cssRules); } catch {} }
+})();
 async function saveItem(it){ it.updatedAt = Date.now(); if (IS_PHONE) it.ph = 1; else delete it.ph; S.items.set(it.id,it); await DB.put('items',it); scheduleSync(); scheduleSnapshot(); }
 async function saveList(l){ l.updatedAt = Date.now(); if (IS_PHONE) l.ph = 1; else delete l.ph; S.lists.set(l.id,l); await DB.put('lists',l); scheduleSync(); scheduleSnapshot(); }
 function nextOrder(c){ const a = inC(c,false); return a.length ? Math.max(...a.map(i=>i.order))+1 : 0; }
@@ -823,7 +832,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 65)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 66)</p>
   </main>`;
 }
 
@@ -2610,7 +2619,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v65';
+const APP_BUILD = 'nuclear-paperless-v66';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
