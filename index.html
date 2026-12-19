@@ -560,7 +560,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 31)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 32)</p>
   </main>`;
 }
 
@@ -1166,7 +1166,7 @@ function calTitle(o){
 }
 async function importOccurrences(occ, calName, log){
   let added = 0, updated = 0, skipped = 0;
-  const byKey = new Map([...S.items.values()].filter(i=>i.calKey).map(i=>[i.calKey,i]));
+  const byKey = new Map([...S.items.values()].filter(i=>i.calKey && !i.wiped).map(i=>[i.calKey,i]));
   for (const o of occ){
     const title = calTitle(o), c = dayC(o.day,'plan'), ex = byKey.get(o.key);
     if (ex && ex.deleted){ skipped++; log?.push({title, where:'deleted earlier', id:ex.id}); continue; } // you deleted it: leave it deleted
@@ -1375,7 +1375,8 @@ async function fetchEvents(acc, cal, from, to, interactive){
   return out;
 }
 // Calendars shared by link (e.g. iCloud), read through the voice inbox so the links stay private.
-async function loadLinkedCalendars(from, to){
+function loadLinkedCalendars(...args){ const run = calQueue.then(() => loadLinkedNow(...args)); calQueue = run.catch(()=>{}); return run; }
+async function loadLinkedNow(from, to){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base) return null;
   const tot = {added:0, updated:0, skipped:0}, cals = [], log = [];
   const r = await fetch(base + '/links'); if (!r.ok) throw new Error('Inbox needs the latest code for calendar links');
@@ -1389,7 +1390,10 @@ async function loadLinkedCalendars(from, to){
   return {tot, cals, log};
 }
 function accLabel(acc){ return acc.type==='link' ? 'Calendar links' : acc.type==='g' ? 'Gmail' : acc.kind==='work' ? 'Outlook (work)' : 'Outlook'; }
-async function loadCalendars(from, to, interactive, only){
+// One calendar load at a time, so two loads can't both add the same event.
+let calQueue = Promise.resolve();
+function loadCalendars(...args){ const run = calQueue.then(() => loadCalendarsNow(...args)); calQueue = run.catch(()=>{}); return run; }
+async function loadCalendarsNow(from, to, interactive, only){
   // Pulls every chosen calendar from every connected account (or just the ones given) into Day Plan.
   const tot = {added:0, updated:0, skipped:0}, problems = [], cals = [], log = [];
   for (const acc of only || await getAccounts()){
@@ -1405,18 +1409,21 @@ async function loadCalendars(from, to, interactive, only){
   return {tot, problems, cals, log};
 }
 // Quietly refresh already-loaded calendar days a few times a day, so changes (and new formatting) update in place.
+let calRefreshing = false;
 async function autoRefreshCalendars(){
-  if (!cloudReady() || !navigator.onLine) return;
+  if (calRefreshing || !cloudReady() || !navigator.onLine) return;
   // Runs right away after every app update (so new formatting reaches existing entries), otherwise every 6 hours.
   const last = +(localStorage.getItem('np-cal-refresh')||0), newBuild = localStorage.getItem('np-cal-build') !== APP_BUILD;
   if (!newBuild && Date.now() - last < 6*60*60*1000) return;
   const accs = await getAccounts(); if (!accs.length) return;
   localStorage.setItem('np-cal-refresh', String(Date.now())); localStorage.setItem('np-cal-build', APP_BUILD);
+  calRefreshing = true; try {
   const [ns, ne] = weekBounds('next'), [, te] = weekBounds('this');
   const to = (await DB.get('meta','importedWeek'))?.value === ns ? ne : te;
   const {tot} = await loadCalendars(today(), to, false);
   try { const r = await loadLinkedCalendars(today(), to); if (r){ tot.added += r.tot.added; tot.updated += r.tot.updated; } } catch {}
   if (tot.added || tot.updated) render();
+  } finally { calRefreshing = false; }
 }
 async function autoFriday(){
   // Friday morning: quietly load next week from connected calendars if not done yet.
@@ -1823,6 +1830,41 @@ async function seed(){
     await saveList({id:uid(),name:n,icon:icn,groupId:g.id,order:S.lists.size,createdAt:Date.now()});
   await DB.put('meta',{key:'seeded',value:true});
 }
+/* One-time fresh start Jason asked for on Dec 19: everything made before then is backed up to OneDrive,
+   then cleared on every device (the clear syncs like any delete). Calendars and AnyList dinners then load fresh.
+   Sign-ins, settings and secrets are kept. Runs once per device; anything made after the cut-off is never touched. */
+const FRESH = {id:'2026-12-19a', before:1797696335618};
+let freshRunning = false;
+async function freshStart(){
+  if (freshRunning || localStorage.getItem('np-fresh') === FRESH.id) return; freshRunning = true;
+  try {
+    const acc = await driveAccount();
+    if (acc && !navigator.onLine) return; // wait until online so the OneDrive backup can be made first
+    if (acc) await syncNow(false);        // bring in everything from other devices so the backup is complete
+    const old = x => !x.deleted && (x.createdAt ?? x.updatedAt ?? 0) < FRESH.before;
+    const items = [...S.items.values()].filter(old), lists = [...S.lists.values()].filter(old);
+    if (items.length || lists.length){
+      const backup = JSON.stringify({app:'dayline', version:1, kind:'backup before fresh start', savedAt:new Date().toISOString(),
+        items:[...S.items.values()], lists:[...S.lists.values()]});
+      await DB.put('meta', {key:'backup-'+FRESH.id, value:backup}); // a copy on this device too
+      if (acc){
+        const stamp = new Date().toISOString().replace(/[:.]/g,'-');
+        const r = await api(acc, `${DRIVE}:/backups/before-fresh-start-${stamp}.json:/content`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:backup}, false);
+        if (!r.ok) return; // no backup, no clearing: try again next time the app opens
+      }
+      for (const it of items){ it.deleted = true; it.wiped = true; await saveItem(it); }
+      for (const l of lists){ l.deleted = true; l.wiped = true; await saveList(l); }
+      if (!sortedGroups().length) await saveList({id:uid(), kind:'group', name:'My lists', order:0, createdAt:Date.now()});
+    }
+    localStorage.setItem('np-fresh', FRESH.id);
+    await DB.put('meta',{key:'importedWeek', value:weekBounds('next')[0]}); // reload this week and next from your calendars
+    ['np-cal-refresh','np-cal-build','np-al-last'].forEach(k=>localStorage.removeItem(k));
+    S.date = today(); render();
+    if (items.length || lists.length) toast('Fresh start: everything cleared (a backup is saved in OneDrive). Loading your calendars…');
+    if (acc) await syncNow(false);
+    await checkFriday(); autoRefreshCalendars(); syncAnyList(); pushSnapshot();
+  } finally { freshRunning = false; }
+}
 let lastDay = today();
 function onWake(){
   const t = today();
@@ -1833,7 +1875,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v31';
+const APP_BUILD = 'nuclear-paperless-v32';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
@@ -1852,7 +1894,7 @@ async function checkForUpdate(){
   catch(e){ memoryOnly(); toast('Storage is unavailable here, so changes will not be saved'); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}
-  await checkFriday(); render(); carryOver(false); tidyTeams();
+  await checkFriday(); render(); await freshStart(); carryOver(false); tidyTeams();
   if (cloudReady()){ syncNow(false); autoFriday().then(autoRefreshCalendars); addEventListener('online', ()=>syncNow(false)); }
   drainInbox(); syncAnyList(); scheduleSnapshot(); addEventListener('online', ()=>{ drainInbox(); syncAnyList(true); scheduleSnapshot(); });
   setInterval(()=>{ if (!document.hidden) syncAnyList(); }, 15*60*1000);
