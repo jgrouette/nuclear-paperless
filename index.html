@@ -359,7 +359,7 @@ async function moveItem(it, container, index){
   for (let k=0;k<others.length;k++){ if (others[k].order!==k || others[k]===it){ others[k].order=k; await saveItem(others[k]); } }
 }
 async function toggleDone(it){
-  if (it.done){ it.done=false; it.doneAt=null; it.order=nextOrder(it.container); }
+  if (it.done){ if (it.autoDone){ it.keepOpen = true; it.autoDone = false; } it.done=false; it.doneAt=null; it.order=nextOrder(it.container); }
   else { it.done=true; it.doneAt=Date.now(); }
   await saveItem(it);
 }
@@ -685,7 +685,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 48)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 49)</p>
   </main>`;
 }
 
@@ -1084,6 +1084,19 @@ function pastSections(){
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
 let carrying = false;
+// Day Plan: once a timed activity's end time has passed, it moves to Done on its own.
+// Calendar events use their real end time; others count as one hour. Untick one and it stays open.
+async function autoFinish(){
+  const now = Date.now(), t = today(); let n = 0;
+  for (const it of live()){
+    if (it.done || it.keepOpen) continue;
+    const p = parseC(it.container); if (p.type!=='day' || p.sec!=='plan' || p.date > t) continue;
+    const tm = parseTime(it.title); if (!tm) continue;
+    const start = parseYmd(p.date).getTime() + tm.mins*60000, end = it.endAt && it.endAt > start ? it.endAt : start + 3600000;
+    if (now >= end){ it.done = true; it.doneAt = end; it.autoDone = true; await saveItem(it); n++; }
+  }
+  if (n) render();
+}
 async function carryOver(manual){
   if (carrying) return; carrying = true;
   try {
@@ -1341,7 +1354,8 @@ function occurrences(events, fromYmd, toYmd){
       return;
     }
     const dt = wallToDate(w, e.start.tz, e.start.utc); const day = ymd(dt);
-    if (day>=fromYmd && day<=toYmd) res.push({e, day, mins:dt.getHours()*60+dt.getMinutes(), key:`${e.uid}|${wallKey(w)}`});
+    const dur = e.end ? wallToDate(e.end.w, e.end.tz, e.end.utc) - wallToDate(e.start.w, e.start.tz, e.start.utc) : 3600000;
+    if (day>=fromYmd && day<=toYmd) res.push({e, day, mins:dt.getHours()*60+dt.getMinutes(), key:`${e.uid}|${wallKey(w)}`, end: dt.getTime() + Math.max(0, dur||0)});
   };
   for (const e of events){
     if (e.recurId) { emit(e, e.start.w); continue; }
@@ -1415,13 +1429,14 @@ async function importOccurrences(occ, calName, log, range){
     if (ex){
       // Already imported: refresh it if the calendar changed and you haven't edited it.
       const notes = calNotes(o);
+      if (o.end && ex.endAt !== o.end){ ex.endAt = o.end; await saveItem(ex); }
       if (!ex.done && !ex.userEdited && (ex.title!==title || ex.container!==c || (ex.notes||'')!==notes)){ ex.title = title; ex.notes = notes; await moveItem(ex, c, null); updated++; log?.push({title, where:'updated, '+containerName(c)}); }
       else { skipped++; log?.push({title, where:(ex.done?'done, ':'')+containerName(ex.container)}); }
       continue;
     }
     const twin = live().find(i => i.container===c && i.calKey && i.title.toLowerCase()===title.toLowerCase());
     if (twin){ skipped++; log?.push({title, where:'same event already there from another calendar'}); continue; } // the same event from two calendars: keep one
-    const it = await addItem(c, title, {notes:calNotes(o), calKey:o.key, cal:calName}); log?.push({title, where:'new, '+containerName(c)});
+    const it = await addItem(c, title, {notes:calNotes(o), calKey:o.key, cal:calName, ...(o.end?{endAt:o.end}:{})}); log?.push({title, where:'new, '+containerName(c)});
     if (o.mins==null){ await moveItem(it, c, 0); }
     added++;
   }
@@ -1609,7 +1624,8 @@ async function fetchEvents(acc, cal, from, to, interactive){
         const base = {uid:'ms:'+e.id, summary:(e.subject||'(No title)').trim(), location:(e.location?.displayName||'').trim(), description:(e.bodyPreview||'').trim(), joinUrl:e.onlineMeeting?.joinUrl || e.onlineMeetingUrl || ''};
         if (e.isAllDay){ const s=e.start.dateTime.slice(0,10), en=e.end.dateTime.slice(0,10); allDayOcc(out, base, s, en, from, to); }
         else { const dt = new Date(e.start.dateTime.replace(/(\.\d+)?$/,'') + (e.start.timeZone==='UTC'?'Z':''));
-          const day = ymd(dt); if (day>=from && day<=to) out.push({e:base, day, mins:dt.getHours()*60+dt.getMinutes(), key:base.uid}); }
+          const en = new Date(e.end.dateTime.replace(/(\.\d+)?$/,'') + (e.end.timeZone==='UTC'?'Z':''));
+          const day = ymd(dt); if (day>=from && day<=to) out.push({e:base, day, mins:dt.getHours()*60+dt.getMinutes(), key:base.uid, end:en.getTime()||null}); }
       }
       url = j['@odata.nextLink'] || null;
     }
@@ -1621,7 +1637,7 @@ async function fetchEvents(acc, cal, from, to, interactive){
         if (e.status==='cancelled' || (e.attendees||[]).some(a=>a.self && a.responseStatus==='declined')) continue;
         const base = {uid:'g:'+cal.id+':'+e.id, summary:(e.summary||'(No title)').trim(), location:(e.location||'').trim(), description:(e.description||'').replace(/<[^>]+>/g,' ').trim()};
         if (e.start.date){ allDayOcc(out, base, e.start.date, e.end.date, from, to); }
-        else { const dt = new Date(e.start.dateTime); const day = ymd(dt); if (day>=from && day<=to) out.push({e:base, day, mins:dt.getHours()*60+dt.getMinutes(), key:base.uid}); }
+        else { const dt = new Date(e.start.dateTime), en = e.end && e.end.dateTime ? new Date(e.end.dateTime).getTime() : null; const day = ymd(dt); if (day>=from && day<=to) out.push({e:base, day, mins:dt.getHours()*60+dt.getMinutes(), key:base.uid, end:en}); }
       }
       page = j.nextPageToken || '';
     } while (page);
@@ -2130,13 +2146,13 @@ let lastDay = today();
 function onWake(){
   const t = today();
   if (t!==lastDay){ if (S.date===lastDay) S.date=t; lastDay=t; render(); }
-  carryOver(false); checkFriday(); generateRepeats();
+  autoFinish().then(()=>carryOver(false)); checkFriday(); generateRepeats();
   if (cloudReady() && !document.hidden) syncNow(false);
   if (!document.hidden){ drainInbox(); syncAnyList(); scheduleSnapshot(); autoRefreshCalendars(); checkForUpdate(); }
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v48';
+const APP_BUILD = 'nuclear-paperless-v49';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
@@ -2155,7 +2171,7 @@ async function checkForUpdate(){
   catch(e){ memoryOnly(); toast('Storage is unavailable here, so changes will not be saved'); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}
-  await checkFriday(); render(); await freshStart(); carryOver(false); tidyTeams(); generateRepeats();
+  await checkFriday(); render(); await freshStart(); await autoFinish(); carryOver(false); tidyTeams(); generateRepeats();
   if (cloudReady()){ syncNow(false); autoFriday().then(autoRefreshCalendars); addEventListener('online', ()=>syncNow(false)); }
   drainInbox(); syncAnyList(); scheduleSnapshot(); addEventListener('online', ()=>{ drainInbox(); syncAnyList(true); scheduleSnapshot(); });
   setInterval(()=>{ if (!document.hidden) syncAnyList(); }, 15*60*1000);
