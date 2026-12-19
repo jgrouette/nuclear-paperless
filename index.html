@@ -721,7 +721,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 52)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 53)</p>
   </main>`;
 }
 
@@ -2201,10 +2201,14 @@ async function seed(){
   let g = sortedGroups()[0];
   if (!g){ g = {id:uid(),kind:'group',name:'My lists',order:0,createdAt:Date.now()}; await saveList(g); }
   for (const l of sortedLists()) if (!l.groupId || !S.lists.get(l.groupId) || S.lists.get(l.groupId).deleted){ l.groupId = g.id; await saveList(l); }
-  if (await DB.get('meta','seeded')) return;
-  for (const [n,icn] of [['Groceries','cart'],['Packing','bag']])
-    await saveList({id:uid(),name:n,icon:icn,groupId:g.id,order:S.lists.size,createdAt:Date.now()});
-  await DB.put('meta',{key:'seeded',value:true});
+  // Starter "Groceries" and "Packing" lists used to be made on every new device, so deleted ones kept coming back.
+  // No more starter lists; empty ones made that way before this fix are removed (lists with anything in them are kept).
+  const cut = 1797709684140;
+  for (const l of sortedLists()){
+    if (l.src || l.mirror || (l.createdAt||0) > cut || !((l.name==='Groceries' && l.icon==='cart') || (l.name==='Packing' && l.icon==='bag'))) continue;
+    if (live().some(i=>i.container==='list:'+l.id)) continue;
+    l.deleted = true; await saveList(l);
+  }
 }
 /* One-time fresh start Jason asked for on Dec 19: everything made before then is backed up to OneDrive,
    then cleared on every device (the clear syncs like any delete). Calendars and AnyList dinners then load fresh.
@@ -2263,7 +2267,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v52';
+const APP_BUILD = 'nuclear-paperless-v53';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
