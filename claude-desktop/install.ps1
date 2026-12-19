@@ -132,11 +132,16 @@ function Invoke-Mcp($calls) {
   return , $results
 }
 
+# Claude Desktop's processes (not the Claude Code command line, which is also claude.exe).
+function Get-ClaudeDesktop { @(Get-Process -Name 'claude' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -notmatch '\\\.local\\|\\npm\\|node_modules|claude-code|\\\.claude\\' }) }
+$script:ClaudePath = $null
+function Stop-ClaudeDesktop {
+  $procs = Get-ClaudeDesktop
+  if ($procs.Count) { $script:ClaudePath = ($procs | Select-Object -First 1).Path; $procs | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 3 }
+}
 function Restart-Claude {
-  # Only Claude Desktop (not Claude Code or anything else called claude.exe).
-  $procs = @(Get-Process -Name 'claude' -ErrorAction SilentlyContinue | Where-Object { $_.Path -match 'AnthropicClaude|WindowsApps\\Claude|\\Programs\\Claude' })
-  $path = ($procs | Select-Object -First 1).Path
-  if ($procs.Count) { $procs | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 3 }
+  Stop-ClaudeDesktop
+  $path = $script:ClaudePath
   $pkg = $null; try { $pkg = Get-AppxPackage -Name '*Claude*' -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(Anthropic|Claude)' } | Select-Object -First 1 } catch {}
   if ($path -and $path -notmatch 'WindowsApps') { Start-Process $path; return $true }
   if ($pkg) { $appId = 'Claude'; try { $appId = @((Get-AppxPackageManifest $pkg).Package.Applications.Application)[0].Id } catch {}
@@ -195,6 +200,12 @@ if ($snapCode -ne 200) { Warn 'Your Cloudflare worker still has the old code (re
 
 # 3. Claude Desktop config
 Say "`n3. Adding Nuclear Paperless to Claude Desktop"
+# Claude rewrites its settings file when it quits, which would undo this change, so it has to be closed first.
+$wasRunning = (Get-ClaudeDesktop).Count -gt 0
+if ($wasRunning) {
+  if (Ask '   Claude Desktop is open and has to close for this step (it reopens at the end). Close it now?' 'Y') { Stop-ClaudeDesktop; Ok 'Closed Claude Desktop.' }
+  else { Warn 'Left Claude open. Quit it fully (tray icon > Quit) BEFORE reopening, or it may undo this change. Better: run the installer again and answer Y.' }
+}
 foreach ($f in (Get-ConfigFiles)) { Set-ClaudeConfig $f }
 
 # 4. Tests
@@ -238,7 +249,7 @@ if ($pass -and -not $SkipLiveTest -and $snapCode -eq 200 -and (Ask "`n   Run the
 
 # 5. Restart Claude Desktop
 Say "`n5. Claude Desktop"
-if (Ask '   Restart Claude Desktop now so it loads Nuclear Paperless?' 'Y') {
+if (Ask '   Start Claude Desktop now so it loads Nuclear Paperless?' 'Y') {
   if (Restart-Claude) { Ok 'Claude Desktop restarted.' } else { Warn 'Could not find Claude Desktop to start it. Open it yourself.' }
 } else { Say '   Quit Claude Desktop fully (right-click its tray icon > Quit) and open it again when convenient.' }
 
