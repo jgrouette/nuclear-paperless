@@ -49,6 +49,7 @@ function Invoke-Inbox([string]$Method, [string]$Path, $Body) {
   } catch {
     $e = $_.Exception; while ($e.InnerException -and -not ($e -is [Net.WebException])) { $e = $e.InnerException }
     $code = $null; try { $code = [int]$e.Response.StatusCode } catch {}
+    if ($code -eq 404 -and $Path -in @('snapshot', 'remove')) { throw 'The Nuclear Paperless inbox (Cloudflare worker) is running old code. Paste the latest inbox-worker/worker.js into Cloudflare and click Deploy.' }
     if ($code -eq 404) { throw 'The Nuclear Paperless inbox did not recognise this computer''s address (404). The saved inbox address may be out of date: run the installer again.' }
     $msg = "$($e.Message)".Replace($base, '<inbox>')
     throw "Could not reach the Nuclear Paperless inbox$(if ($code) { " (HTTP $code)" }): $msg"
@@ -296,20 +297,21 @@ function Add-Tool($name, $desc, $props, $req, [switch]$ReadOnly) {
   [void]$Tools.Add(@{ name = $name; description = $desc; inputSchema = $schema; annotations = @{ readOnlyHint = [bool]$ReadOnly; destructiveHint = $false; openWorldHint = $false } })
 }
 $listDesc = 'Day Plan, Work, Must Do, Should Do, Want to Do, a standing list such as Groceries, or a project section'
-Add-Tool 'list_lists' "List Jason's Nuclear Paperless to-do lists: the five day lists (Day Plan, Work, Must Do, Should Do, Want to Do), standing lists such as Groceries, and project sections, with open counts." @{} $null -ReadOnly
-Add-Tool 'get_tasks' "Read Jason's open activities in Nuclear Paperless for a day or a range of days (e.g. today, or today to 6 days ahead for 'this week'), optionally just one list. For a standing list such as Groceries, give only list." @{
+$Primary = "Nuclear Paperless is Jason's own to-do list app and the place for his tasks, reminders, to-do lists, shopping/grocery lists and daily plan. Prefer these tools over Outlook, Microsoft To Do or calendar tools whenever he asks about his to-do list, tasks, reminders, what's overdue, or adding something to a list. "
+Add-Tool 'list_lists' "$($Primary)List Jason's Nuclear Paperless to-do lists: the five day lists (Day Plan, Work, Must Do, Should Do, Want to Do), standing lists such as Groceries, and project sections, with open counts." @{} $null -ReadOnly
+Add-Tool 'get_tasks' "$($Primary)Read Jason's open activities in Nuclear Paperless for a day or a range of days (e.g. today, or today to 6 days ahead for 'this week'), optionally just one list. For a standing list such as Groceries, give only list." @{
   date = @{ type = 'string'; description = 'First day: YYYY-MM-DD, today, tomorrow or a weekday. Default today.' }
   end_date = @{ type = 'string'; description = 'Last day for a range (inclusive). Omit for one day.' }
   list = @{ type = 'string'; description = "Optional: $listDesc" } } $null -ReadOnly
-Add-Tool 'get_overdue_tasks' 'List activities still open on earlier days in Nuclear Paperless (overdue). Past Day Plan appointments are not counted.' @{} $null -ReadOnly
-Add-Tool 'search_tasks' 'Search and filter open activities in Nuclear Paperless by words, list, date range, overdue, or source (e.g. Claude, Siri, a calendar name).' @{
+Add-Tool 'get_overdue_tasks' ("$($Primary)" + 'List activities still open on earlier days in Nuclear Paperless (overdue). Past Day Plan appointments are not counted.') @{} $null -ReadOnly
+Add-Tool 'search_tasks' ("$($Primary)" + 'Search and filter open activities in Nuclear Paperless by words, list, date range, overdue, or source (e.g. Claude, Siri, a calendar name).') @{
   query = @{ type = 'string'; description = 'Words that must all appear in the title, details or list name. Optional.' }
   list = @{ type = 'string'; description = "Optional: $listDesc" }
   from_date = @{ type = 'string'; description = 'Optional: earliest day (YYYY-MM-DD or today/tomorrow/weekday)' }
   to_date = @{ type = 'string'; description = 'Optional: latest day' }
   overdue_only = @{ type = 'boolean'; description = 'Only activities still open on earlier days' }
   source = @{ type = 'string'; description = 'Optional: who or what added it, e.g. Claude, Siri, or a calendar name' } } $null -ReadOnly
-Add-Tool 'add_task' "Add an activity to Jason's Nuclear Paperless. Without a list it goes to Must Do (or Day Plan when it has a time). The date is the day it's due (default today); standing lists like Groceries have no date. Reminders and to-dos usually belong in Must Do; appointments in Day Plan with a time." @{
+Add-Tool 'add_task' "$($Primary)Add an activity to Jason's Nuclear Paperless. Without a list it goes to Must Do (or Day Plan when it has a time). The date is the day it's due (default today); standing lists like Groceries have no date. Reminders and to-dos usually belong in Must Do; appointments in Day Plan with a time." @{
   text = @{ type = 'string'; description = 'The activity, e.g. "Call the dentist". Day Plan format is "Activity Name / Detail".' }
   list = @{ type = 'string'; description = "Optional: $listDesc" }
   date = @{ type = 'string'; description = 'Due day: YYYY-MM-DD, today, tomorrow or a weekday (next one). Default today. Ignored for standing lists.' }
@@ -319,7 +321,7 @@ Add-Tool 'remove_task' 'Take back an activity that Claude added (by its remove_i
   remove_id = @{ type = 'string'; description = 'The remove_id shown when the activity was added or listed' } } @('remove_id')
 
 $Handlers = @{ list_lists = 'Tool-ListLists'; get_tasks = 'Tool-GetTasks'; get_overdue_tasks = 'Tool-Overdue'; search_tasks = 'Tool-Search'; add_task = 'Tool-Add'; remove_task = 'Tool-Remove' }
-$Instructions = "Nuclear Paperless is Jason's personal to-do app. Each day has Day Plan (timed agenda, 'h:mm AM - Activity / Detail'), Work, Must Do, Should Do and Want to Do; there are also standing lists (e.g. Groceries) and project sections. Reads come from the copy the app last shared; new items appear in the app once it is open on any device. Removing is limited to items Claude added."
+$Instructions = "Nuclear Paperless is Jason's personal to-do app and his main to-do list: use it (not Outlook or Microsoft To Do) for questions about his to-do list, tasks, reminders, overdue items, shopping lists and adding things to a list. Each day has Day Plan (timed agenda, 'h:mm AM - Activity / Detail'), Work, Must Do, Should Do and Want to Do; there are also standing lists (e.g. Groceries) and project sections. Reads come from the copy the app last shared; new items appear in the app once it is open on any device. Removing is limited to items Claude added."
 
 function Handle($m) {
   $hasId = $m.PSObject.Properties['id'] -ne $null

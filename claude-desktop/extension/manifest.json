@@ -1,0 +1,37 @@
+{
+  "manifest_version": "0.2",
+  "name": "nuclear-paperless",
+  "display_name": "Nuclear Paperless",
+  "version": "1.0.0",
+  "description": "Read, search and add to your Nuclear Paperless to-do lists. Private to this computer.",
+  "long_description": "Talks only to your own Nuclear Paperless inbox. Claude can list your lists, read days and weeks, find overdue activities, search, add activities, and take back activities that Claude itself added.",
+  "author": { "name": "Nuclear Paperless" },
+  "icon": "icon.png",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/nuclear-paperless-mcp.ps1",
+    "mcp_config": {
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "${__dirname}/server/nuclear-paperless-mcp.ps1"],
+      "env": { "NP_INBOX_URL": "${user_config.inbox_url}" }
+    }
+  },
+  "tools": [
+    { "name": "list_lists", "description": "List your to-do lists with open counts" },
+    { "name": "get_tasks", "description": "Read a day or range of days, or one list" },
+    { "name": "get_overdue_tasks", "description": "Activities still open on earlier days" },
+    { "name": "search_tasks", "description": "Search and filter open activities" },
+    { "name": "add_task", "description": "Add an activity to a list and day" },
+    { "name": "remove_task", "description": "Take back an activity Claude added" }
+  ],
+  "user_config": {
+    "inbox_url": {
+      "type": "string",
+      "title": "Inbox address",
+      "description": "From Nuclear Paperless: Settings > Set inbox address. Kept private on this computer.",
+      "sensitive": true,
+      "required": true
+    }
+  },
+  "compatibility": { "platforms": ["win32"] }
+}
