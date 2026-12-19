@@ -560,7 +560,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 29)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 30)</p>
   </main>`;
 }
 
@@ -1140,9 +1140,21 @@ function occurrences(events, fromYmd, toYmd){
 // Teams meetings: the detail is only the join link, and "Microsoft Teams Meeting" is left out of the title.
 const TEAMS_RE = /https:\/\/teams\.(?:microsoft|live)\.com\/[^\s<>"')\]]+/i;
 function teamsLink(e){ return e.joinUrl && TEAMS_RE.test(e.joinUrl) ? e.joinUrl : ((e.description||'').match(TEAMS_RE) || (e.location||'').match(TEAMS_RE) || [null])[0]; }
-function calNotes(o){ const tl = teamsLink(o.e); return tl ? tl : (o.e.description||'').slice(0,2000); }
+const isTeams = e => !!teamsLink(e) || /microsoft teams/i.test((e.location||'') + ' ' + (e.description||''));
+function calNotes(o){ const tl = teamsLink(o.e); return tl ? tl : isTeams(o.e) ? '' : (o.e.description||'').slice(0,2000); }
+// Tidy Teams meetings already in the app: detail becomes just the join link, title drops "Microsoft Teams Meeting".
+async function tidyTeams(){
+  let n = 0;
+  for (const it of live()){
+    if (!it.calKey) continue;
+    const e = {description: it.notes||'', location:''}; if (!isTeams(e) && !/microsoft teams/i.test(it.title)) continue;
+    const link = teamsLink(e) || '', title = it.title.replace(/\s*\/\s*Microsoft Teams Meeting[^/]*$/i, '');
+    if ((it.notes||'') !== link || it.title !== title){ it.notes = link; it.title = title; await saveItem(it); n++; }
+  }
+  if (n) render();
+}
 function calTitle(o){
-  const loc = teamsLink(o.e) && /teams/i.test(o.e.location||'') ? '' : o.e.location;
+  const loc = isTeams(o.e) && /teams/i.test(o.e.location||'') ? '' : o.e.location;
   const name = o.e.summary + (loc ? ` / ${loc}` : '');
   return o.mins==null ? `All day - ${name}` : `${fmtClock(o.mins)} - ${name}`;
 }
@@ -1389,9 +1401,11 @@ async function loadCalendars(from, to, interactive, only){
 // Quietly refresh already-loaded calendar days a few times a day, so changes (and new formatting) update in place.
 async function autoRefreshCalendars(){
   if (!cloudReady() || !navigator.onLine) return;
-  const last = +(localStorage.getItem('np-cal-refresh')||0); if (Date.now() - last < 6*60*60*1000) return;
+  // Runs right away after every app update (so new formatting reaches existing entries), otherwise every 6 hours.
+  const last = +(localStorage.getItem('np-cal-refresh')||0), newBuild = localStorage.getItem('np-cal-build') !== APP_BUILD;
+  if (!newBuild && Date.now() - last < 6*60*60*1000) return;
   const accs = await getAccounts(); if (!accs.length) return;
-  localStorage.setItem('np-cal-refresh', String(Date.now()));
+  localStorage.setItem('np-cal-refresh', String(Date.now())); localStorage.setItem('np-cal-build', APP_BUILD);
   const [ns, ne] = weekBounds('next'), [, te] = weekBounds('this');
   const to = (await DB.get('meta','importedWeek'))?.value === ns ? ne : te;
   const {tot} = await loadCalendars(today(), to, false);
@@ -1812,7 +1826,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v29';
+const APP_BUILD = 'nuclear-paperless-v30';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
@@ -1831,7 +1845,7 @@ async function checkForUpdate(){
   catch(e){ memoryOnly(); toast('Storage is unavailable here, so changes will not be saved'); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}
-  await checkFriday(); render(); carryOver(false);
+  await checkFriday(); render(); carryOver(false); tidyTeams();
   if (cloudReady()){ syncNow(false); autoFriday().then(autoRefreshCalendars); addEventListener('online', ()=>syncNow(false)); }
   drainInbox(); syncAnyList(); scheduleSnapshot(); addEventListener('online', ()=>{ drainInbox(); syncAnyList(true); scheduleSnapshot(); });
   setInterval(()=>{ if (!document.hidden) syncAnyList(); }, 15*60*1000);
