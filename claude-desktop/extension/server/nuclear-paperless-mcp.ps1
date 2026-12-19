@@ -25,7 +25,8 @@ function Log($m) { try { [Console]::Error.WriteLine("[nuclear-paperless] $m") } 
 $script:Base = $null
 function Get-Base {
   if ($script:Base) { return $script:Base }
-  $u = $env:NP_INBOX_URL
+  $u = "$env:NP_INBOX_URL".Trim()
+  if ($u -notmatch '^https?://') { $u = $null }  # extension not configured: use the address saved by the installer
   if (-not $u) {
     if (-not (Test-Path $KeyFile)) { throw 'Nuclear Paperless is not set up on this computer yet. Run the installer again.' }
     $ss = ConvertTo-SecureString (Get-Content -Raw $KeyFile).Trim()
