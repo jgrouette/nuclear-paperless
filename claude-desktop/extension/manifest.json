@@ -2,27 +2,80 @@
   "manifest_version": "0.2",
   "name": "nuclear-paperless",
   "display_name": "Nuclear Paperless",
-  "version": "1.0.0",
-  "description": "Read, search and add to your Nuclear Paperless to-do lists. Private to this computer.",
-  "long_description": "Talks only to your own Nuclear Paperless inbox. Claude can list your lists, read days and weeks, find overdue activities, search, add activities, and take back activities that Claude itself added.",
-  "author": { "name": "Nuclear Paperless" },
+  "version": "2.0.0",
+  "description": "Lets Claude read and change your Nuclear Paperless lists. Private to this computer.",
+  "long_description": "Talks only to your own Nuclear Paperless inbox. Claude can read your days and lists, add activities, change them, tick them off, delete them (they can be brought back), move or copy them, and create, rename, move and delete lists, list sections and projects. Changes show on your phone and PC within about a minute.",
+  "author": {
+    "name": "Nuclear Paperless"
+  },
   "icon": "icon.png",
   "server": {
     "type": "binary",
     "entry_point": "server/nuclear-paperless-mcp.ps1",
     "mcp_config": {
       "command": "powershell.exe",
-      "args": ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "${__dirname}/server/nuclear-paperless-mcp.ps1"],
-      "env": { "NP_INBOX_URL": "${user_config.inbox_url}" }
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${__dirname}/server/nuclear-paperless-mcp.ps1"
+      ],
+      "env": {
+        "NP_INBOX_URL": "${user_config.inbox_url}"
+      }
     }
   },
   "tools": [
-    { "name": "list_lists", "description": "List your to-do lists with open counts" },
-    { "name": "get_tasks", "description": "Read a day or range of days, or one list" },
-    { "name": "get_overdue_tasks", "description": "Activities still open on earlier days" },
-    { "name": "search_tasks", "description": "Search and filter open activities" },
-    { "name": "add_task", "description": "Add an activity to a list and day" },
-    { "name": "remove_task", "description": "Take back an activity Claude added" }
+    {
+      "name": "get_lists",
+      "description": "Overview of days, projects and lists"
+    },
+    {
+      "name": "get_activities",
+      "description": "Read days, lists, overdue or search"
+    },
+    {
+      "name": "add_activities",
+      "description": "Add activities"
+    },
+    {
+      "name": "update_activity",
+      "description": "Change an activity"
+    },
+    {
+      "name": "complete_activities",
+      "description": "Tick off or untick"
+    },
+    {
+      "name": "delete_activities",
+      "description": "Delete or bring back activities"
+    },
+    {
+      "name": "move_activities",
+      "description": "Move or copy activities"
+    },
+    {
+      "name": "create_list",
+      "description": "Create a list"
+    },
+    {
+      "name": "update_list",
+      "description": "Rename or move a list"
+    },
+    {
+      "name": "delete_list",
+      "description": "Delete or bring back a list"
+    },
+    {
+      "name": "manage_list_section",
+      "description": "Create, rename, reorder or delete list sections"
+    },
+    {
+      "name": "manage_project",
+      "description": "Create, rename, move or delete projects"
+    }
   ],
   "user_config": {
     "inbox_url": {
@@ -33,5 +86,9 @@
       "required": true
     }
   },
-  "compatibility": { "platforms": ["win32"] }
+  "compatibility": {
+    "platforms": [
+      "win32"
+    ]
+  }
 }

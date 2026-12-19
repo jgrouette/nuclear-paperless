@@ -82,7 +82,7 @@ Create a second shortcut named **What's on my list** with three actions:
 Variations: add `?day=tomorrow`, `?list=must` or `?list=groceries` to the address, for example a third shortcut called "What's tomorrow". The app refreshes this private copy whenever it's open and online.
 
 ### Claude Desktop (private, recommended)
-Run the one-line installer in [claude-desktop/README.md](claude-desktop/README.md). It sets up a connector on your own PC only, so it is never shared with your Claude workspace.
+Run the one-line installer in [claude-desktop/README.md](claude-desktop/README.md). It sets up a connector on your own PC only, so it is never shared with your Claude workspace. Claude can then do anything you can do in the app: add, change, tick off, delete, move and copy activities, and manage lists, list sections and projects. After an inbox update, quit and reopen Claude Desktop to get any new abilities.
 
 ### Claude and Claude Duet (custom connector)
 Only add this to a personal Claude account. In a Team or Enterprise workspace, a custom connector added by an owner can be visible to other members.

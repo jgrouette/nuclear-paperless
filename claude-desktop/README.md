@@ -1,6 +1,6 @@
 # Nuclear Paperless in Claude Desktop (private, this PC only)
 
-A small local connector that lets Claude Desktop read and add to your Nuclear Paperless lists.
+A small local connector that lets Claude Desktop read and change your Nuclear Paperless lists: anything you can do in the app.
 It is set up in Claude Desktop on your own Windows PC, not as an organization connector, so nobody else
 in your Claude workspace can see or use it.
 
@@ -28,12 +28,13 @@ installer, not both.
 Claude Desktop ──stdio──> nuclear-paperless-mcp.ps1 (your PC) ──HTTPS──> your Cloudflare inbox worker <──> Nuclear Paperless app (phone/PC)
 ```
 
-- **Reading** uses the private copy the app shares with your inbox whenever it is open and online
-  (open activities from 60 days back to 30 days ahead, plus all standing lists).
-- **Adding** drops the activity into your inbox; the app files it in the list you named as soon as it is open
-  on any device (it checks every minute).
-- **Removing** works only for activities Claude added (each has a `remove_id`), so Claude can undo its own
-  mistakes or tests but can't delete anything else.
+- Claude works on the **shared copy** that your phone and PC sync with (version 2, update 67 and later), so every change
+  shows on all your devices within about a minute while the app is open. Claude reads first, gets each activity's
+  `#id`, then acts on it.
+- **Deleting** only hides things; Claude can bring them back (`restore`). AnyList copies stay read-only.
+- The tools themselves live in your Cloudflare inbox. When the inbox is updated with new abilities, the connector
+  picks them up the next time Claude Desktop starts; no reinstall. With an older inbox it falls back to the
+  version 1 tools (read, add, and remove what Claude added).
 - Claude Desktop starts the connector itself each time it opens. Nothing else runs in the background.
 
 ## Security
@@ -48,12 +49,16 @@ Claude Desktop ──stdio──> nuclear-paperless-mcp.ps1 (your PC) ──HTTP
 
 | Tool | What it does |
 | --- | --- |
-| `list_lists` | Your day lists, standing lists and project sections, with counts |
-| `get_tasks` | A day or range of days, optionally one list (or a standing list such as Groceries) |
-| `get_overdue_tasks` | Activities still open on earlier days (past Day Plan appointments aren't counted) |
-| `search_tasks` | Search by words, list, date range, overdue, or source (Claude, Siri, a calendar) |
-| `add_task` | Add to a list for a day, with optional time and details |
-| `remove_task` | Take back something Claude added |
+| `get_lists` | Overview: day sections, projects, Not Yet Filed, and every list by list section |
+| `get_activities` | A day or range of days, one list/project/section, Not Yet Filed, overdue, or a word search (with `#ids`) |
+| `add_activities` | Add one or more activities to a day section, project, list or Not Yet Filed |
+| `update_activity` | Change an activity's title or details |
+| `complete_activities` | Tick off (or untick) activities; linked copies tick together |
+| `delete_activities` | Delete activities, or bring them back |
+| `move_activities` | Move or copy activities anywhere, optionally to a position |
+| `create_list`, `update_list`, `delete_list` | Make, rename, move between sections, reorder, delete or bring back lists |
+| `manage_list_section` | Create, rename, reorder or delete list sections |
+| `manage_project` | Create, rename, move to another day or delete projects |
 
 ## Remove
 

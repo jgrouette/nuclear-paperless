@@ -14,7 +14,7 @@ A personal daily planner and checklist app that works offline and installs on yo
 - Every device reads and writes one shared copy on your own Cloudflare inbox; OneDrive keeps a backup
 - Import your Paperless lists (Settings › Import from Paperless)
 - Siri and Claude can add activities through a private voice inbox (`inbox-worker/`)
-- Claude Desktop can read, search and add to your lists through a private local connector (`claude-desktop/`)
+- Claude Desktop can read and change everything in your lists (add, edit, tick off, delete, move and copy activities; create, rename, move and delete lists, list sections and projects) through a private local connector (`claude-desktop/`)
 
 Your data never lives in this repository. See [SETUP.md](SETUP.md) for the one-time setup.
 

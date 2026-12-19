@@ -14,7 +14,7 @@ $StdOut.AutoFlush = $true
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 $Inv = [Globalization.CultureInfo]::InvariantCulture
 $Dot = ' ' + [char]0x00B7 + ' '
-$ServerVersion = '1.0.0'
+$ServerVersion = '2.0.0'
 $UserHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
 $DataDir = Join-Path $UserHome '.nuclear-paperless'
 $KeyFile = Join-Path $DataDir 'inbox.key'
@@ -322,7 +322,27 @@ Add-Tool 'remove_task' 'Take back an activity that Claude added (by its remove_i
   remove_id = @{ type = 'string'; description = 'The remove_id shown when the activity was added or listed' } } @('remove_id')
 
 $Handlers = @{ list_lists = 'Tool-ListLists'; get_tasks = 'Tool-GetTasks'; get_overdue_tasks = 'Tool-Overdue'; search_tasks = 'Tool-Search'; add_task = 'Tool-Add'; remove_task = 'Tool-Remove' }
-$Instructions = "Nuclear Paperless is Jason's personal to-do app and his main to-do list: use it (not Outlook or Microsoft To Do) for questions about his to-do list, tasks, reminders, overdue items, shopping lists and adding things to a list. Each day has Day Plan (timed agenda, 'h:mm AM - Activity / Detail'), Work, Must Do, Should Do and Want to Do; there are also standing lists (e.g. Groceries) and project sections. Reads come from the copy the app last shared; new items appear in the app once it is open on any device. Removing is limited to items Claude added."
+# Full control (version 2): the inbox itself offers tools that read and change the shared copy every device syncs with
+# (add, change, tick off, delete, move and copy activities; create, rename, move and delete lists, sections and projects).
+# When the inbox has them, they replace the older read-only tools above, so new abilities arrive by updating the inbox alone.
+$script:Remote = $null
+function Get-RemoteTools {
+  if ($null -ne $script:Remote) { return $script:Remote }
+  $script:Remote = @()
+  try {
+    $r = Invoke-Inbox POST 'mcp' @{ jsonrpc = '2.0'; id = 1; method = 'tools/list' }
+    $t = @($r.result.tools)
+    if (@($t | Where-Object { $_.name -eq 'get_activities' }).Count) { $script:Remote = $t }
+  } catch { Log "inbox tools: $($_.Exception.Message)" }
+  return $script:Remote
+}
+function Call-Remote([string]$name, $targs) {
+  $r = Invoke-Inbox POST 'mcp' @{ jsonrpc = '2.0'; id = 1; method = 'tools/call'; params = @{ name = $name; arguments = $targs } }
+  if ($r.error) { throw "$($r.error.message)" }
+  return $r.result
+}
+$Instructions = "Nuclear Paperless is Jason's own to-do and planner app and his main to-do list: use it (not Outlook or Microsoft To Do) for his tasks, reminders, lists and daily plan. With the full tools you can read, add, change, tick off, delete (restorable), move and copy activities, and create, rename, move and delete lists, list sections and projects: read first to get the #ids, then act. Each day has Day Plan, Work Must/Should/Want to Do, Personal Must/Should/Want to Do and projects; standing lists are grouped in list sections; Not Yet Filed holds items still to be sorted."
+$OldInstructions = "Nuclear Paperless is Jason's personal to-do app and his main to-do list: use it (not Outlook or Microsoft To Do) for questions about his to-do list, tasks, reminders, overdue items, shopping lists and adding things to a list. Each day has Day Plan (timed agenda, 'h:mm AM - Activity / Detail'), Work, Must Do, Should Do and Want to Do; there are also standing lists (e.g. Groceries) and project sections. Reads come from the copy the app last shared; new items appear in the app once it is open on any device. Removing is limited to items Claude added."
 
 function Handle($m) {
   $hasId = $m.PSObject.Properties['id'] -ne $null
@@ -335,11 +355,15 @@ function Handle($m) {
       return @{ jsonrpc = '2.0'; id = $id; result = @{ protocolVersion = $pv; capabilities = @{ tools = @{ listChanged = $false } }; serverInfo = @{ name = 'nuclear-paperless'; version = $ServerVersion }; instructions = $Instructions } }
     }
     'ping' { return @{ jsonrpc = '2.0'; id = $id; result = @{} } }
-    'tools/list' { return @{ jsonrpc = '2.0'; id = $id; result = @{ tools = $Tools } } }
+    'tools/list' { $rt = @(Get-RemoteTools); return @{ jsonrpc = '2.0'; id = $id; result = @{ tools = $(if ($rt.Count) { $rt } else { $Tools }) } } }
     'resources/list' { return @{ jsonrpc = '2.0'; id = $id; result = @{ resources = @() } } }
     'prompts/list' { return @{ jsonrpc = '2.0'; id = $id; result = @{ prompts = @() } } }
     'tools/call' {
       $name = "$($m.params.name)"; $targs = $m.params.arguments; if (-not $targs) { $targs = [pscustomobject]@{} }
+      if (@(Get-RemoteTools | Where-Object { $_.name -eq $name }).Count) {
+        try { return @{ jsonrpc = '2.0'; id = $id; result = (Call-Remote $name $targs) } }
+        catch { Log "$name failed: $($_.Exception.Message)"; return @{ jsonrpc = '2.0'; id = $id; result = @{ content = @(@{ type = 'text'; text = "$($_.Exception.Message)" }); isError = $true } } }
+      }
       if (-not $Handlers.ContainsKey($name)) { return @{ jsonrpc = '2.0'; id = $id; error = @{ code = -32602; message = "Unknown tool: $name" } } }
       try { $text = & $Handlers[$name] $targs; $err = $false }
       catch { $text = "$($_.Exception.Message)"; $err = $true; Log "$name failed: $text" }

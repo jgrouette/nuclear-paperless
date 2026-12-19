@@ -15,7 +15,8 @@
 //   GET  /<KEY>/meals      just the meal plan (yesterday to three weeks ahead)
 //   GET  /<KEY>/links      calendar share links such as iCloud (secret CALENDAR_LINKS, one "Name = webcal://…" per line); ?i=N gives one .ics
 //                          Unofficial: AnyList has no public API, so this may stop working if AnyList changes theirs.
-//   POST /<KEY>/mcp        Claude custom connector (MCP, tools "add_to_nuclear_paperless" and "read_nuclear_paperless");
+//   POST /<KEY>/mcp        Claude's tools (MCP): read, add, change, tick off, delete, move and copy activities; create, rename, move
+//                          and delete lists, list sections and projects. They work on the shared copy, so every device sees the change.
 //                          a POST to the bare inbox address /<KEY> is treated the same way
 //   GET  /<KEY>/sync?since=N  shared copy of all lists for every device (changed parts since N)
 //   POST /<KEY>/sync       {b, items, lists}: save changes for one of 32 parts (newest change wins per activity/list)
@@ -186,15 +187,382 @@ const READ_TOOL = {
   inputSchema: {type:'object', properties:{day:{type:'string'}, list:{type:'string'}}},
 };
 
+// ---- Claude: full control of your lists ----
+// Claude reads and changes the same shared copy that the phone and PC sync with, so a change shows up on every
+// device within about a minute (whenever the app is open). Nothing is ever erased: deleting only hides a thing,
+// and it can be brought back (restore).
+const SYNC_PARTS = 32;
+const syncPart = id => { let h = 0; for (const ch of String(id)) h = (h*31 + ch.charCodeAt(0)) >>> 0; return h % SYNC_PARTS; };
+const SECS = [
+  {key:'plan', name:'Day Plan', re:/^(day ?plan|plan|schedule|agenda|calendar)$/},
+  {key:'work', name:'Work Must Do', re:/^(work|work must( do)?|work urgent)$/},
+  {key:'wshould', name:'Work Should Do', re:/^work should( do)?$/},
+  {key:'wwant', name:'Work Want to Do', re:/^work want( to do)?$/},
+  {key:'must', name:'Personal Must Do', re:/^((personal )?must( do)?|personal|to ?do|todo|reminders?|tasks?)$/},
+  {key:'should', name:'Personal Should Do', re:/^(personal )?should( do)?$/},
+  {key:'want', name:'Personal Want to Do', re:/^(personal )?want( to do)?$/},
+];
+const secName = k => SECS.find(s=>s.key===k)?.name || k;
+const WDAYS = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+const norm = s => String(s||'').toLowerCase().replace(/[’']/g,"'").replace(/^(my|the)\s+/,'').replace(/\s+(list|section|project)$/,'').replace(/\s+/g,' ').trim();
+const short = id => String(id).replace(/-/g,'').slice(0,8);
+const fail = m => { const e = new Error(m); e.user = true; throw e; };
+
+function addDaysStr(s, n){ const d = new Date(s+'T12:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
+function dayLabel(ctx, d){
+  if (!d) return ''; if (d===ctx.today) return 'Today'; if (d===addDaysStr(ctx.today,1)) return 'Tomorrow'; if (d===addDaysStr(ctx.today,-1)) return 'Yesterday';
+  return new Date(d+'T12:00:00Z').toLocaleDateString('en-CA',{weekday:'short', month:'short', day:'numeric', timeZone:'UTC'});
+}
+function resolveDate(ctx, w){
+  w = String(w||'').trim().toLowerCase();
+  if (!w || w==='today') return ctx.today;
+  if (w==='tomorrow') return addDaysStr(ctx.today,1);
+  if (w==='yesterday') return addDaysStr(ctx.today,-1);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(w)) return w;
+  let m = /^in (\d+) days?$/.exec(w); if (m) return addDaysStr(ctx.today, +m[1]);
+  m = /^(next|this|on)?\s*([a-z]+)$/.exec(w);
+  if (m){ const i = WDAYS.findIndex(d=>m[2].length>=3 && d.startsWith(m[2].slice(0,3)));
+    if (i>=0){ const dow = new Date(ctx.today+'T12:00:00Z').getUTCDay(); let k = (i-dow+7)%7; if (m[1]==='next' && k===0) k = 7; return addDaysStr(ctx.today, k); } }
+  const p = Date.parse(w + (/\d{4}/.test(w) ? '' : ' ' + ctx.today.slice(0,4)));
+  if (!isNaN(p)){ const d = new Date(p); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+  fail(`I couldn't read the date "${w}". Use YYYY-MM-DD, today, tomorrow or a weekday.`);
+}
+// Times: "9:00 AM - Call", "9am call", "14:30 Review"; without am/pm, 1-6 is afternoon (same as the app)
+function parseTime(t){
+  const m = /^\s*(\d{1,2})(?::(\d{2}))?\s*(a\.?m?\.?|p\.?m?\.?)?(?=\s|$|[-–—,:])\s*[-–—:,]?\s*(.*)$/i.exec(t||'');
+  if (!m || (!m[2] && !m[3])) return null;
+  let h = +m[1], mi = m[2] ? +m[2] : 0; if (h>23 || mi>59) return null;
+  const ap = m[3] && m[3][0].toLowerCase();
+  if (ap==='p' && h<12) h += 12; else if (ap==='a' && h===12) h = 0; else if (!ap && h>=1 && h<=6) h += 12;
+  return {mins:h*60+mi, rest:m[4]};
+}
+const clock = mins => { const h = Math.floor(mins/60), m = mins%60; return `${(h%12)||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`; };
+const capWords = t => String(t||'').replace(/(^|[\s(\/"])(\p{Ll})(?=\p{Ll}*(?:[\s)\/",.!?:;-]|$))/gu, (_,pre,ch)=>pre+ch.toUpperCase());
+function tidyTitle(title, container){
+  title = String(title||'').trim();
+  if (/^day:[^:]+:plan$/.test(container)) title = capWords(title.replace(/\s+[-–—]\s+/g,' - '));
+  const t = parseTime(title); return t ? `${clock(t.mins)}${t.rest ? ' - '+t.rest : ''}` : title;
+}
+
+async function loadShared(env){
+  const idx = JSON.parse(await env.INBOX.get('sync:index') || '{}');
+  const items = new Map(), lists = new Map();
+  await Promise.all(Object.keys(idx).map(async b => { const raw = await env.INBOX.get('sync:b'+b); if (!raw) return; const j = JSON.parse(raw);
+    for (const x of Object.values(j.i||{})) items.set(x.id, x); for (const x of Object.values(j.l||{})) lists.set(x.id, x); }));
+  return {env, items, lists, touched:new Map(), today: localDate(env.TZ, 0), any: Object.keys(idx).length>0};
+}
+const touch = (ctx, rec, kind) => { ctx.touched.set(rec.id, {rec, kind}); (kind==='items' ? ctx.items : ctx.lists).set(rec.id, rec); };
+async function saveShared(ctx){
+  if (!ctx.touched.size) return;
+  const now = Date.now(), byPart = new Map();
+  for (const {rec, kind} of ctx.touched.values()){ const b = syncPart(rec.id); if (!byPart.has(b)) byPart.set(b, []); byPart.get(b).push({rec, kind}); }
+  for (const [b, recs] of byPart){
+    const bucket = JSON.parse(await ctx.env.INBOX.get('sync:b'+b) || '{"i":{},"l":{},"s":0}');
+    for (const {rec, kind} of recs){ delete rec.ph; delete rec.base; rec.updatedAt = now; rec._s = now; bucket[kind==='items'?'i':'l'][rec.id] = rec; }
+    bucket.s = now; await ctx.env.INBOX.put('sync:b'+b, JSON.stringify(bucket));
+  }
+  const idx = JSON.parse(await ctx.env.INBOX.get('sync:index') || '{}'); for (const b of byPart.keys()) idx[b] = now;
+  await ctx.env.INBOX.put('sync:index', JSON.stringify(idx));
+  ctx.touched.clear();
+}
+
+const liveItems = ctx => [...ctx.items.values()].filter(i => !i.deleted && !i.wiped);
+const stdLists = ctx => [...ctx.lists.values()].filter(l => !l.deleted && !l.kind).sort((a,b)=>(a.order||0)-(b.order||0));
+const groups = ctx => [...ctx.lists.values()].filter(l => !l.deleted && l.kind==='group').sort((a,b)=>(a.name==='From Paperless')-(b.name==='From Paperless') || (a.order||0)-(b.order||0));
+const projects = ctx => [...ctx.lists.values()].filter(l => !l.deleted && l.kind==='daysec');
+const inC = (ctx, c, done=false) => liveItems(ctx).filter(i => i.container===c && !!i.done===done).sort((a,b) => done ? (b.doneAt||0)-(a.doneAt||0) : (a.order||0)-(b.order||0));
+
+function where(ctx, c){
+  if (c==='unfiled') return 'Not Yet Filed';
+  const p = c.split(':');
+  if (p[0]==='day') return `${secName(p[2])} · ${dayLabel(ctx,p[1])} (${p[1]})`;
+  if (p[0]==='sec'){ const d = ctx.lists.get(p[1]); return d ? `Project "${d.name}" · ${dayLabel(ctx,d.date)} (${d.date})` : 'a deleted project'; }
+  const l = ctx.lists.get(p[1]); if (!l) return 'a missing list';
+  const g = l.groupId && ctx.lists.get(l.groupId); return `List "${l.name}"${g && !g.deleted ? ` (in ${g.name})` : ''}`;
+}
+function line(ctx, it, showWhere){
+  if (it.divider) return `  —— ${it.title} ——  #${short(it.id)}`;
+  let s = `- ${it.done ? '[done] ' : ''}${it.title}  #${short(it.id)}`;
+  const tags = [];
+  if (showWhere) tags.push(where(ctx, it.container));
+  if (it.forDay) tags.push(`for ${dayLabel(ctx, it.forDay)}`);
+  if (it.calKey) tags.push('from a calendar');
+  if (it.linkOf) tags.push('linked copy');
+  if (it.photos?.length) tags.push(`${it.photos.length} photo(s)`);
+  if (it.links?.length) tags.push(it.links.map(l=>l.label||l.url).join(', '));
+  if (tags.length) s += `  (${tags.join('; ')})`;
+  if (it.notes) s += '\n    ' + String(it.notes).split(/\r?\n/).filter(Boolean).join('\n    ');
+  return s;
+}
+
+function findItems(ctx, ids){
+  ids = (Array.isArray(ids) ? ids : [ids]).map(x => String(x||'').replace(/^#/,'').trim()).filter(Boolean);
+  if (!ids.length) fail('Give the id(s) of the activities, as shown after # when they are listed.');
+  const all = [...ctx.items.values()];
+  return ids.map(q => { const k = q.replace(/-/g,'').toLowerCase();
+    const hits = all.filter(i => i.id===q || i.id.replace(/-/g,'').toLowerCase().startsWith(k));
+    if (!hits.length) fail(`No activity has the id #${q}. List them again to get current ids.`);
+    if (hits.length>1) fail(`#${q} matches more than one activity; use more of the id.`);
+    return hits[0]; });
+}
+function pick(arr, name, what, show){
+  const q = norm(name); if (!q) fail(`Say which ${what}.`);
+  let hit = arr.filter(x => norm(x.name)===q);
+  if (!hit.length) hit = arr.filter(x => norm(x.name).includes(q) || (q.length>3 && q.includes(norm(x.name))));
+  if (hit.length===1) return hit[0];
+  if (!hit.length) fail(`There's no ${what} called "${name}". ${show ? show() : ''}`);
+  if (new Set(hit.map(x=>x.name)).size===1) return hit[0];
+  fail(`"${name}" matches several ${what}s: ${hit.slice(0,12).map(x=>x.name).join(', ')}. Which one?`);
+}
+const findList = (ctx, name) => pick(stdLists(ctx), name, 'list', () => `Lists include: ${stdLists(ctx).slice(0,40).map(l=>l.name).join(', ')}.`);
+const findGroup = (ctx, name) => pick(groups(ctx), name, 'list section', () => `Sections: ${groups(ctx).map(g=>g.name).join(', ')}.`);
+// A project lives on one day at a time (it moves to each new day), so by name it means its newest day.
+function findProject(ctx, name){
+  const all = projects(ctx), p = pick(all, name, 'project', () => `Current projects: ${[...new Set(all.filter(x=>x.date>=ctx.today).map(x=>x.name))].join(', ') || 'none'}.`);
+  return all.filter(x => x.name===p.name).sort((a,b)=>b.date.localeCompare(a.date))[0];
+}
+function secKey(word){ const q = norm(word).replace(/ to do$/,' want to do'); const s = SECS.find(x => x.key===q || x.re.test(norm(word)) || norm(x.name)===norm(word)); if (!s) fail(`"${word}" isn't a day section. Use one of: ${SECS.map(x=>x.name).join(', ')}.`); return s.key; }
+
+// Where something goes: a day section, a project, a list, or Not Yet Filed
+function destination(ctx, a){
+  const n = [a.list, a.project, a.not_yet_filed].filter(Boolean).length;
+  if (n>1) fail('Choose only one place: a list, a project, or Not Yet Filed (with a date and section for a day).');
+  if (a.not_yet_filed) return {c:'unfiled', forDay: a.date ? resolveDate(ctx, a.date) : null};
+  if (a.project){ const p = findProject(ctx, a.project); return {c:'sec:'+p.id}; }
+  if (a.list){
+    const q = norm(a.list);
+    if (/^not yet filed|unfiled|inbox$/.test(q)) return {c:'unfiled', forDay: a.date ? resolveDate(ctx, a.date) : null};
+    if (SECS.some(s=>s.re.test(q) || norm(s.name)===q)) return {c:`day:${resolveDate(ctx, a.date)}:${secKey(a.list)}`};
+    const proj = projects(ctx).find(p => norm(p.name)===q); if (proj && !stdLists(ctx).some(l=>norm(l.name)===q)) return {c:'sec:'+findProject(ctx, proj.name).id};
+    const l = findList(ctx, a.list); if (l.mirror) fail(`"${l.name}" is a read-only copy of AnyList; change it in AnyList.`);
+    return {c:'list:'+l.id};
+  }
+  return {c:`day:${resolveDate(ctx, a.date)}:${a.section ? secKey(a.section) : 'must'}`};
+}
+// Put an activity at the end of a place (timed Day Plan activities go in time order), renumbering as needed.
+function place(ctx, it, c, atEnd){
+  const others = inC(ctx, c).filter(x => x.id!==it.id);
+  let k = others.length; const t = !atEnd && parseTime(it.title);
+  if (t){ let last = -1; k = -1;
+    for (let j=0;j<others.length;j++){ if (/^all day\b/i.test(others[j].title)){ last = j; continue; } const o = parseTime(others[j].title); if (!o) continue; if (o.mins > t.mins){ k = j; break; } last = j; }
+    if (k<0) k = last+1; }
+  others.splice(k, 0, it); it.container = c;
+  others.forEach((x, j) => { if (x.order!==j || x===it){ x.order = j; touch(ctx, x, 'items'); } });
+}
+function checkWritable(ctx, it){ const p = it.container.split(':'); if (p[0]==='list' && ctx.lists.get(p[1])?.mirror) fail(`"${it.title}" is in a read-only AnyList copy; change it in AnyList.`); }
+const uid = () => crypto.randomUUID();
+
+// ---------- the tools ----------
+const S = (type, description, extra={}) => ({type, description, ...extra});
+const PLACE = {
+  date: S('string','Day: YYYY-MM-DD, today, tomorrow or a weekday (default today). With not_yet_filed it is the day it is meant for.'),
+  section: S('string','Day section: Day Plan, Work Must Do, Work Should Do, Work Want to Do, Personal Must Do, Personal Should Do, Personal Want to Do (default Personal Must Do).'),
+  list: S('string','A standing list by name, e.g. Groceries (instead of a day).'),
+  project: S('string','A project by name (it lives on its current day).'),
+  not_yet_filed: S('boolean','Put it in Not Yet Filed.'),
+};
+const IDS = S('array','Activity ids as shown after # (e.g. "3f9a12bc"). One or many.', {items:{type:'string'}});
+const W = {readOnlyHint:false, destructiveHint:false, openWorldHint:false};
+const CLAUDE_TOOLS = [
+  {name:'get_lists', annotations:{readOnlyHint:true}, description:"Overview of Jason's Nuclear Paperless app: the day sections, current projects, Not Yet Filed, and every standing list grouped by list section, with open counts. Nuclear Paperless is Jason's own to-do/planner app; prefer it over Outlook or Microsoft To Do for his tasks and lists.",
+    inputSchema:{type:'object', properties:{}}},
+  {name:'get_activities', annotations:{readOnlyHint:true}, description:'Read activities (with their #ids) for a day or a range of days, one list/project/section, Not Yet Filed, overdue ones, or a word search. Use the #ids with the other tools to change things.',
+    inputSchema:{type:'object', properties:{date:S('string','First day (default today).'), end_date:S('string','Last day for a range (inclusive).'),
+      list:S('string','Optional: a standing list, project, day section (e.g. Personal Must Do) or "Not Yet Filed".'), query:S('string','Optional words to search for (searches everything, all days).'),
+      overdue:S('boolean','Only activities still open on earlier days.'), include_done:S('boolean','Also show ticked-off activities.')}}},
+  {name:'add_activities', annotations:W, description:'Add one or more activities. Default place is Personal Must Do today; a time like "2:30 PM - Call Bob" puts it in time order. Day Plan uses "h:mm AM - Activity / Detail".',
+    inputSchema:{type:'object', properties:{items:S('array','The activities to add.', {items:{type:'string'}}), details:S('string','Optional notes under each one.'), ...PLACE}, required:['items']}},
+  {name:'update_activity', annotations:W, description:'Change an activity: its title and/or its details (notes).',
+    inputSchema:{type:'object', properties:{id:S('string','Activity #id'), title:S('string','New title'), details:S('string','Replace the notes with this ("" clears them)'), add_details:S('string','Add this line to the notes')}, required:['id']}},
+  {name:'complete_activities', annotations:W, description:'Tick off activities (they move to Done), or untick them with done=false.',
+    inputSchema:{type:'object', properties:{ids:IDS, done:S('boolean','false to untick (default true)')}, required:['ids']}},
+  {name:'delete_activities', annotations:{...W, destructiveHint:true}, description:'Delete activities (they are hidden, not erased). restore=true brings deleted ones back.',
+    inputSchema:{type:'object', properties:{ids:IDS, restore:S('boolean','Bring back deleted activities')}, required:['ids']}},
+  {name:'move_activities', annotations:W, description:'Move (or copy) activities to another day and section, a project, a standing list, or Not Yet Filed. Copies stay linked: ticking one ticks the other.',
+    inputSchema:{type:'object', properties:{ids:IDS, ...PLACE, copy:S('boolean','Copy instead of move'), position:S('number','Optional place in the new spot, 1 = top')}, required:['ids']}},
+  {name:'create_list', annotations:W, description:'Create a standing list, optionally inside a list section.',
+    inputSchema:{type:'object', properties:{name:S('string','List name'), section:S('string','List section to put it in (e.g. My lists)'), items:S('array','Optional starting items', {items:{type:'string'}})}, required:['name']}},
+  {name:'update_list', annotations:W, description:'Rename a standing list, move it into another list section, and/or change its position in that section.',
+    inputSchema:{type:'object', properties:{list:S('string','The list'), new_name:S('string','New name'), section:S('string','Move it into this list section'), position:S('number','1 = top of its section')}, required:['list']}},
+  {name:'delete_list', annotations:{...W, destructiveHint:true}, description:'Delete a standing list (hidden, not erased; restore=true brings it back).',
+    inputSchema:{type:'object', properties:{list:S('string','The list'), restore:S('boolean','Bring back a deleted list')}, required:['list']}},
+  {name:'manage_list_section', annotations:W, description:'Create, rename, reorder or delete a list section (the headings that group standing lists, like My lists). Deleting moves its lists out to no section.',
+    inputSchema:{type:'object', properties:{action:S('string','create, rename, move or delete', {enum:['create','rename','move','delete']}), section:S('string','The section (or new name for create)'), new_name:S('string','For rename'), position:S('number','For move: 1 = top')}, required:['action','section']}},
+  {name:'manage_project', annotations:W, description:'Create, rename, move to another day, or delete a project (a section on a day that carries forward each day until deleted).',
+    inputSchema:{type:'object', properties:{action:S('string','create, rename, move or delete', {enum:['create','rename','move','delete']}), project:S('string','Project name'), new_name:S('string','For rename'), date:S('string','Day for create or move (default today)')}, required:['action','project']}},
+];
+
+const T = {};
+T.get_lists = ctx => {
+  const out = ['Day sections (every day has these): ' + SECS.map(s=>s.name).join(', ') + '.'];
+  const t = ctx.today, cnt = c => inC(ctx, c).length;
+  const today = SECS.map(s => `${s.name} ${cnt(`day:${t}:${s.key}`)}`).join(', '); out.push(`Open today: ${today}.`);
+  const pr = projects(ctx).filter(p => p.date>=t).sort((a,b)=>a.date.localeCompare(b.date));
+  out.push(pr.length ? 'Projects: ' + pr.map(p => `${p.name} (${dayLabel(ctx,p.date)}, ${cnt('sec:'+p.id)} open)`).join(', ') + '.' : 'Projects: none.');
+  out.push(`Not Yet Filed: ${cnt('unfiled')} open.`);
+  const gs = groups(ctx), ls = stdLists(ctx);
+  for (const g of [...gs, {id:null, name:'Not in a section'}]){
+    const mine = ls.filter(l => g.id ? l.groupId===g.id : !gs.some(x=>x.id===l.groupId)); if (!mine.length && !g.id) continue;
+    out.push('', `${g.name}${g.id ? ' (list section)' : ''}:`);
+    out.push(...(mine.length ? mine.map(l => `- ${l.name}: ${cnt('list:'+l.id)} open${l.mirror ? ' (read-only AnyList copy)' : ''}`) : ['  (empty)']));
+  }
+  return out.join('\n');
+};
+T.get_activities = (ctx, a) => {
+  const done = !!a.include_done, show = arr => arr.flatMap(it => [line(ctx, it, true)]);
+  if (a.query){
+    const words = norm(a.query).split(' ').filter(Boolean);
+    const hits = liveItems(ctx).filter(i => (done || !i.done) && words.every(w => `${i.title} ${i.notes||''}`.toLowerCase().includes(w)))
+      .sort((x,y)=>String(x.container).localeCompare(String(y.container)) || (x.order||0)-(y.order||0)).slice(0,150);
+    return hits.length ? `${hits.length} found:\n` + show(hits).join('\n') : 'Nothing matches.';
+  }
+  if (a.overdue){
+    const hits = liveItems(ctx).filter(i => !i.done && !i.divider && /^day:/.test(i.container) && i.container.split(':')[1] < ctx.today && !(i.container.endsWith(':plan')))
+      .sort((x,y)=>x.container.localeCompare(y.container));
+    return hits.length ? `${hits.length} overdue:\n` + show(hits).join('\n') : 'Nothing is overdue.';
+  }
+  const block = c => { const o = inC(ctx, c), d = done ? inC(ctx, c, true) : []; return [...o, ...d].map(it => line(ctx, it)); };
+  if (a.list){
+    const dst = destination(ctx, {list:a.list, date:a.date});
+    if (dst.c.startsWith('day:') && a.end_date){ /* a section over several days: fall through below */ }
+    else { const rows = block(dst.c); return `${where(ctx, dst.c)}: ${rows.length ? '\n' + rows.join('\n') : 'nothing here.'}`; }
+  }
+  const from = resolveDate(ctx, a.date), to = a.end_date ? resolveDate(ctx, a.end_date) : from, out = [];
+  const only = a.list ? secKey(a.list) : null;
+  for (let d = from, n = 0; d <= to && n < 62; d = addDaysStr(d,1), n++){
+    const parts = [];
+    for (const s of SECS){ if (only && s.key!==only) continue; const rows = block(`day:${d}:${s.key}`); if (rows.length) parts.push(`${s.name}:`, ...rows); }
+    if (!only) for (const p of projects(ctx).filter(p=>p.date===d).sort((x,y)=>(x.order||0)-(y.order||0))){ const rows = block('sec:'+p.id); parts.push(`Project "${p.name}":`, ...(rows.length ? rows : ['  (empty)'])); }
+    out.push(`## ${dayLabel(ctx,d)} (${d})`, ...(parts.length ? parts : ['Nothing open.']), '');
+  }
+  if (!only && from<=ctx.today && to>=ctx.today){ const nyf = inC(ctx,'unfiled'); if (nyf.length) out.push('Not Yet Filed:', ...nyf.map(it=>line(ctx,it))); }
+  return out.join('\n').trim();
+};
+T.add_activities = (ctx, a) => {
+  const texts = (Array.isArray(a.items) ? a.items : [a.items]).map(x=>String(x||'').trim()).filter(Boolean);
+  if (!texts.length) fail('Say what to add.');
+  const dst = destination(ctx, a), made = [];
+  for (const text of texts){
+    const it = {id:uid(), container:dst.c, title:tidyTitle(text, dst.c), notes:a.details||'', photos:[], links:[], order:0, done:false, doneAt:null, createdAt:Date.now(), from:'Claude', ...(dst.forDay?{forDay:dst.forDay}:{})};
+    place(ctx, it, dst.c); made.push(it);
+  }
+  return `Added to ${where(ctx, dst.c)}:\n` + made.map(it => line(ctx, it)).join('\n');
+};
+T.update_activity = (ctx, a) => {
+  const [it] = findItems(ctx, a.id); checkWritable(ctx, it);
+  if (a.title==null && a.details==null && !a.add_details) fail('Say what to change: title, details or add_details.');
+  if (a.title!=null){ if (!String(a.title).trim()) fail('The title cannot be empty.'); it.title = tidyTitle(a.title, it.container); }
+  if (a.details!=null) it.notes = String(a.details);
+  if (a.add_details) it.notes = [it.notes, String(a.add_details)].filter(Boolean).join('\n');
+  if (it.calKey) it.userEdited = true; // the calendar won't overwrite your change
+  if (it.repId) it.edited = true;
+  touch(ctx, it, 'items'); return 'Changed:\n' + line(ctx, it, true);
+};
+T.complete_activities = (ctx, a) => {
+  const its = findItems(ctx, a.ids), done = a.done !== false, out = [];
+  for (const it of its){ checkWritable(ctx, it); if (it.deleted) fail(`#${short(it.id)} is deleted; restore it first.`);
+    const group = [it, ...liveItems(ctx).filter(x => x.id!==it.id && ((it.linkOf && (x.id===it.linkOf || x.linkOf===it.linkOf)) || x.linkOf===it.id))]; // linked copies tick together
+    for (const x of group){ if (!!x.done===done) continue; x.done = done;
+      if (done){ x.doneAt = Date.now(); } else { x.doneAt = null; if (x.autoDone){ x.keepOpen = true; x.autoDone = false; } x.order = inC(ctx, x.container).length; }
+      touch(ctx, x, 'items'); }
+    out.push(line(ctx, it, true)); }
+  return `${done ? 'Ticked off' : 'Unticked'}:\n` + out.join('\n');
+};
+T.delete_activities = (ctx, a) => {
+  const its = findItems(ctx, a.ids), restore = !!a.restore;
+  for (const it of its){ checkWritable(ctx, it); it.deleted = !restore; if (restore) delete it.wiped; touch(ctx, it, 'items'); }
+  return `${restore ? 'Brought back' : 'Deleted (can be brought back with restore)'}:\n` + its.map(it => `- ${it.title}  #${short(it.id)}  (${where(ctx, it.container)})`).join('\n');
+};
+T.move_activities = (ctx, a) => {
+  const its = findItems(ctx, a.ids), dst = destination(ctx, a), out = [];
+  for (const it of its){ checkWritable(ctx, it); if (it.deleted) fail(`#${short(it.id)} is deleted; restore it first.`); }
+  let pos = a.position ? Math.max(0, Math.floor(a.position)-1) : null;
+  for (const it of its){
+    let x = it;
+    if (a.copy){ x = {id:uid(), container:dst.c, title:it.title, notes:it.notes||'', photos:[...(it.photos||[])], links:(it.links||[]).map(l=>({...l})), order:0, done:false, doneAt:null, createdAt:Date.now(), linkOf: it.linkOf || it.id}; }
+    else if (x.container===dst.c && pos==null){ out.push(`- ${x.title} was already there`); continue; }
+    if (dst.forDay) x.forDay = dst.forDay; else delete x.forDay;
+    if (x.calKey && x.container.split(':')[1] !== dst.c.split(':')[1]) x.userEdited = true;
+    const from = x.container;
+    if (pos!=null){ const others = inC(ctx, dst.c).filter(o => o.id!==x.id); others.splice(Math.min(pos, others.length), 0, x); x.container = dst.c; others.forEach((o,j)=>{ if (o.order!==j || o===x){ o.order = j; touch(ctx, o, 'items'); } }); pos++; }
+    else place(ctx, x, dst.c, !parseTime(x.title));
+    if (!a.copy && from!==dst.c) inC(ctx, from).forEach((o,j)=>{ if (o.order!==j){ o.order = j; touch(ctx, o, 'items'); } });
+    out.push(line(ctx, x));
+  }
+  return `${a.copy ? 'Copied' : 'Moved'} to ${where(ctx, dst.c)}:\n` + out.join('\n');
+};
+const reorder = (ctx, arr, rec, position) => { const rest = arr.filter(x => x.id!==rec.id); rest.splice(position==null ? rest.length : Math.max(0, Math.min(rest.length, Math.floor(position)-1)), 0, rec); rest.forEach((x,j)=>{ if (x.order!==j || x===rec){ x.order = j; touch(ctx, x, 'lists'); } }); };
+T.create_list = (ctx, a) => {
+  const name = String(a.name||'').trim(); if (!name) fail('Give the list a name.');
+  if (stdLists(ctx).some(l => norm(l.name)===norm(name))) fail(`There's already a list called "${name}".`);
+  const g = a.section ? findGroup(ctx, a.section) : null;
+  const l = {id:uid(), name, icon:'list', order:0, createdAt:Date.now(), ...(g?{groupId:g.id}:{})};
+  reorder(ctx, stdLists(ctx).filter(x => (x.groupId||null)===(l.groupId||null)), l, null);
+  const texts = (a.items||[]).map(x=>String(x||'').trim()).filter(Boolean);
+  texts.forEach((t,k) => touch(ctx, {id:uid(), container:'list:'+l.id, title:t, notes:'', photos:[], links:[], order:k, done:false, doneAt:null, createdAt:Date.now(), from:'Claude'}, 'items'));
+  return `Created the list "${name}"${g ? ` in ${g.name}` : ''}${texts.length ? ` with ${texts.length} item(s)` : ''}.`;
+};
+T.update_list = (ctx, a) => {
+  const l = findList(ctx, a.list), said = [];
+  if (a.new_name){ const n = String(a.new_name).trim(); if (!n) fail('The new name is empty.'); said.push(`renamed "${l.name}" to "${n}"`); l.name = n; touch(ctx, l, 'lists'); }
+  if (a.section){ const g = findGroup(ctx, a.section); l.groupId = g.id; reorder(ctx, stdLists(ctx).filter(x => x.groupId===g.id), l, a.position); said.push(`moved it into ${g.name}`); }
+  else if (a.position){ reorder(ctx, stdLists(ctx).filter(x => (x.groupId||null)===(l.groupId||null)), l, a.position); said.push(`moved it to position ${a.position}`); }
+  if (!said.length) fail('Say what to change: new_name, section or position.');
+  return `Done: ${said.join(', ')}.`;
+};
+T.delete_list = (ctx, a) => {
+  if (a.restore){ const l = pick([...ctx.lists.values()].filter(x=>x.deleted && !x.kind), a.list, 'deleted list'); l.deleted = false; touch(ctx, l, 'lists'); return `Brought back "${l.name}".`; }
+  const l = findList(ctx, a.list); if (l.mirror) fail(`"${l.name}" is the AnyList copy; turn it off in the app's settings instead.`);
+  l.deleted = true; touch(ctx, l, 'lists'); return `Deleted the list "${l.name}" (${inC(ctx,'list:'+l.id).length} open items). It can be brought back with restore.`;
+};
+T.manage_list_section = (ctx, a) => {
+  const act = String(a.action||'').toLowerCase();
+  if (act==='create'){ const name = String(a.section||'').trim(); if (!name) fail('Give the section a name.');
+    if (groups(ctx).some(g => norm(g.name)===norm(name))) fail(`There's already a section called "${name}".`);
+    const g = {id:uid(), kind:'group', name, order:0, createdAt:Date.now()};
+    const gs = groups(ctx), fp = gs.findIndex(x=>x.name==='From Paperless'); gs.splice(fp<0 ? gs.length : fp, 0, g); gs.forEach((x,j)=>{ if (x.order!==j || x===g){ x.order = j; touch(ctx, x, 'lists'); } });
+    return `Created the list section "${name}".`; }
+  const g = findGroup(ctx, a.section);
+  if (act==='rename'){ const n = String(a.new_name||'').trim(); if (!n) fail('Give the new name.'); const old = g.name; g.name = n; touch(ctx, g, 'lists'); return `Renamed "${old}" to "${n}".`; }
+  if (act==='move'){ if (!a.position) fail('Give the position (1 = top).'); reorder(ctx, groups(ctx), g, a.position); return `Moved "${g.name}" to position ${a.position}.`; }
+  if (act==='delete'){ const ls = stdLists(ctx).filter(l => l.groupId===g.id); for (const l of ls){ delete l.groupId; touch(ctx, l, 'lists'); }
+    g.deleted = true; touch(ctx, g, 'lists'); return `Deleted the section "${g.name}"${ls.length ? `; its ${ls.length} list(s) are now outside any section` : ''}.`; }
+  fail('action must be create, rename, move or delete.');
+};
+T.manage_project = (ctx, a) => {
+  const act = String(a.action||'').toLowerCase();
+  if (act==='create'){ const name = String(a.project||'').trim(); if (!name) fail('Give the project a name.'); const date = resolveDate(ctx, a.date);
+    if (projects(ctx).some(p => p.date===date && norm(p.name)===norm(name))) fail(`"${name}" is already on ${dayLabel(ctx,date)}.`);
+    const p = {id:uid(), kind:'daysec', name, icon:'folder', date, order:projects(ctx).filter(x=>x.date===date).length, createdAt:Date.now()}; touch(ctx, p, 'lists');
+    return `Created the project "${name}" on ${dayLabel(ctx,date)}. It carries forward each day until deleted.`; }
+  const p = findProject(ctx, a.project);
+  if (act==='rename'){ const n = String(a.new_name||'').trim(); if (!n) fail('Give the new name.'); const old = p.name; p.name = n; touch(ctx, p, 'lists'); return `Renamed project "${old}" to "${n}".`; }
+  if (act==='move'){ const date = resolveDate(ctx, a.date); p.date = date; p.order = projects(ctx).filter(x=>x.date===date && x.id!==p.id).length; touch(ctx, p, 'lists'); return `Moved project "${p.name}" to ${dayLabel(ctx,date)}.`; }
+  if (act==='delete'){ const its = liveItems(ctx).filter(i => i.container==='sec:'+p.id); for (const it of its){ it.deleted = true; touch(ctx, it, 'items'); }
+    p.deleted = true; touch(ctx, p, 'lists'); return `Deleted project "${p.name}" and its ${its.length} activit${its.length===1?'y':'ies'}.`; }
+  fail('action must be create, rename, move or delete.');
+};
+
+const CLAUDE_HINT = "Nuclear Paperless is Jason's own to-do and planner app and his main to-do list: use it (not Outlook or Microsoft To Do) for his tasks, reminders, lists and daily plan. You can read, add, change, tick off, delete (restorable), move and copy activities, and create, rename, move and delete lists, list sections and projects. Read first to get the #ids, then act. Each day has Day Plan, Work Must/Should/Want to Do and Personal Must/Should/Want to Do, plus projects; standing lists are grouped in list sections; Not Yet Filed holds items still to be sorted.";
+async function runClaudeTool(env, name, args){
+  const ctx = await loadShared(env);
+  if (!ctx.any) return {text:'Your lists are not in the shared copy yet. Open Nuclear Paperless on the phone or PC once while online, then try again.', error:true};
+  try { const text = T[name](ctx, args||{}); await saveShared(ctx);
+    return {text: text + (name.startsWith('get_') ? `\n\n(Today is ${new Date(ctx.today+'T12:00:00Z').toLocaleDateString('en-CA',{weekday:'long', timeZone:'UTC'})} ${ctx.today}.)` : '\n\nThis shows on Jason\'s phone and PC within about a minute while the app is open.')}; }
+  catch(e){ if (e.user) return {text:e.message, error:true}; throw e; }
+}
+
 async function mcp(req, env){
   const msg = await req.json().catch(()=>null);
   if (!msg) return json({jsonrpc:'2.0', id:null, error:{code:-32700, message:'Parse error'}}, 400);
   const reply = async m => {
     if (m.id === undefined) return null; // notification
     if (m.method === 'initialize') return {jsonrpc:'2.0', id:m.id, result:{protocolVersion: m.params?.protocolVersion || '2025-06-18',
-      capabilities:{tools:{}}, serverInfo:{name:'nuclear-paperless-inbox', version:'1.0.0'}}};
+      capabilities:{tools:{}}, serverInfo:{name:'nuclear-paperless-inbox', version:'2.0.0'}, instructions: CLAUDE_HINT}};
     if (m.method === 'ping') return {jsonrpc:'2.0', id:m.id, result:{}};
-    if (m.method === 'tools/list') return {jsonrpc:'2.0', id:m.id, result:{tools:[TOOL, READ_TOOL]}};
+    if (m.method === 'tools/list') return {jsonrpc:'2.0', id:m.id, result:{tools:CLAUDE_TOOLS}};
+    if (m.method === 'tools/call' && T[m.params?.name]){ const r = await runClaudeTool(env, m.params.name, m.params.arguments);
+      return {jsonrpc:'2.0', id:m.id, result:{content:[{type:'text', text:r.text}], isError: !!r.error}}; }
     if (m.method === 'tools/call' && m.params?.name === READ_TOOL.name){
       const a = m.params.arguments || {}; const snap = JSON.parse(await env.INBOX.get('snapshot') || 'null');
       return {jsonrpc:'2.0', id:m.id, result:{content:[{type:'text', text: speak(snap, a.day, a.list) + (snap?.at ? ` (as of ${snap.at})` : '')}]}};
