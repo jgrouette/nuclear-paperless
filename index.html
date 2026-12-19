@@ -75,7 +75,7 @@ aside.side{display:none}
 .addproj{width:100%;border-top:1px solid var(--line);color:var(--muted);text-align:left}
 .sub-head .iconbtn{margin-left:2px}.sub-head .iconbtn svg.i{width:16px;height:16px}
 .gsub{border-top:1px solid var(--line)}
-.sub-head{display:flex;align-items:center;gap:8px;padding:9px 14px 5px;font-size:14px;font-weight:700;color:color-mix(in srgb,var(--pc) 55%,var(--muted));user-select:none;cursor:pointer}
+.sub-head{display:flex;align-items:center;gap:8px;padding:10px 14px 6px;font-size:16px;font-weight:700;color:color-mix(in srgb,var(--pc) 55%,var(--muted));user-select:none;cursor:pointer}
 .sub-head .sd{width:8px;height:8px;border-radius:50%;background:var(--pc)}
 .sub-head .n{margin-left:auto;font-weight:600}
 .sub-head svg.i{width:16px;height:16px;color:var(--muted)}
@@ -133,7 +133,7 @@ aside.side{display:none}
 .item.flash{animation:flash 1.6s ease}
 @keyframes flash{0%,40%{background:var(--accent-soft)}100%{background:var(--card)}}
 .qs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.qg{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;margin-right:8px}.qg i{font-style:normal;font-size:12.5px;font-weight:600;color:var(--muted);}
+.qg{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;margin-right:8px}.qg i{font-style:normal;font-size:13px;font-weight:600;color:var(--muted);}
 .qs button{font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);background:var(--accent-soft)}
 .item{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;position:relative}
 .item .body{cursor:grab}
@@ -685,7 +685,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 46)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 47)</p>
   </main>`;
 }
 
@@ -2136,7 +2136,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v46';
+const APP_BUILD = 'nuclear-paperless-v47';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
