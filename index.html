@@ -67,6 +67,20 @@ aside.side{display:none}
 .nav-item .dot{width:7px;height:7px;border-radius:50%;background:var(--accent2)}
 .nav-item.add{color:var(--muted);font-size:14px;border-top:0;padding:7px 10px}
 .nav-item.add:hover{color:var(--accent)}
+.daystrip{display:flex;gap:6px;overflow-x:auto;padding:2px 12px 8px;scrollbar-width:none;position:sticky;top:calc(var(--safe-t) + 58px);z-index:4;background:var(--bg)}
+.daystrip::-webkit-scrollbar{display:none}
+.dchip{flex:none;min-width:46px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--muted)}
+.dchip .d{font-size:17px;font-weight:700;color:var(--text)}
+.dchip .c{font-size:10.5px;color:var(--accent);font-weight:700;min-height:13px}
+.dchip.today{border-color:var(--accent2)}
+.dchip.on{background:var(--accent);border-color:var(--accent);color:#fff}.dchip.on .d,.dchip.on .c{color:#fff}
+.dchip.nav{min-width:38px;justify-content:center}
+@media (min-width:1200px){
+  main.dayview{max-width:none;padding-left:20px;padding-right:20px}
+  .daygrid{columns:360px auto;column-gap:14px}
+  .daygrid>.section{break-inside:avoid;margin:0 0 14px;display:inline-block;width:100%}
+  main.dayview .addsec{max-width:520px;margin-left:auto;margin-right:auto}
+}
 .daynum{width:28px;text-align:center;font-weight:650}
 .wk{display:flex;align-items:center;gap:4px;padding:0 4px 4px}
 .wk .note{flex:1;text-align:center}
@@ -382,6 +396,8 @@ function render(){
   for (const [c,v] of Object.entries(drafts)){ const el = $app.querySelector(`[data-addfor="${c}"]`); if (el) el.value = v; }
   if (keepFocus){ const el = $app.querySelector(`[data-addfor="${keepFocus}"]`); if (el) el.focus(); }
   hydratePhotos($app);
+  const strip = document.getElementById('daystrip'), on = strip && strip.querySelector('.dchip.on');
+  if (on) strip.scrollLeft = on.offsetLeft - strip.clientWidth/2 + on.offsetWidth/2;
   const accEl = document.getElementById('accounts'); if (accEl) renderAccountsInto(accEl);
 }
 
@@ -391,7 +407,7 @@ function renderDay(){
     <button class="iconbtn" data-act="day" data-n="-1" aria-label="Previous day">${ic('left')}</button>
     <h1>${esc(relDay(d))}<span class="sub">${esc(fmtDay(d))}</span></h1>
     <button class="iconbtn" data-act="day" data-n="1" aria-label="Next day">${ic('right')}</button>
-  </header><main>`;
+  </header>${WIDE.matches ? '' : dayStrip()}<main class="dayview">`;
   if (!isToday) out += `<div class="row" style="justify-content:center;margin:4px 0"><button class="pill" data-act="today">Jump to today</button></div>`;
   if (fridayDue && isToday) out += `<section class="section" style="padding:14px;border-color:var(--accent)"><div class="row"><span style="color:var(--accent)">${ic('cal')}</span><b style="flex:1">It's Friday: load next week's calendar</b></div>
     <p class="note" style="margin:6px 0 10px">Bring next week's Outlook and Gmail events into Day Plan.</p>
@@ -400,15 +416,29 @@ function renderDay(){
   const all = [...SECTIONS.map(x=>dayC(d,x.key)), ...daySections(d).map(x=>'sec:'+x.id), 'unfiled'].map(colKey);
   const allCol = all.every(k=>S.collapsed.has(k));
   out += `<div class="row" style="justify-content:flex-end;margin:2px 2px -4px"><button class="pill" data-act="collapseall">${allCol?'Expand all':'Collapse all'}</button></div>`;
+  out += `<div class="daygrid">`;
   for (const s of SECTIONS) out += renderSection(dayC(d,s.key), s.name, s.icon);
   for (const ds of daySections(d)) out += renderSection('sec:'+ds.id, ds.name, ds.icon||'briefcase',
     `<button class="iconbtn" style="width:30px;height:30px" data-act="secmenu" data-id="${ds.id}" aria-label="Section options">${ic('dots')}</button>`);
   out += renderSection('unfiled', 'Not Yet Filed', 'inbox').replace('<section class="section"','<section class="section unfiled"')
     .replace(/<label class="add">[\s\S]*?<\/label>/, `<p class="note" style="margin:4px 12px 10px">${unfiled?'Tap where each one goes, or drag it into a list above.':'Empty. Siri additions and unfinished activities from earlier days land here.'}</p>`);
-  out += `<button class="addsec" data-act="newdaysec">${ic('plus')}<span>Add section (e.g. a project)</span></button>`;
+  out += `</div><button class="addsec" data-act="newdaysec">${ic('plus')}<span>Add section (e.g. a project)</span></button>`;
   return out + '</main>';
 }
 
+// Phone: a row of day buttons under the date, so you can hop between days with one tap.
+function dayStrip(){
+  const t = today(), wk = S.week||0, days = weekDays(wk);
+  if (!wk){ const nx = weekDays(1); if (S.nextLoaded === nx[0] || nx.some(d=>openCount(d))) days.push(...nx); }
+  const chip = d => { const dt = parseYmd(d), n = openCount(d);
+    return `<button class="dchip ${d===S.date?'on':''} ${d===t?'today':''}" data-act="goday" data-d="${d}">
+      <span class="w">${esc(dt.toLocaleDateString(undefined,{weekday:'short'}))}</span><span class="d">${dt.getDate()}</span><span class="c">${n||''}</span></button>`; };
+  return `<div class="daystrip" id="daystrip">
+    <button class="dchip nav" data-act="week" data-n="-1" aria-label="Previous week">${ic('left')}</button>
+    ${days.map(chip).join('')}
+    <button class="dchip nav" data-act="week" data-n="1" aria-label="Next week">${ic('right')}</button>
+    <button class="dchip nav" data-act="pickdate" aria-label="Other dates">${ic('cal')}</button></div>`;
+}
 function colKey(c){ const p = c.split(':'); return p[0]==='day' ? 'std:'+p[2] : c; }
 function isCollapsed(c){ return S.collapsed.has(colKey(c)); }
 function saveCollapsed(){ try { localStorage.setItem('np-collapsed', JSON.stringify([...S.collapsed])); } catch {} }
@@ -487,7 +517,7 @@ function pickDate(){
   sc.querySelector('#pd-go').onclick = () => { const v = sc.querySelector('#pd-date').value; if (!v) return;
     S.date = v; S.view = 'day'; syncWeek(); sc.remove(); render(); window.scrollTo(0,0); };
 }
-function navHtml(wide){
+function navHtml(wide, listsOnly){
   const days = weekDays(S.week||0), t = today();
   const wkLabel = !S.week ? 'This week' : S.week===1 ? 'Next week' : S.week===-1 ? 'Last week' : `Week of ${fmtShort(days[0])}`;
   let o = wide ? `<div class="brand"><img src="icon-atom-180.png" alt="">Nuclear Paperless</div>` : '';
@@ -495,6 +525,7 @@ function navHtml(wide){
       return `<button class="nav-item ${S.view==='day'&&S.date===d?'on':''}" data-act="goday" data-d="${d}">
         <span class="daynum">${dt.getDate()}</span><span class="t">${esc(dt.toLocaleDateString(undefined,{weekday:'long'}))}</span>
         ${d===t?'<span class="dot" title="Today"></span>':''}<span class="n">${n||''}</span></button>`; };
+  if (!listsOnly){
   o += `<div class="nav-sec"><div class="nav-h"><span>${esc(wkLabel)}</span>
       <button data-act="week" data-n="-1" aria-label="Previous week">${ic('left')}</button>
       <button data-act="week" data-n="1" aria-label="Next week">${ic('right')}</button></div>
@@ -503,10 +534,13 @@ function navHtml(wide){
   // Once next week is loaded (or has anything in it), it shows under this week. On Monday it becomes "This week" and last week drops off.
   if (!S.week){ const nx = weekDays(1);
     if (S.nextLoaded === nx[0] || nx.some(d=>openCount(d))) o += `<div class="nav-sec"><div class="nav-h"><span>Next week</span></div>${nx.map(dayBtn).join('')}</div>`; }
+  }
   o += `<button class="nav-item ${S.view==='search'?'on':''}" data-act="search">${ic('note')}<span class="t">Search</span></button>`;
+  if (!listsOnly){
   o += `<button class="nav-item add" data-act="pickdate">${ic('cal')}<span class="t">Earlier days and other dates…</span></button>`;
   const nu = inC('unfiled',false).length;
   o += `<div class="nav-sec"><button class="nav-item" data-act="goday" data-d="${t}"><span class="ic" style="color:var(--accent)">${ic('inbox')}</span><span class="t">Not Yet Filed</span><span class="n" style="color:var(--accent);font-weight:700">${nu||''}</span></button></div>`;
+  }
   for (const g of sortedGroups()){
     const ls = sortedLists().filter(l=>l.groupId===g.id);
     o += `<div class="nav-sec"><div class="nav-h"><span>${esc(g.name)}</span><button data-act="editgroup" data-id="${g.id}" aria-label="Section settings">${ic('dots')}</button></div>
@@ -560,7 +594,7 @@ function renderSearch(){
 }
 $app.addEventListener('input', e => { if (e.target.id==='q'){ S.q = e.target.value; document.getElementById('sr').innerHTML = searchListHtml(S.q); } });
 function renderLists(){
-  return `<header class="top"><span style="width:38px"></span><h1>Lists</h1><span style="width:38px"></span></header><main class="listsview">${navHtml(false)}</main>`;
+  return `<header class="top"><span style="width:38px"></span><h1>Lists</h1><span style="width:38px"></span></header><main class="listsview">${navHtml(false, true)}</main>`;
 }
 function renderList(){
   const l = S.lists.get(S.listId);
@@ -601,7 +635,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 40)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 41)</p>
   </main>`;
 }
 
@@ -2049,7 +2083,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v40';
+const APP_BUILD = 'nuclear-paperless-v41';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
