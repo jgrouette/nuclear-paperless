@@ -5,23 +5,28 @@
 //   GET  /<KEY>/pending    -> waiting activities (Nuclear Paperless)
 //   POST /<KEY>/ack        {"ids":[...]} -> remove collected ones (Nuclear Paperless)
 //   POST /<KEY>/snapshot   private copy of the coming week's lists (Nuclear Paperless, after each sync)
+//   GET  /<KEY>/snapshot   that copy as JSON (Claude Desktop's local connector reads it)
+//   POST /<KEY>/remove     {"id":"<inbox id>"} take back an activity Claude added: deleted here if not yet collected,
+//                          otherwise queued so the app removes it (the app only removes activities Claude added)
 //   GET  /<KEY>/read       today's lists as text for Siri to speak  (?day=tomorrow, ?list=must|groceries|…)
 //   GET  /<KEY>/anylist    your AnyList shopping lists and meal plan, read-only (secrets ANYLIST_EMAIL, ANYLIST_PASSWORD).
 //   GET  /<KEY>/meals      just the meal plan (yesterday to three weeks ahead)
 //   GET  /<KEY>/links      calendar share links such as iCloud (secret CALENDAR_LINKS, one "Name = webcal://…" per line); ?i=N gives one .ics
 //                          Unofficial: AnyList has no public API, so this may stop working if AnyList changes theirs.
-//   POST /<KEY>/mcp        Claude custom connector (MCP, tools "add_to_nuclear_paperless" and "read_nuclear_paperless")
+//   POST /<KEY>/mcp        Claude custom connector (MCP, tools "add_to_nuclear_paperless" and "read_nuclear_paperless");
+//                          a POST to the bare inbox address /<KEY> is treated the same way
 // Setup: KV namespace bound as INBOX, secret SECRET_KEY (a long random string).
 
 const CORS = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Accept,Mcp-Session-Id,Mcp-Protocol-Version'};
 const json = (o, status=200) => new Response(JSON.stringify(o), {status, headers:{'Content-Type':'application/json', ...CORS}});
 const LISTS = 'Day Plan, Work, Must Do, Should Do, Want to Do, or the name of one of your own lists (e.g. Groceries)';
 
-async function add(env, {text, list, date, source}){
+async function add(env, {text, list, date, source, action, target}){
   text = String(text||'').trim().slice(0, 1000);
-  if (!text) return null;
+  if (!text && action !== 'remove') return null;
   const id = `${Date.now().toString(36)}-${crypto.randomUUID().slice(0,8)}`;
-  const entry = {id, text, list: list ? String(list).slice(0,80) : '', date: date ? String(date).slice(0,20) : '', source: source||'', at: new Date().toISOString()};
+  const entry = {id, text, list: list ? String(list).slice(0,80) : '', date: date ? String(date).slice(0,20) : '', source: String(source||'').slice(0,40), at: new Date().toISOString()};
+  if (action === 'remove') Object.assign(entry, {action:'remove', target:String(target||'').slice(0,80)});
   await env.INBOX.put('item:'+id, JSON.stringify(entry), {expirationTtl: 60*60*24*60}); // kept up to 60 days
   return entry;
 }
@@ -182,7 +187,8 @@ async function mcp(req, env){
 export default {
   async fetch(req, env){
     if (req.method === 'OPTIONS') return new Response(null, {headers:CORS});
-    const [, key, action] = new URL(req.url).pathname.split('/');
+    const [, rawKey, action] = new URL(req.url).pathname.split('/');
+    let key = rawKey||''; try { key = decodeURIComponent(key); } catch {}
     // constant-time-ish key check
     const a = new TextEncoder().encode(key||''), b = new TextEncoder().encode(env.SECRET_KEY||'');
     let diff = a.length ^ b.length; for (let i=0;i<Math.max(a.length,b.length);i++) diff |= (a[i]||0) ^ (b[i]||0);
@@ -191,8 +197,8 @@ export default {
     if (action === 'add' && req.method === 'POST'){
       const ct = req.headers.get('Content-Type')||'';
       const body = ct.includes('json') ? await req.json().catch(()=>({})) : {text: await req.text()};
-      const e = await add(env, {...body, source: body.source || 'Siri'});
-      return e ? json({ok:true, message:`Added to Nuclear Paperless: ${e.text}`}) : json({ok:false, message:'Nothing to add'}, 400);
+      const e = await add(env, {text:body.text, list:body.list, date:body.date, source: body.source || 'Siri'});
+      return e ? json({ok:true, id:e.id, message:`Added to Nuclear Paperless: ${e.text}`}) : json({ok:false, message:'Nothing to add'}, 400);
     }
     if (action === 'pending' && req.method === 'GET'){
       const items = [];
@@ -209,8 +215,19 @@ export default {
       return json({ok:true, removed:ids.length});
     }
     if (action === 'snapshot' && req.method === 'POST'){
-      const body = await req.text(); if (body.length > 200000) return json({ok:false, message:'Too large'}, 413);
+      const body = await req.text(); if (body.length > 1000000) return json({ok:false, message:'Too large'}, 413);
       await env.INBOX.put('snapshot', body); return json({ok:true});
+    }
+    if (action === 'snapshot' && req.method === 'GET'){
+      return new Response(await env.INBOX.get('snapshot') || 'null', {headers:{'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store', ...CORS}});
+    }
+    if (action === 'remove' && req.method === 'POST'){
+      const {id} = await req.json().catch(()=>({}));
+      if (!id || !/^[\w-]{1,80}$/.test(id)) return json({ok:false, message:'Give the id of the activity to remove'}, 400);
+      const waiting = JSON.parse(await env.INBOX.get('item:'+id) || 'null');
+      if (waiting && !waiting.action){ await env.INBOX.delete('item:'+id); return json({ok:true, removed:'not yet collected, deleted from the inbox'}); }
+      await add(env, {action:'remove', target:id, source:'Claude'});
+      return json({ok:true, removed:'queued: Nuclear Paperless removes it the next time it opens or syncs'});
     }
     if (action === 'read' && req.method === 'GET'){
       const u = new URL(req.url); const snap = JSON.parse(await env.INBOX.get('snapshot') || 'null');
@@ -232,9 +249,9 @@ export default {
       try { const d = await anylistData(env); return json(action === 'meals' ? {meals:d.meals} : d); }
       catch(e){ return json({error: e.message}, 502); }
     }
-    if (action === 'mcp'){
+    if (action === 'mcp' || (!action && req.method === 'POST')){
       if (req.method === 'POST') return mcp(req, env);
-      return new Response(null, {status:405, headers:{Allow:'POST', ...CORS}});
+      return new Response(null, {status:405, headers:{Allow:'POST', ...CORS}}); // no server-sent event stream; plain JSON replies only
     }
     return json({error:'Not found'}, 404);
   },

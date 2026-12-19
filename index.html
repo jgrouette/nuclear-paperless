@@ -560,7 +560,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 25)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 26)</p>
   </main>`;
 }
 
@@ -1592,22 +1592,28 @@ async function drainInbox(){
   try {
     const r = await fetch(base + '/pending'); if (!r.ok) return;
     const {items=[]} = await r.json(); if (!items.length) return;
-    const done = [];
+    const done = []; let added = 0;
     for (const e of items){
+      if (e.action==='remove'){ // Claude taking back an activity it added; never touches anything else
+        const t = live().find(i=>i.inboxId===e.target && /claude/i.test(i.from||''));
+        if (t) await softDelete(t);
+        done.push(e.id); continue;
+      }
       if (live().some(i=>i.inboxId===e.id)){ done.push(e.id); continue; } // already collected on another device
       const p = parseVoice(e); if (!p.title) { done.push(e.id); continue; }
       const siri = !e.source || /siri/i.test(e.source); // Siri items wait in Not Yet Filed; Claude's go straight to their list
       if (siri) p.title = siriFormat(p.title);
       const notes = siri && p.named ? [`Siri heard: ${containerName(p.container)}`, p.notes].filter(Boolean).join('\n') : p.notes;
       await addItem(siri ? 'unfiled' : p.container, p.title, {notes, inboxId:e.id, from:e.source||'Voice'});
-      done.push(e.id);
+      done.push(e.id); added++;
     }
     await fetch(base + '/ack', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ids:done})});
-    render(); toast(`${items.length} new from Siri / Claude`);
+    render(); if (added) toast(`${added} new from Siri / Claude`);
   } catch {} finally { draining = false; }
 }
 /* Read-aloud: leave a private copy of the coming week's open activities in the voice inbox */
 function speakable(t){ return String(t||'').replace(/^(\d{1,2}):(\d{2}) (AM|PM) - /, (_,h,m,ap)=>`${h}${m==='00'?'':':'+m} ${ap}, `).replace(/ \/ /g,', '); }
+let lastSnap = '', lastSnapAt = 0;
 async function pushSnapshot(){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || !navigator.onLine) return;
   const days = {};
@@ -1617,8 +1623,29 @@ async function pushSnapshot(){
     days[d] = {sections};
   }
   const lists = [{name:'Not Yet Filed', items: inC('unfiled',false).map(i=>i.title)}, ...sortedLists().map(l=>({name:l.name, items: inC('list:'+l.id,false).map(i=>i.title)}))];
-  const body = JSON.stringify({at:new Date().toLocaleString(), tz:Intl.DateTimeFormat().resolvedOptions().timeZone, days, lists});
-  try { await fetch(base + '/snapshot', {method:'POST', headers:{'Content-Type':'application/json'}, body}); } catch {}
+  // Structured copy for Claude Desktop: every open activity from 60 days back (overdue) to 30 days ahead, plus all lists.
+  const t = today(), from = addDays(t,-60), to = addDays(t,30), secName = k => SECTIONS.find(x=>x.key===k)?.name || k;
+  const open = [];
+  for (const i of live()){
+    if (i.done) continue;
+    const p = parseC(i.container), o = {id:i.id, title:i.title, order:i.order||0};
+    if (p.type==='day'){ if (p.date<from || p.date>to || (p.sec==='plan' && p.date<t)) continue; /* past appointments aren't overdue */ Object.assign(o, {date:p.date, section:p.sec, list:secName(p.sec)}); }
+    else if (p.type==='sec'){ const ds = S.lists.get(p.id); if (!ds || ds.deleted || ds.date<from || ds.date>to) continue; Object.assign(o, {date:ds.date, section:'project', list:ds.name}); }
+    else if (p.type==='unfiled') o.list = 'Not Yet Filed';
+    else { const l = S.lists.get(p.id); if (!l || l.deleted) continue; o.list = l.name; if (l.mirror) o.readOnly = true; }
+    const tm = parseTime(i.title); if (tm) o.time = fmtClock(tm.mins);
+    if (i.notes) o.notes = String(i.notes).slice(0,300);
+    if ((i.photos||[]).length) o.photos = i.photos.length;
+    if (i.from) o.from = i.from; if (i.cal) o.calendar = i.cal; if (i.inboxId) o.inboxId = i.inboxId;
+    open.push(o);
+  }
+  const allLists = [...SECTIONS.map(x=>({name:x.name, kind:'day'})), {name:'Not Yet Filed', kind:'inbox'},
+    ...sortedLists().map(l=>({name:l.name, kind:'list', ...(l.mirror?{readOnly:true}:{})})),
+    ...daySections().filter(d=>d.date>=from && d.date<=to).map(d=>({name:d.name, kind:'project', date:d.date}))];
+  const content = JSON.stringify({today:t, tz:Intl.DateTimeFormat().resolvedOptions().timeZone, days, lists, v:2, open, allLists});
+  if (content===lastSnap && Date.now()-lastSnapAt < 30*60*1000) return; // unchanged: don't rewrite it every minute
+  const body = JSON.stringify({at:new Date().toLocaleString(), atIso:new Date().toISOString(), ...JSON.parse(content)});
+  try { const r = await fetch(base + '/snapshot', {method:'POST', headers:{'Content-Type':'application/json'}, body}); if (r.ok){ lastSnap = content; lastSnapAt = Date.now(); } } catch {}
 }
 let snapTimer; function scheduleSnapshot(){ clearTimeout(snapTimer); snapTimer = setTimeout(pushSnapshot, 4000); }
 /* AnyList meal plan -> one "Dinner: …" activity per day in Day Plan (via the voice inbox, which holds the private AnyList link) */
