@@ -90,6 +90,14 @@ aside.side{display:none}
 .item.divider .body{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;font-weight:600;padding-left:4px}
 .item.divider .body::after,.item.divider .dl{content:'';flex:1;border-top:1px dashed var(--line)}
 .item.divider .dl{display:block;height:0}
+.nav-h .grp-tog{display:flex;align-items:center;justify-content:flex-start;gap:6px;flex:1;width:auto;height:auto;text-align:left;color:inherit;font:inherit;padding:4px 0;min-height:32px;border-radius:0}
+.grp-tog svg.i{width:16px;height:16px}
+.grp-tog span{flex:none!important}.grp-tog .n{margin-left:auto;font-weight:400}
+.nav-h .grp-tog:hover{background:none}
+.nav-sec.closed > .nav-item{display:none}
+.selbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:sticky;top:calc(var(--safe-t) + 52px);z-index:4;background:var(--card);border:1px solid var(--accent);border-radius:var(--radius);padding:8px 10px;margin:6px 0}
+.selbar .btn{padding:7px 12px}
+.check.selbox{border-radius:6px}.check.selbox.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .lists2{display:grid;grid-template-columns:320px minmax(0,1fr);min-height:100vh}
 .lpane{border-right:1px solid var(--line);padding:14px 10px 30px;position:sticky;top:0;height:100vh;overflow:auto;background:var(--bg)}
 .lpane .nav-sec{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:6px;margin:10px 0}
@@ -140,7 +148,9 @@ aside.side{display:none}
 .linkrow{display:flex;gap:6px;margin-bottom:6px}
 .linkrow input{flex:1;min-width:0;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .linkrow button{width:38px;color:var(--muted)}
-.handle{color:var(--muted);touch-action:none;padding:2px 2px;cursor:grab;opacity:.7}
+.del{color:var(--muted);width:30px;height:30px;border-radius:8px;display:grid;place-items:center;opacity:.55;flex:none}
+.del:hover{opacity:1;color:var(--danger);background:var(--line)}
+.del svg.i{width:16px;height:16px}
 .item.dragging{opacity:.35}
 .item.flash{animation:flash 1.6s ease}
 @keyframes flash{0%,40%{background:var(--accent-soft)}100%{background:var(--card)}}
@@ -377,7 +387,11 @@ async function saveItem(it){ it.updatedAt = Date.now(); S.items.set(it.id,it); a
 async function saveList(l){ l.updatedAt = Date.now(); S.lists.set(l.id,l); await DB.put('lists',l); scheduleSync(); scheduleSnapshot(); }
 function nextOrder(c){ const a = inC(c,false); return a.length ? Math.max(...a.map(i=>i.order))+1 : 0; }
 
+// Day Plan entries all look alike: "9:00 AM - Name / Detail", each word starting with a capital (words like iPhone are left alone).
+const capWords = t => String(t||'').replace(/(^|[\s(\/"])(\p{Ll})(?=\p{Ll}*(?:[\s)\/",.!?:;-]|$))/gu, (_,pre,ch)=>pre+ch.toUpperCase());
+const isPlanC = c => /^day:[^:]+:plan$/.test(c||'');
 async function addItem(container, title, extra={}){
+  if (isPlanC(container) && !extra.calKey) title = capWords(String(title).replace(/\s+[-–—]\s+/g,' - '));
   const it = { id:uid(), container, title:normalizeTitle(title), notes:'', photos:[], order:nextOrder(container),
     done:false, doneAt:null, createdAt:Date.now(), ...extra };
   await saveItem(it);
@@ -585,8 +599,10 @@ function linkify(text){
 // Quick sort for Not Yet Filed: one tap files an activity
 const QUICK = [['Work',[['work','Must'],['wshould','Should'],['wwant','Want']]], ['Personal',[['must','Must'],['should','Should'],['want','Want']]], ['',[['plan','Day Plan'],['tom','Tomorrow']]]];
 const quickHtml = id => `<div class="qs">${QUICK.map(([g,bs])=>`<span class="qg">${g?`<i>${g}</i>`:''}${bs.map(q=>`<button data-act="qs" data-id="${id}" data-to="${q[0]}">${q[1]}</button>`).join('')}</span>`).join('')}</div>`;
+S.sel = new Set(); S.selC = null;
+const lockedDel = it => !!S.lists.get(parseC(it.container).id)?.mirror; // AnyList copies can't be changed here
 function itemHtml(it){
-  if (it.divider && !it.done) return `<li class="item divider" data-id="${it.id}"><div class="body" data-act="open" data-id="${it.id}">${it.title?`<span>${esc(it.title)}</span>`:'<span class="dl"></span>'}</div><span class="handle" data-id="${it.id}" aria-label="Drag to move">${ic('grip')}</span></li>`;
+  if (it.divider && !it.done) return `<li class="item divider" data-id="${it.id}"><div class="body" data-act="open" data-id="${it.id}">${it.title?`<span>${esc(it.title)}</span>`:'<span class="dl"></span>'}</div><button class="del" data-act="delitem" data-id="${it.id}" aria-label="Delete">${ic('x')}</button></li>`;
   const meta = [];
   if (it.done && it.doneAt) meta.push(`Done ${esc(fmtTime(it.doneAt))}`);
   if (it.from) meta.push(`↪ from ${esc(it.from)}`);
@@ -602,9 +618,9 @@ function itemHtml(it){
     if (it.links && it.links.length) det += `<div class="links">${it.links.map(l=>`<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${ic('link')}${esc(l.label||prettyUrl(l.url))}</a>`).join('')}</div>`;
   }
   return `<li class="item ${it.done?'done':''}" data-id="${it.id}">
-    <button class="check" data-act="check" data-id="${it.id}" aria-label="${it.done?'Mark not done':'Mark done'}">${it.done?ic('check'):''}</button>
+    ${S.selC===it.container && !it.done ? `<button class="check selbox ${S.sel.has(it.id)?'on':''}" data-act="seltoggle" data-id="${it.id}" aria-label="Select">${S.sel.has(it.id)?ic('check'):''}</button>` : `<button class="check" data-act="check" data-id="${it.id}" aria-label="${it.done?'Mark not done':'Mark done'}">${it.done?ic('check'):''}</button>`}
     <div class="body" data-act="open" data-id="${it.id}"><div class="title">${esc(it.title)}</div>${det}${meta.length?`<div class="meta">${meta.join(' · ')}</div>`:''}${it.container==='unfiled' && !it.done ? quickHtml(it.id) : ''}</div>
-    ${it.done?'':`<span class="handle" data-id="${it.id}" aria-label="Drag to move">${ic('grip')}</span>`}
+    ${lockedDel(it)?'':`<button class="del" data-act="delitem" data-id="${it.id}" aria-label="Delete">${ic('x')}</button>`}
   </li>`;
 }
 
@@ -656,7 +672,8 @@ function navHtml(wide, listsOnly){
   const inListsView = wide && (S.view==='lists' || S.view==='list'); // the lists show in their own panel there
   for (const g of (inListsView ? [] : sortedGroups())){
     const ls = sortedLists().filter(l=>l.groupId===g.id);
-    o += `<div class="nav-sec" data-group="${g.id}"><div class="nav-h"><span>${esc(g.name)}</span><button data-act="editgroup" data-id="${g.id}" aria-label="Section settings">${ic('dots')}</button></div>
+    const gc = S.collapsed.has('lgrp:'+g.id);
+    o += `<div class="nav-sec ${gc?'closed':''}" data-group="${g.id}"><div class="nav-h"><button class="grp-tog" data-act="toggrp" data-id="${g.id}" aria-expanded="${!gc}">${ic(gc?'chevr':'chev')}<span>${esc(g.name)}</span>${gc?`<span class="n">${ls.length}</span>`:''}</button><button data-act="editgroup" data-id="${g.id}" aria-label="Section settings">${ic('dots')}</button></div>
       ${ls.map(l=>{ const n=inC('list:'+l.id,false).filter(i=>!i.divider).length;
         return `<button class="nav-item ${S.view==='list'&&S.listId===l.id?'on':''}" data-act="openlist" data-id="${l.id}" draggable="true" data-drag-list="${l.id}"><span class="ic">${ic(l.icon)}</span><span class="t">${esc(l.name)}</span><span class="n">${n||''}</span></button>`; }).join('')}
       <button class="nav-item add" data-act="newlist" data-g="${g.id}">${ic('plus')}<span class="t">New list</span></button></div>`;
@@ -733,7 +750,17 @@ function renderList(){
     <button class="iconbtn" data-act="tab" data-v="lists" aria-label="Back">${ic('left')}</button>
     <h1>${esc(l.name)}</h1>
     <button class="iconbtn" data-act="editlist" data-id="${l.id}" aria-label="List settings">${ic('dots')}</button>
-  </header><main>${renderSection(c, l.name, l.icon)}</main>`;
+  </header><main>${selectBar(c)}${renderSection(c, l.name, l.icon)}</main>`;
+}
+// Select activities in a list to move or delete many at once.
+function selectBar(c){
+  if (S.selC !== c) return `<div class="row" style="justify-content:flex-end;margin:4px 2px -2px"><button class="pill" data-act="selstart" data-c="${c}">Select</button></div>`;
+  const n = S.sel.size, all = inC(c,false).length;
+  return `<div class="selbar"><b style="flex:1">${n} selected</b>
+    <button class="pill" data-act="selall">${n===all && all ? 'Select none' : 'Select all'}</button>
+    <button class="btn" data-act="selmove" ${n?'':'disabled'}>Move to…</button>
+    <button class="btn danger" data-act="seldel" ${n?'':'disabled'}>Delete</button>
+    <button class="btn sec" data-act="selend">Done</button></div>`;
 }
 
 function renderSettings(){
@@ -767,7 +794,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 58)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 59)</p>
   </main>`;
 }
 
@@ -793,7 +820,7 @@ $app.addEventListener('click', async e => {
   else if (a==='showdone'){ const c=el.dataset.c; S.showDone.has(c)?S.showDone.delete(c):S.showDone.add(c); render(); }
   else if (a==='check'){ const it=S.items.get(el.dataset.id); const was=it.done; await toggleDone(it); render();
     if (!was) toast('Checked off', async()=>{ await toggleDone(it); render(); }); }
-  else if (a==='open'){ openItem(S.items.get(el.dataset.id)); }
+  else if (a==='open'){ const it = S.items.get(el.dataset.id); if (it && S.selC===it.container && !it.done){ S.sel.has(it.id) ? S.sel.delete(it.id) : S.sel.add(it.id); render(); } else openItem(it); }
   else if (a==='newlist'){ editList(null, el.dataset.g); }
   else if (a==='newgroup'){ editGroup(null); }
   else if (a==='editgroup'){ editGroup(S.lists.get(el.dataset.id)); }
@@ -813,6 +840,16 @@ $app.addEventListener('click', async e => {
   else if (a==='export'){ exportBackup(); }
   else if (a==='restore'){ importBackup(); }
   else if (a==='paperless'){ importPaperless(); }
+  else if (a==='selstart'){ S.selC = el.dataset.c; S.sel = new Set(); render(); }
+  else if (a==='selend'){ S.selC = null; S.sel = new Set(); render(); }
+  else if (a==='seltoggle'){ const id = el.dataset.id; S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); render(); }
+  else if (a==='selall'){ const ids = inC(S.selC,false).map(i=>i.id); S.sel = S.sel.size===ids.length ? new Set() : new Set(ids); render(); }
+  else if (a==='seldel'){ const its = [...S.sel].map(id=>S.items.get(id)).filter(Boolean); for (const it of its) await softDelete(it); S.selC = null; S.sel = new Set(); render();
+    toast(`Deleted ${its.length}`, async()=>{ for (const it of its){ it.deleted = false; await saveItem(it); } render(); }); }
+  else if (a==='selmove'){ moveSelected(); }
+  else if (a==='delitem'){ const it = S.items.get(el.dataset.id); if (!it) return; await softDelete(it); render();
+    toast('Deleted', async()=>{ it.deleted = false; await saveItem(it); render(); }); }
+  else if (a==='toggrp'){ const k = 'lgrp:'+el.dataset.id; S.collapsed.has(k) ? S.collapsed.delete(k) : S.collapsed.add(k); saveCollapsed(); render(); }
   else if (a==='syncnow'){ await syncNow(true); toast(S.sync.state==='ok' ? 'Synced with OneDrive' : syncText()); }
   else if (a==='review'){ carryOver(true); }
   else if (a==='import'){ openImport(); }
@@ -1040,6 +1077,20 @@ function destinationOptions(current){
   return o;
 }
 
+function moveSelected(){
+  const its = [...S.sel].map(id=>S.items.get(id)).filter(Boolean); if (!its.length) return;
+  const sc = sheet(`<h2>Move ${its.length} activit${its.length>1?'ies':'y'}</h2>
+    <label class="field"><span>Move to</span><select id="mv-to">${destinationOptions(S.selC).replace(/<option value="__date">[^<]*<\/option>/,'')}</select></label>
+    <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn sec" id="mv-cancel">Cancel</button><button class="btn" id="mv-go">Move</button></div>`);
+  sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
+  sc.querySelector('#mv-cancel').onclick = () => sc.remove();
+  sc.querySelector('#mv-go').onclick = async () => {
+    const to = sc.querySelector('#mv-to').value, prev = its.map(it=>[it, it.container]); if (!to || to===S.selC) return sc.remove();
+    let k = inC(to,false).length; for (const it of its) await moveItem(it, to, k++);
+    sc.remove(); S.selC = null; S.sel = new Set(); render();
+    toast(`Moved ${its.length} to ${containerName(to)}`, async()=>{ for (const [it,c] of prev) await moveItem(it, c, null); render(); });
+  };
+}
 function openItem(it){
   const sc = sheet(`
     <h2>Activity</h2>
@@ -1556,6 +1607,12 @@ async function tidyTeams(){ // also the startup tidy for other format changes (s
     const e = {description: it.notes||'', location:''}; if (!isTeams(e) && !/microsoft teams/i.test(it.title)) continue;
     const link = teamsLink(e) || '', title = it.title.replace(/\s*\/\s*Microsoft Teams Meeting[^/]*$/i, '');
     if ((it.notes||'') !== link || it.title !== title){ it.notes = link; it.title = title; await saveItem(it); n++; }
+  }
+  // Day Plan entries you typed get the same look as calendar ones
+  for (const it of live()){
+    if (it.calKey || !isPlanC(it.container)) continue;
+    const t = normalizeTitle(capWords(it.title.replace(/\s+[-–—]\s+/g,' - ')));
+    if (t !== it.title){ it.title = t; await saveItem(it); n++; }
   }
   // Addresses out of calendar entries
   for (const it of live()){
@@ -2480,7 +2537,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v58';
+const APP_BUILD = 'nuclear-paperless-v59';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
