@@ -2,15 +2,17 @@
 
 A personal daily planner and checklist app that works offline and installs on your phone, tablet and computer.
 
-- One page per day with Day Plan, Work, Must Do, Should Do and Want to Do
+- One page per day: Day Plan, Work, Projects and Personal (Work and Personal each have Must Do, Should Do and Want to Do), with Not Yet Filed underneath
 - Drag activities within a list or between lists. Timed activities sort themselves into place.
 - Press and hold an activity, then let go, to move it to any day this week or next (right-click on a computer)
 - Checked-off items drop into a Done section and stay saved
 - Every activity can have details underneath: notes, photos and links
 - Standing lists such as Groceries, grouped into your own sections
-- End-of-day review: each unfinished activity has to be given a new home
+- End of day: unfinished activities move to Not Yet Filed, projects carry to the next day, and timed Day Plan entries tick themselves off when they end
+- Move or copy list activities into your days: drag one onto a day (hold Ctrl to copy), or use Select in a list. They land in Not Yet Filed; copies tick off together with the original
 - Calendar loading from Outlook and Gmail into Day Plan, automatically on Friday mornings
-- Sign in with Microsoft, with backup and sync through your own OneDrive
+- Every device reads and writes one shared copy on your own Cloudflare inbox; OneDrive keeps a backup
+- Import your Paperless lists (Settings › Import from Paperless)
 - Siri and Claude can add activities through a private voice inbox (`inbox-worker/`)
 - Claude Desktop can read, search and add to your lists through a private local connector (`claude-desktop/`)
 

@@ -95,6 +95,7 @@ aside.side{display:none}
 .grp-tog span{flex:none!important}.grp-tog .n{margin-left:auto;font-weight:400}
 .nav-h .grp-tog:hover{background:none}
 .nav-sec.closed > .nav-item{display:none}
+.ghost.copying::after{content:'+ Copy';position:absolute;right:10px;top:6px;font-size:12px;font-weight:700;color:#fff;background:var(--accent);padding:2px 8px;border-radius:999px}
 .selbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:sticky;top:calc(var(--safe-t) + 52px);z-index:4;background:var(--card);border:1px solid var(--accent);border-radius:var(--radius);padding:8px 10px;margin:6px 0}
 .selbar .btn{padding:7px 12px}
 .check.selbox{border-radius:6px}.check.selbox.on{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -433,6 +434,17 @@ async function toggleDone(it){
   if (it.done){ if (it.autoDone){ it.keepOpen = true; it.autoDone = false; } it.done=false; it.doneAt=null; it.order=nextOrder(it.container); }
   else { it.done=true; it.doneAt=Date.now(); }
   await saveItem(it);
+  // A copy and its original tick off together (Settings can switch this off)
+  if (localStorage.getItem('np-linked') !== 'off'){
+    const twins = [...S.items.values()].filter(x => !x.deleted && x.id!==it.id && ((it.linkOf && (x.id===it.linkOf || x.linkOf===it.linkOf)) || x.linkOf===it.id));
+    for (const x of twins) if (!!x.done !== !!it.done){ x.done = it.done; x.doneAt = it.done ? it.doneAt : null; if (!x.done) x.order = nextOrder(x.container); await saveItem(x); }
+  }
+}
+// Copy an activity (it stays where it is); the copy is linked to the original.
+async function copyItem(it, to, forDay){
+  const c = {id:uid(), container:to, title:it.title, notes:it.notes||'', photos:[...(it.photos||[])], links:(it.links||[]).map(l=>({...l})),
+    order:inC(to,false).length, done:false, doneAt:null, createdAt:Date.now(), linkOf: it.linkOf || it.id, ...(forDay?{forDay}:{})};
+  await saveItem(c); return c;
 }
 async function softDelete(it){ it.deleted = true; await saveItem(it); }
 
@@ -607,6 +619,8 @@ function itemHtml(it){
   if (it.done && it.doneAt) meta.push(`Done ${esc(fmtTime(it.doneAt))}`);
   if (it.from) meta.push(`↪ from ${esc(it.from)}`);
   if (it.repeat) meta.push('↻ repeats');
+  if (it.forDay && it.container==='unfiled') meta.push(`for ${esc(relDay(it.forDay))}`);
+  if (it.linkOf) meta.push('⧉ copy');
   if (it.cal) meta.push(`${ic('cal')}${esc(it.cal)}`);
   if (it.done){ const n=(it.photos||[]).length+(it.links||[]).length+(it.notes?1:0); if (n) meta.push(`${ic('note')}${n} detail${n>1?'s':''}`); }
   let det = '';
@@ -758,7 +772,9 @@ function selectBar(c){
   const n = S.sel.size, all = inC(c,false).length;
   return `<div class="selbar"><b style="flex:1">${n} selected</b>
     <button class="pill" data-act="selall">${n===all && all ? 'Select none' : 'Select all'}</button>
-    <button class="btn" data-act="selmove" ${n?'':'disabled'}>Move to…</button>
+    <button class="btn" data-act="selnyf" ${n?'':'disabled'}>Move to Not Yet Filed</button>
+    <button class="btn sec" data-act="selcopy" ${n?'':'disabled'}>Copy to Not Yet Filed</button>
+    <button class="btn sec" data-act="selmove" ${n?'':'disabled'}>Move to…</button>
     <button class="btn danger" data-act="seldel" ${n?'':'disabled'}>Delete</button>
     <button class="btn sec" data-act="selend">Done</button></div>`;
 }
@@ -785,6 +801,10 @@ function renderSettings(){
     <button class="btn sec" data-act="review">Move unfinished now</button>
   </section>
   <section class="section" style="padding:14px">
+    <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('check')}</span><span class="t">Copies</span></div>
+    <label class="row" style="gap:10px"><input type="checkbox" id="s-linked" ${localStorage.getItem('np-linked')!=='off'?'checked':''} style="width:auto"><span>Ticking off a copy also ticks off the original (and the other way round)</span></label>
+  </section>
+  <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('sun')}</span><span class="t">Keep screen on</span></div>
     <label class="row" style="gap:10px"><input type="checkbox" id="s-awake" ${awakeOn()?'checked':''} style="width:auto"><span>Don't let the screen turn off while the app is open</span></label>
     <p class="note" style="margin-top:6px">${'wakeLock' in navigator ? 'Uses a little more battery. The screen still turns off if you lock the phone or switch to another app.' : 'This device or browser doesn\'t support keeping the screen on.'}</p>
@@ -794,7 +814,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 59)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 60)</p>
   </main>`;
 }
 
@@ -832,8 +852,8 @@ $app.addEventListener('click', async e => {
     if (pc.type==='list'){ S.listId = pc.id; S.view='list'; } else { S.date = pc.date || today(); S.view='day'; syncWeek(); }
     render(); setTimeout(()=>{ const li = document.querySelector(`.item[data-id="${it.id}"]`); if (li){ li.scrollIntoView({block:'center'}); li.classList.add('flash'); } else openItem(it); }, 30); }
   else if (a==='qs'){ const it = S.items.get(el.dataset.id); if (!it) return; const to = el.dataset.to, prev = it.container;
-    const day = S.view==='day' ? S.date : today(), c = to==='tom' ? dayC(addDays(today(),1),'must') : dayC(day, to);
-    await moveItem(it, c, null); render();
+    const day = it.forDay || (S.view==='day' ? S.date : today()), c = to==='tom' ? dayC(addDays(today(),1),'must') : dayC(day, to);
+    delete it.forDay; await moveItem(it, c, null); render();
     toast(`Filed in ${containerName(c)}`, async()=>{ await moveItem(it, prev, null); render(); }); }
   else if (a==='editlist'){ editList(S.lists.get(el.dataset.id)); }
   else if (a==='openlist'){ S.listId = el.dataset.id; S.view='list'; render(); window.scrollTo(0,0); }
@@ -847,6 +867,11 @@ $app.addEventListener('click', async e => {
   else if (a==='seldel'){ const its = [...S.sel].map(id=>S.items.get(id)).filter(Boolean); for (const it of its) await softDelete(it); S.selC = null; S.sel = new Set(); render();
     toast(`Deleted ${its.length}`, async()=>{ for (const it of its){ it.deleted = false; await saveItem(it); } render(); }); }
   else if (a==='selmove'){ moveSelected(); }
+  else if (a==='selnyf' || a==='selcopy'){ const its = [...S.sel].map(id=>S.items.get(id)).filter(Boolean); if (!its.length) return;
+    let undo;
+    if (a==='selcopy'){ const made = []; for (const it of its) made.push(await copyItem(it, 'unfiled')); undo = async()=>{ for (const c of made) await softDelete(c); render(); }; }
+    else { const prev = its.map(it=>[it, it.container]); let k = inC('unfiled',false).length; for (const it of its) await moveItem(it, 'unfiled', k++); undo = async()=>{ for (const [it,c] of prev) await moveItem(it, c, null); render(); }; }
+    S.selC = null; S.sel = new Set(); render(); toast(`${a==='selcopy'?'Copied':'Moved'} ${its.length} to Not Yet Filed`, undo); }
   else if (a==='delitem'){ const it = S.items.get(el.dataset.id); if (!it) return; await softDelete(it); render();
     toast('Deleted', async()=>{ it.deleted = false; await saveItem(it); render(); }); }
   else if (a==='toggrp'){ const k = 'lgrp:'+el.dataset.id; S.collapsed.has(k) ? S.collapsed.delete(k) : S.collapsed.add(k); saveCollapsed(); render(); }
@@ -947,6 +972,10 @@ function dragMove(e){
   const m=70; if (e.clientY<m) window.scrollBy(0,-12); else if (e.clientY>innerHeight-m-60) window.scrollBy(0,12);
   const under = document.elementFromPoint(e.clientX,e.clientY); if (!under) return;
   // Dropping an activity on a list's name moves it into that list
+  drag.copy = !!(e.ctrlKey || e.altKey); drag.ghost.classList.toggle('copying', drag.copy);
+  const dayT = under.closest('[data-act=goday][data-d]');
+  if (dayT){ document.querySelectorAll('.drop-on').forEach(x=>{ if (x!==dayT) x.classList.remove('drop-on'); }); dayT.classList.add('drop-on'); drag.toDay = dayT.dataset.d; drag.toList = null; drag.ph.style.display = 'none'; return; }
+  drag.toDay = null;
   const tgt = under.closest('[data-drag-list]');
   document.querySelectorAll('.drop-on').forEach(x=>{ if (x!==tgt) x.classList.remove('drop-on'); });
   if (tgt){ tgt.classList.add('drop-on'); drag.toList = tgt.dataset.dragList; drag.ph.style.display = 'none'; return; }
@@ -964,8 +993,17 @@ async function endDrag(e){
   const d = drag; drag = null;
   d.ghost.remove(); document.querySelectorAll('.drop-on').forEach(x=>x.classList.remove('drop-on'));
   if (d.held && !d.moved){ render(); openWeekPicker(S.items.get(d.id)); return; } // held and let go without moving: pick a day
+  if (d.toDay){ // dropped on a day: from a list it goes to Not Yet Filed for that day; from a day, to the same section that day
+    const it = S.items.get(d.id), prev = it.container, p = parseC(prev);
+    const to = p.type==='day' ? dayC(d.toDay, p.sec) : 'unfiled';
+    if (to !== prev){
+      if (d.copy){ const c = await copyItem(it, to, to==='unfiled' ? d.toDay : null); render(); toast(`Copied to ${to==='unfiled' ? 'Not Yet Filed' : containerName(to)}`, async()=>{ await softDelete(c); render(); }); }
+      else { if (to==='unfiled') it.forDay = d.toDay; await moveItem(it, to, inC(to,false).length); render(); toast(`Moved to ${to==='unfiled' ? 'Not Yet Filed' : containerName(to)}`, async()=>{ delete it.forDay; await moveItem(it, prev, null); render(); }); }
+      return; } }
   if (d.toList){ const it = S.items.get(d.id), prev = it.container, l = S.lists.get(d.toList);
-    if (l && !l.mirror && prev !== 'list:'+l.id){ await moveItem(it, 'list:'+l.id, inC('list:'+l.id,false).length); render();
+    if (l && !l.mirror && prev !== 'list:'+l.id){
+      if (d.copy){ const c = await copyItem(it, 'list:'+l.id); render(); toast(`Copied to ${l.name}`, async()=>{ await softDelete(c); render(); }); return; }
+      await moveItem(it, 'list:'+l.id, inC('list:'+l.id,false).length); render();
       toast(`Moved to ${l.name}`, async()=>{ await moveItem(it, prev, null); render(); }); return; } }
   const ul = d.ph.parentElement;
   if (ul && ul.dataset.c){
@@ -2526,6 +2564,7 @@ async function keepAwake(){
 }
 document.addEventListener('visibilitychange', keepAwake);
 ['click','touchend'].forEach(ev => document.addEventListener(ev, () => { if (!wakeLock) keepAwake(); }, {passive:true})); // some phones only allow it after a tap
+document.addEventListener('change', e => { if (e.target && e.target.id==='s-linked') localStorage.setItem('np-linked', e.target.checked ? 'on' : 'off'); });
 document.addEventListener('change', e => { if (e.target && e.target.id==='s-awake'){ localStorage.setItem('np-awake', e.target.checked ? 'on' : 'off'); keepAwake(); } });
 let lastDay = today();
 function onWake(){
@@ -2537,7 +2576,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v59';
+const APP_BUILD = 'nuclear-paperless-v60';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
