@@ -560,7 +560,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 32)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 33)</p>
   </main>`;
 }
 
@@ -1121,7 +1121,7 @@ function occurrences(events, fromYmd, toYmd){
       const startY = `${w.y}-${pad(w.m)}-${pad(w.d)}`;
       let span = 1;
       if (e.end){ const a=Date.UTC(e.start.w.y,e.start.w.m-1,e.start.w.d), b=Date.UTC(e.end.w.y,e.end.w.m-1,e.end.w.d); span = Math.max(1, Math.round((b-a)/86400000)); }
-      for (let i=0;i<span;i++){ const day = addDays(startY,i); if (day>=fromYmd && day<=toYmd) res.push({e, day, mins:null, key:`${e.uid}|${wallKey(w)}|${day}`}); }
+      if (startY>=fromYmd && startY<=toYmd) res.push({e, day:startY, mins:null, key:`${e.uid}|${wallKey(w)}|${startY}`, until: span>1 ? addDays(startY, span-1) : null});
       return;
     }
     const dt = wallToDate(w, e.start.tz, e.start.utc); const day = ymd(dt);
@@ -1151,6 +1151,12 @@ async function tidyTeams(){ // also the startup tidy for other format changes (s
     const link = teamsLink(e) || '', title = it.title.replace(/\s*\/\s*Microsoft Teams Meeting[^/]*$/i, '');
     if ((it.notes||'') !== link || it.title !== title){ it.notes = link; it.title = title; await saveItem(it); n++; }
   }
+  // Multi-day all-day events: keep only the first day's copy
+  const groups = new Map();
+  for (const it of live()){ const m = /^(.*)\|(\d{4}-\d{2}-\d{2})$/.exec(it.calKey||''); if (!m || !/^All day - /.test(it.title)) continue;
+    (groups.get(m[1]) || groups.set(m[1], []).get(m[1])).push({it, d:m[2]}); }
+  for (const g of groups.values()){ if (g.length < 2) continue; g.sort((a,b)=>a.d.localeCompare(b.d));
+    for (const x of g.slice(1)){ x.it.deleted = true; x.it.wiped = true; await saveItem(x.it); n++; } }
   // AnyList dinners: put them at 6:00 PM in Day Plan
   for (const it of live()){
     if (!it.calKey?.startsWith('meal|') || it.done) continue;
@@ -1162,7 +1168,7 @@ async function tidyTeams(){ // also the startup tidy for other format changes (s
 function calTitle(o){
   const loc = isTeams(o.e) && /teams/i.test(o.e.location||'') ? '' : o.e.location;
   const name = o.e.summary + (loc ? ` / ${loc}` : '');
-  return o.mins==null ? `All day - ${name}` : `${fmtClock(o.mins)} - ${name}`;
+  return o.mins==null ? `All day - ${name}${o.until ? ` (until ${fmtShort(o.until)})` : ''}` : `${fmtClock(o.mins)} - ${name}`;
 }
 async function importOccurrences(occ, calName, log){
   let added = 0, updated = 0, skipped = 0;
@@ -1352,8 +1358,7 @@ async function fetchEvents(acc, cal, from, to, interactive){
       for (const e of j.value){
         if (e.isCancelled || e.responseStatus?.response==='declined') continue;
         const base = {uid:'ms:'+e.id, summary:(e.subject||'(No title)').trim(), location:(e.location?.displayName||'').trim(), description:(e.bodyPreview||'').trim(), joinUrl:e.onlineMeeting?.joinUrl || e.onlineMeetingUrl || ''};
-        if (e.isAllDay){ const s=e.start.dateTime.slice(0,10), en=e.end.dateTime.slice(0,10);
-          for (let d=s; d<en; d=addDays(d,1)) if (d>=from && d<=to) out.push({e:base, day:d, mins:null, key:`${base.uid}|${d}`}); }
+        if (e.isAllDay){ const s=e.start.dateTime.slice(0,10), en=e.end.dateTime.slice(0,10); allDayOcc(out, base, s, en, from, to); }
         else { const dt = new Date(e.start.dateTime.replace(/(\.\d+)?$/,'') + (e.start.timeZone==='UTC'?'Z':''));
           const day = ymd(dt); if (day>=from && day<=to) out.push({e:base, day, mins:dt.getHours()*60+dt.getMinutes(), key:base.uid}); }
       }
@@ -1366,7 +1371,7 @@ async function fetchEvents(acc, cal, from, to, interactive){
       for (const e of j.items||[]){
         if (e.status==='cancelled' || (e.attendees||[]).some(a=>a.self && a.responseStatus==='declined')) continue;
         const base = {uid:'g:'+cal.id+':'+e.id, summary:(e.summary||'(No title)').trim(), location:(e.location||'').trim(), description:(e.description||'').replace(/<[^>]+>/g,' ').trim()};
-        if (e.start.date){ for (let d=e.start.date; d<e.end.date; d=addDays(d,1)) if (d>=from && d<=to) out.push({e:base, day:d, mins:null, key:`${base.uid}|${d}`}); }
+        if (e.start.date){ allDayOcc(out, base, e.start.date, e.end.date, from, to); }
         else { const dt = new Date(e.start.dateTime); const day = ymd(dt); if (day>=from && day<=to) out.push({e:base, day, mins:dt.getHours()*60+dt.getMinutes(), key:base.uid}); }
       }
       page = j.nextPageToken || '';
@@ -1388,6 +1393,11 @@ async function loadLinkedNow(from, to){
     cals.push({name:c.name, n:occ.length});
   }
   return {tot, cals, log};
+}
+// An all-day event shows once, on its first day, even if it spans several days ("until …" is added to the title).
+function allDayOcc(out, base, start, endExcl, from, to){
+  const last = addDays(endExcl, -1);
+  if (start>=from && start<=to) out.push({e:base, day:start, mins:null, key:`${base.uid}|${start}`, until: last>start ? last : null});
 }
 function accLabel(acc){ return acc.type==='link' ? 'Calendar links' : acc.type==='g' ? 'Gmail' : acc.kind==='work' ? 'Outlook (work)' : 'Outlook'; }
 // One calendar load at a time, so two loads can't both add the same event.
@@ -1875,7 +1885,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v32';
+const APP_BUILD = 'nuclear-paperless-v33';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
