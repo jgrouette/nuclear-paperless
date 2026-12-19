@@ -99,6 +99,8 @@ aside.side{display:none}
 .linkrow button{width:38px;color:var(--muted)}
 .handle{color:var(--muted);touch-action:none;padding:2px 2px;cursor:grab;opacity:.7}
 .item.dragging{opacity:.35}
+.qs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.qs button{font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);background:var(--accent-soft)}
 .item{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;position:relative}
 .item .body{cursor:grab}
 .item.swiping{transition:none}
@@ -395,7 +397,7 @@ function renderDay(){
   for (const ds of daySections(d)) out += renderSection('sec:'+ds.id, ds.name, ds.icon||'briefcase',
     `<button class="iconbtn" style="width:30px;height:30px" data-act="secmenu" data-id="${ds.id}" aria-label="Section options">${ic('dots')}</button>`);
   out += renderSection('unfiled', 'Not Yet Filed', 'inbox').replace('<section class="section">','<section class="section unfiled">')
-    .replace(/<label class="add">[\s\S]*?<\/label>/, `<p class="note" style="margin:4px 12px 10px">${unfiled?'Added by Siri. Drag each one into a list above, or tap it and choose Move to.':'Empty. Anything you add with Siri lands here.'}</p>`);
+    .replace(/<label class="add">[\s\S]*?<\/label>/, `<p class="note" style="margin:4px 12px 10px">${unfiled?'Tap where each one goes, or drag it into a list above.':'Empty. Siri additions and unfinished activities from earlier days land here.'}</p>`);
   out += `<button class="addsec" data-act="newdaysec">${ic('plus')}<span>Add section (e.g. a project)</span></button>`;
   return out + '</main>';
 }
@@ -429,6 +431,8 @@ function prettyUrl(u){ try { const x=new URL(safeUrl(u)); return x.hostname.repl
 function linkify(text){
   return esc(text).replace(/\b(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/gi, m=>`<a href="${m}" target="_blank" rel="noopener">${m}</a>`);
 }
+// Quick sort for Not Yet Filed: one tap files an activity
+const QUICK = [['must','Must'],['should','Should'],['want','Want'],['work','Work'],['plan','Day Plan'],['tom','Tomorrow']];
 function itemHtml(it){
   const meta = [];
   if (it.done && it.doneAt) meta.push(`Done ${esc(fmtTime(it.doneAt))}`);
@@ -443,7 +447,7 @@ function itemHtml(it){
   }
   return `<li class="item ${it.done?'done':''}" data-id="${it.id}">
     <button class="check" data-act="check" data-id="${it.id}" aria-label="${it.done?'Mark not done':'Mark done'}">${it.done?ic('check'):''}</button>
-    <div class="body" data-act="open" data-id="${it.id}"><div class="title">${esc(it.title)}</div>${det}${meta.length?`<div class="meta">${meta.join(' · ')}</div>`:''}</div>
+    <div class="body" data-act="open" data-id="${it.id}"><div class="title">${esc(it.title)}</div>${det}${meta.length?`<div class="meta">${meta.join(' · ')}</div>`:''}${it.container==='unfiled' && !it.done ? `<div class="qs">${QUICK.map(q=>`<button data-act="qs" data-id="${it.id}" data-to="${q[0]}">${q[1]}</button>`).join('')}</div>` : ''}</div>
     ${it.done?'':`<span class="handle" data-id="${it.id}" aria-label="Drag to move">${ic('grip')}</span>`}
   </li>`;
 }
@@ -560,7 +564,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 34)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 35)</p>
   </main>`;
 }
 
@@ -592,6 +596,10 @@ $app.addEventListener('click', async e => {
   else if (a==='goday'){ S.date = el.dataset.d; S.view='day'; render(); window.scrollTo(0,0); }
   else if (a==='week'){ S.week = (S.week||0) + +el.dataset.n; render(); }
   else if (a==='pickdate'){ pickDate(); }
+  else if (a==='qs'){ const it = S.items.get(el.dataset.id); if (!it) return; const to = el.dataset.to, prev = it.container;
+    const day = S.view==='day' ? S.date : today(), c = to==='tom' ? dayC(addDays(today(),1),'must') : dayC(day, to);
+    await moveItem(it, c, null); render();
+    toast(`Filed in ${containerName(c)}`, async()=>{ await moveItem(it, prev, null); render(); }); }
   else if (a==='editlist'){ editList(S.lists.get(el.dataset.id)); }
   else if (a==='openlist'){ S.listId = el.dataset.id; S.view='list'; render(); window.scrollTo(0,0); }
   else if (a==='export'){ exportBackup(); }
@@ -1906,7 +1914,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v34';
+const APP_BUILD = 'nuclear-paperless-v35';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
