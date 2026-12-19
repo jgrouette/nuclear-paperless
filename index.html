@@ -560,7 +560,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 33)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 34)</p>
   </main>`;
 }
 
@@ -1141,7 +1141,7 @@ function occurrences(events, fromYmd, toYmd){
 const TEAMS_RE = /https:\/\/teams\.(?:microsoft|live)\.com\/[^\s<>"')\]]+/i;
 function teamsLink(e){ return e.joinUrl && TEAMS_RE.test(e.joinUrl) ? e.joinUrl : ((e.description||'').match(TEAMS_RE) || (e.location||'').match(TEAMS_RE) || [null])[0]; }
 const isTeams = e => !!teamsLink(e) || /microsoft teams/i.test((e.location||'') + ' ' + (e.description||''));
-function calNotes(o){ const tl = teamsLink(o.e); return tl ? tl : isTeams(o.e) ? '' : (o.e.description||'').slice(0,2000); }
+function calNotes(o){ const tl = teamsLink(o.e); return tl ? tl : isTeams(o.e) ? '' : stripAddresses(o.e.description).slice(0,2000); }
 // Tidy Teams meetings already in the app: detail becomes just the join link, title drops "Microsoft Teams Meeting".
 async function tidyTeams(){ // also the startup tidy for other format changes (see bottom)
   let n = 0;
@@ -1150,6 +1150,20 @@ async function tidyTeams(){ // also the startup tidy for other format changes (s
     const e = {description: it.notes||'', location:''}; if (!isTeams(e) && !/microsoft teams/i.test(it.title)) continue;
     const link = teamsLink(e) || '', title = it.title.replace(/\s*\/\s*Microsoft Teams Meeting[^/]*$/i, '');
     if ((it.notes||'') !== link || it.title !== title){ it.notes = link; it.title = title; await saveItem(it); n++; }
+  }
+  // Addresses out of calendar entries
+  for (const it of live()){
+    if (!it.calKey || it.calKey.startsWith('meal|')) continue;
+    const parts = it.title.split(' / '); let title = it.title;
+    if (parts.length > 1 && isAddress(parts[parts.length-1])) title = parts.slice(0,-1).join(' / ');
+    const notes = stripAddresses(it.notes);
+    if (title !== it.title || notes !== (it.notes||'')){ it.title = title; it.notes = notes; await saveItem(it); n++; }
+  }
+  // The same event from two calendars on the same day: keep one
+  const seen = new Map();
+  for (const it of live().filter(i=>i.calKey).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0))){
+    const k = it.container + '|' + it.title.toLowerCase();
+    if (seen.has(k)){ it.deleted = true; it.wiped = true; await saveItem(it); n++; } else seen.set(k, it);
   }
   // Multi-day all-day events: keep only the first day's copy
   const groups = new Map();
@@ -1165,8 +1179,13 @@ async function tidyTeams(){ // also the startup tidy for other format changes (s
   }
   if (n) render();
 }
+// Street addresses are left out of calendar entries (a room name like "Boardroom" stays).
+const ADDR_RE = /^\s*\d+[a-z]?(?:-\d+)?\s+\S+|\b[ABCEGHJ-NPRSTVXY]\d[A-Z]\s?\d[A-Z]\d\b|\b\d{5}(?:-\d{4})?\b|\b\d+\s+[\w'. ]+\b(?:street|st|road|rd|avenue|ave|boulevard|blvd|drive|dr|court|ct|crescent|cres|way|lane|ln|place|pl|trail|parkway|pkwy|highway|hwy|circle|cir|square|sq|terrace|ter|line|sideroad)\b/i;
+const isAddress = t => !!t && ADDR_RE.test(t);
+function stripAddresses(text){ return String(text||'').split('\n').filter(l => !isAddress(l)).join('\n').trim(); }
 function calTitle(o){
-  const loc = isTeams(o.e) && /teams/i.test(o.e.location||'') ? '' : o.e.location;
+  let loc = isTeams(o.e) && /teams/i.test(o.e.location||'') ? '' : o.e.location;
+  if (isAddress(loc)) loc = '';
   const name = o.e.summary + (loc ? ` / ${loc}` : '');
   return o.mins==null ? `All day - ${name}${o.until ? ` (until ${fmtShort(o.until)})` : ''}` : `${fmtClock(o.mins)} - ${name}`;
 }
@@ -1183,6 +1202,8 @@ async function importOccurrences(occ, calName, log){
       else { skipped++; log?.push({title, where:(ex.done?'done, ':'')+containerName(ex.container)}); }
       continue;
     }
+    const twin = live().find(i => i.container===c && i.calKey && i.title.toLowerCase()===title.toLowerCase());
+    if (twin){ skipped++; log?.push({title, where:'same event already there from another calendar'}); continue; } // the same event from two calendars: keep one
     const it = await addItem(c, title, {notes:calNotes(o), calKey:o.key, cal:calName}); log?.push({title, where:'new, '+containerName(c)});
     if (o.mins==null){ await moveItem(it, c, 0); }
     added++;
@@ -1885,7 +1906,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v33';
+const APP_BUILD = 'nuclear-paperless-v34';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
