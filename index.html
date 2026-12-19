@@ -310,6 +310,20 @@ function iconGrid(icon, q){
   if (words.length) hits.sort((a,b)=> (words.every(w=>b.includes(w)) - words.every(w=>a.includes(w)))); // names that match come first
   return hits.map(n=>`<button type="button" data-ic="${n}" title="${esc(n.replace(/-/g,' '))}" class="${n===icon?'on':''}">${ic(n)}</button>`).join('') || '<p class="note">No icons match. Try another word.</p>';
 }
+// Fewer steps: Enter in a name box saves, and a new list or project gets an icon that matches its name
+// (until you pick one yourself).
+function enterSaves(sc, inp, btn){ sc.querySelector(inp)?.addEventListener('keydown', e => { if (e.key==='Enter' && !e.isComposing){ e.preventDefault(); sc.querySelector(btn)?.click(); } }); }
+function guessIcon(name){
+  const words = String(name||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(w=>w.length>2 && !['the','and','for','list','lists','my','our','with','new'].includes(w));
+  for (const w of words){ const m = /data-ic="([^"]+)"/.exec(iconGrid('', w)); if (m) return m[1]; }
+  return null;
+}
+function guessIconFrom(sc, inp, get, set){
+  let picked = false; sc.querySelector('.ic-grid')?.addEventListener('click', e => { if (e.target.closest('[data-ic]')) picked = true; });
+  const box = sc.querySelector(inp);
+  box?.addEventListener('input', () => { if (picked) return; const g = guessIcon(box.value); if (!g || g===get()) return; set(g);
+    sc.querySelectorAll('.ic-grid [data-ic]').forEach(x=>x.classList.toggle('on', x.dataset.ic===g)); });
+}
 function wireIconPicker(sc, get, set){
   const grid = sc.querySelector('.ic-grid'), inp = sc.querySelector('.ic-search'), cnt = sc.querySelector('.ic-count');
   const count = () => { const n = grid.querySelectorAll('[data-ic]').length; cnt.textContent = `${n} icon${n===1?'':'s'}`; };
@@ -628,7 +642,7 @@ function linkify(text){
   return esc(text).replace(/\b(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/gi, m=>`<a href="${m}" target="_blank" rel="noopener">${m}</a>`);
 }
 // Quick sort for Not Yet Filed: one tap files an activity
-const QUICK = [['Work',[['work','Must'],['wshould','Should'],['wwant','Want']]], ['Personal',[['must','Must'],['should','Should'],['want','Want']]], ['',[['plan','Day Plan'],['tom','Tomorrow']]]];
+const QUICK = [['Work',[['work','Must'],['wshould','Should'],['wwant','Want']]], ['Personal',[['must','Must'],['should','Should'],['want','Want']]], ['',[['plan','Day Plan'],['tom','Tomorrow'],['more','More…']]]];
 const quickHtml = id => `<div class="qs">${QUICK.map(([g,bs])=>`<span class="qg">${g?`<i>${g}</i>`:''}${bs.map(q=>`<button data-act="qs" data-id="${id}" data-to="${q[0]}">${q[1]}</button>`).join('')}</span>`).join('')}</div>`;
 S.sel = new Set(); S.selC = null;
 const lockedDel = it => !!S.lists.get(parseC(it.container).id)?.mirror; // AnyList copies can't be changed here
@@ -746,6 +760,7 @@ function editGroup(g){
       else if (!b.checked && l.groupId===g.id && other){ l.groupId = other.id; l.order = sortedLists().filter(x=>x.groupId===other.id).length; await saveList(l); } }
     sc.remove(); render();
   };
+  enterSaves(sc, '#g-name', '#g-save');
   setTimeout(()=>sc.querySelector('#g-name').focus(),50);
 }
 
@@ -832,7 +847,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 67)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 68)</p>
   </main>`;
 }
 
@@ -869,6 +884,7 @@ $app.addEventListener('click', async e => {
   else if (a==='goitem'){ const it = S.items.get(el.dataset.id); if (!it) return; const pc = parseC(it.container);
     if (pc.type==='list'){ S.listId = pc.id; S.view='list'; } else { S.date = pc.date || today(); S.view='day'; syncWeek(); }
     render(); setTimeout(()=>{ const li = document.querySelector(`.item[data-id="${it.id}"]`); if (li){ li.scrollIntoView({block:'center'}); li.classList.add('flash'); } else openItem(it); }, 30); }
+  else if (a==='qs' && el.dataset.to==='more'){ openMover([S.items.get(el.dataset.id)]); }
   else if (a==='qs'){ const it = S.items.get(el.dataset.id); if (!it) return; const to = el.dataset.to, prev = it.container;
     const day = it.forDay || (S.view==='day' ? S.date : today()), c = to==='tom' ? dayC(addDays(today(),1),'must') : dayC(day, to);
     delete it.forDay; await moveItem(it, c, null); render();
@@ -1171,12 +1187,9 @@ function openItem(it){
     <div class="field"><span>Photos</span><div class="photos" id="f-photos"></div></div>
     <div class="field"><span>Links</span><div id="f-links"></div><button class="btn sec" id="f-addlink" style="padding:8px 12px">${ic('plus')} Add link</button></div>
     ${repeatFieldHtml(it)}
-    <label class="field"><span>Move to</span><select id="f-dest">${destinationOptions(it.container)}</select></label>
-    <div class="row" id="f-date-row" style="display:none"><label class="field" style="flex:1"><span>Day</span><input type="date" id="f-date"></label>
-      <label class="field" style="flex:1"><span>List</span><select id="f-sec">${SECTIONS.map(s=>`<option value="${s.key}">${s.name}</option>`).join('')}</select></label></div>
     <div class="row" style="margin-top:16px;justify-content:space-between">
       <button class="btn danger" id="f-del">Delete</button>
-      <div class="row"><button class="btn sec" id="f-cancel">Cancel</button><button class="btn" id="f-save">Save</button></div>
+      <div class="row">${it.done?'':`<button class="btn sec" id="f-move">Move to…</button>`}<button class="btn" id="f-save">Done</button></div>
     </div>
     <input type="file" id="f-file" accept="image/*" multiple hidden>`);
   const photos = [...(it.photos||[])], added = [], removed = [];
@@ -1202,15 +1215,15 @@ function openItem(it){
   });
   const $rp = sc.querySelector('#f-repeat'), $rd = sc.querySelector('#f-rdays');
   if ($rp) $rp.addEventListener('change', ()=>{ $rd.style.display = $rp.value==='weekly' ? 'flex' : 'none'; });
-  const $dest = sc.querySelector('#f-dest'), $dr = sc.querySelector('#f-date-row');
-  $dest.addEventListener('change', ()=>{ $dr.style.display = $dest.value==='__date'?'flex':'none'; if ($dest.value==='__date') sc.querySelector('#f-date').value = addDays(today(),2); });
+  // Changes save by themselves when you close the sheet (Done or tap outside): no Save step, nothing lost.
+  const $dest = {value: it.container};
   const close = () => sc.remove();
-  sc.addEventListener('click', e => { if (e.target===sc) cancel(); });
-  const cancel = async () => { for (const id of added) await DB.del('photos',id); close(); };
-  sc.querySelector('#f-cancel').onclick = cancel;
+  sc.addEventListener('click', e => { if (e.target===sc) save(); });
+  sc.querySelector('#f-move')?.addEventListener('click', async () => { await save(); openMover([S.items.get(it.id)]); });
   sc.querySelector('#f-del').onclick = async () => { await softDelete(it); close(); render();
     toast('Deleted', async()=>{ it.deleted=false; await saveItem(it); render(); }); };
-  sc.querySelector('#f-save').onclick = async () => {
+  let saved = false;
+  const save = async () => { if (saved) return; saved = true;
     const oldTime = parseTime(it.title)?.mins;
     it.title = normalizeTitle(sc.querySelector('#f-title').value) || it.title;
     const newTime = parseTime(it.title)?.mins;
@@ -1229,6 +1242,7 @@ function openItem(it){
     if ($rp) await setRepeat(it, $rp.value, [...sc.querySelectorAll('#f-rdays input:checked')].map(x=>+x.value));
     close(); render();
   };
+  sc.querySelector('#f-save').onclick = save;
 }
 
 /* ---------- Repeating activities ----------
@@ -1317,9 +1331,8 @@ function editList(l, groupId){
   sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
   sc.querySelector('#l-cancel').onclick = () => sc.remove();
   if (!isNew) sc.querySelector('#l-del').onclick = async () => {
-    const n = inC('list:'+l.id,false).length;
-    if (!(await ask(`Delete "${l.name}"${n?` and its ${n} open item${n>1?'s':''}`:''}?`,'Delete'))) return;
-    l.deleted = true; await saveList(l); sc.remove(); S.view='lists'; render(); };
+    l.deleted = true; await saveList(l); sc.remove(); S.view='lists'; render();
+    toast(`Deleted "${l.name}"`, async()=>{ l.deleted = false; await saveList(l); render(); }); };
   sc.querySelector('#l-save').onclick = async () => {
     const name = sc.querySelector('#l-name').value.trim(); if (!name) return;
     const groupId = sc.querySelector('#l-group').value;
@@ -1327,6 +1340,7 @@ function editList(l, groupId){
     else { l.name=name; l.icon=icon; l.groupId=groupId; await saveList(l); }
     sc.remove(); render();
   };
+  enterSaves(sc, '#l-name', '#l-save'); if (isNew) guessIconFrom(sc, '#l-name', () => icon, v => { icon = v; });
   setTimeout(()=>sc.querySelector('#l-name').focus(),50);
 }
 
@@ -1353,15 +1367,16 @@ function editDaySection(ds){
   });
   sc.querySelector('#d-cancel').onclick = () => sc.remove();
   if (!isNew) sc.querySelector('#d-del').onclick = async () => {
-    if (!(await ask(`Delete "${ds.name}"${n?` and its ${n} open activit${n>1?'ies':'y'}`:''}?`,'Delete'))) return;
-    for (const it of live().filter(i=>i.container==='sec:'+ds.id)) await softDelete(it);
-    ds.deleted = true; await saveList(ds); sc.remove(); render(); };
+    const its = live().filter(i=>i.container==='sec:'+ds.id); for (const it of its) await softDelete(it);
+    ds.deleted = true; await saveList(ds); sc.remove(); render();
+    toast(`Deleted "${ds.name}"`, async()=>{ ds.deleted = false; await saveList(ds); for (const it of its){ it.deleted = false; await saveItem(it); } render(); }); };
   sc.querySelector('#d-save').onclick = async () => {
     const name = sc.querySelector('#d-name').value.trim(); if (!name) return;
     if (isNew) await saveList({id:uid(), kind:'daysec', name, icon, date:S.date, order:daySections(S.date).length, createdAt:Date.now()});
     else { ds.name = name; ds.icon = icon; await saveList(ds); }
     sc.remove(); render();
   };
+  enterSaves(sc, '#d-name', '#d-save'); if (isNew) guessIconFrom(sc, '#d-name', () => icon, v => { icon = v; });
   setTimeout(()=>sc.querySelector('#d-name').focus(),50);
 }
 async function moveDaySection(ds, date){
@@ -2619,7 +2634,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v67';
+const APP_BUILD = 'nuclear-paperless-v68';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
