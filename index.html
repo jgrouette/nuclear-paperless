@@ -86,14 +86,14 @@ aside.side{display:none}
   .col.projects .col-h{padding-top:0}
 }
 @media (min-width:1200px){ .cols{grid-template-columns:repeat(4,minmax(0,1fr))} }
-.daystrip{display:flex;gap:6px;overflow-x:auto;padding:2px 12px 8px;scrollbar-width:none;position:sticky;top:calc(var(--safe-t) + 58px);z-index:4;background:var(--bg)}
+.daystrip{display:flex;gap:4px;padding:2px 8px 8px;position:sticky;top:calc(var(--safe-t) + 58px);z-index:4;background:var(--bg)}
 .daystrip::-webkit-scrollbar{display:none}
-.dchip{flex:none;min-width:46px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--muted)}
+.dchip{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--muted)}
 .dchip .d{font-size:17px;font-weight:700;color:var(--text)}
 .dchip .c{font-size:10.5px;color:var(--accent);font-weight:700;min-height:13px}
 .dchip.today{border-color:var(--accent2)}
 .dchip.on{background:var(--accent);border-color:var(--accent);color:#fff}.dchip.on .d,.dchip.on .c{color:#fff}
-.dchip.nav{min-width:38px;justify-content:center}
+.dchip.nav{flex:0 0 30px;justify-content:center;background:none;border-color:transparent;color:var(--muted)}
 .daynum{width:28px;text-align:center;font-weight:650}
 .wk{display:flex;align-items:center;gap:4px;padding:0 4px 4px}
 .wk .note{flex:1;text-align:center}
@@ -416,8 +416,6 @@ function render(){
   for (const [c,v] of Object.entries(drafts)){ const el = $app.querySelector(`[data-addfor="${c}"]`); if (el) el.value = v; }
   if (keepFocus){ const el = $app.querySelector(`[data-addfor="${keepFocus}"]`); if (el) el.focus(); }
   hydratePhotos($app);
-  const strip = document.getElementById('daystrip'), on = strip && strip.querySelector('.dchip.on');
-  if (on) strip.scrollLeft = on.offsetLeft - strip.clientWidth/2 + on.offsetWidth/2;
   const accEl = document.getElementById('accounts'); if (accEl) renderAccountsInto(accEl);
 }
 
@@ -449,18 +447,16 @@ function renderDay(){
   return out + '</main>';
 }
 
-// Phone: a row of day buttons under the date, so you can hop between days with one tap.
+// Phone: the week (Monday to Sunday) under the date. It stays put when you pick a day; the arrows move a week.
 function dayStrip(){
-  const t = today(), wk = S.week||0, days = weekDays(wk);
-  if (!wk){ const nx = weekDays(1); if (S.nextLoaded === nx[0] || nx.some(d=>openCount(d))) days.push(...nx); }
+  const t = today(), days = weekDays(S.week||0);
   const chip = d => { const dt = parseYmd(d), n = openCount(d);
     return `<button class="dchip ${d===S.date?'on':''} ${d===t?'today':''}" data-act="goday" data-d="${d}">
       <span class="w">${esc(dt.toLocaleDateString(undefined,{weekday:'short'}))}</span><span class="d">${dt.getDate()}</span><span class="c">${n||''}</span></button>`; };
-  return `<div class="daystrip" id="daystrip">
-    <button class="dchip nav" data-act="week" data-n="-1" aria-label="Previous week">${ic('left')}</button>
+  return `<div class="daystrip">
+    <button class="dchip nav" data-act="stripweek" data-n="-1" aria-label="Previous week">${ic('left')}</button>
     ${days.map(chip).join('')}
-    <button class="dchip nav" data-act="week" data-n="1" aria-label="Next week">${ic('right')}</button>
-    <button class="dchip nav" data-act="pickdate" aria-label="Other dates">${ic('cal')}</button></div>`;
+    <button class="dchip nav" data-act="stripweek" data-n="1" aria-label="Next week">${ic('right')}</button></div>`;
 }
 function colKey(c){ const p = c.split(':'); return p[0]==='day' ? 'std:'+p[2] : c; }
 function isCollapsed(c){ return S.collapsed.has(colKey(c)); }
@@ -676,7 +672,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 43)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 44)</p>
   </main>`;
 }
 
@@ -691,6 +687,7 @@ $app.addEventListener('click', async e => {
   const a = el.dataset.act;
   if (a==='viewphoto'){ viewPhoto(el.src); return; }
   if (a==='tab'){ S.view = el.dataset.v; render(); window.scrollTo(0,0); }
+  else if (a==='stripweek'){ S.week = (S.week||0) + +el.dataset.n; const wd = weekDays(S.week); S.date = wd.includes(today()) ? today() : wd[0]; render(); }
   else if (a==='day'){ S.date = addDays(S.date, +el.dataset.n); syncWeek(); render(); }
   else if (a==='today'){ S.date = today(); syncWeek(); render(); }
   else if (a==='collapse'){ if (e.target.closest('[data-act=secmenu]')) return; const k=colKey(el.dataset.c); S.collapsed.has(k)?S.collapsed.delete(k):S.collapsed.add(k); saveCollapsed(); render(); }
@@ -705,7 +702,7 @@ $app.addEventListener('click', async e => {
   else if (a==='newlist'){ editList(null, el.dataset.g); }
   else if (a==='newgroup'){ editGroup(null); }
   else if (a==='editgroup'){ editGroup(S.lists.get(el.dataset.id)); }
-  else if (a==='goday'){ S.date = el.dataset.d; S.view='day'; render(); window.scrollTo(0,0); }
+  else if (a==='goday'){ S.date = el.dataset.d; S.view='day'; if (!WIDE.matches) syncWeek(); render(); window.scrollTo(0,0); }
   else if (a==='week'){ S.week = (S.week||0) + +el.dataset.n; render(); }
   else if (a==='pickdate'){ pickDate(); }
   else if (a==='search'){ S.view='search'; render(); setTimeout(()=>document.getElementById('q')?.focus(),30); }
@@ -2126,7 +2123,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v43';
+const APP_BUILD = 'nuclear-paperless-v44';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
