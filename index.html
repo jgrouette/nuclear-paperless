@@ -210,9 +210,10 @@ nav.tabs button.on{color:var(--accent)}
 .wk-day.on .d,.wk-day.on .m,.wk-day.on .x{color:#fff}
 .wk-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .wk-grid button{padding:10px 8px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:14px;font-weight:600;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.wk-grid button.here{opacity:.45}
+.seg.wk-tabs{display:flex;margin:0 0 4px}.seg.wk-tabs button{flex:1;padding:10px 0;font-weight:600}
+.wk-search{width:100%;margin:12px 0 0;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px}
 .wk-grid button:active{transform:scale(.97)}
-.wk-secs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;margin:0 0 12px;scrollbar-width:none}
+.wk-secs{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 4px;margin:0 0 4px}
 .wk-secs button{flex:none;padding:7px 11px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:13px;font-weight:600}
 .wk-secs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .item.held{background:var(--accent-soft)}
@@ -781,9 +782,8 @@ function selectBar(c){
   const n = S.sel.size, all = inC(c,false).length;
   return `<div class="selbar"><b style="flex:1">${n} selected</b>
     <button class="pill" data-act="selall">${n===all && all ? 'Select none' : 'Select all'}</button>
-    <button class="btn" data-act="selnyf" ${n?'':'disabled'}>Move to Not Yet Filed</button>
-    <button class="btn sec" data-act="selcopy" ${n?'':'disabled'}>Copy to Not Yet Filed</button>
-    <button class="btn sec" data-act="selmove" ${n?'':'disabled'}>Move to…</button>
+    <button class="btn" data-act="selmove" ${n?'':'disabled'}>Move to…</button>
+    <button class="btn sec" data-act="selcopy" ${n?'':'disabled'}>Copy to…</button>
     <button class="btn danger" data-act="seldel" ${n?'':'disabled'}>Delete</button>
     <button class="btn sec" data-act="selend">Done</button></div>`;
 }
@@ -823,7 +823,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 64)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 65)</p>
   </main>`;
 }
 
@@ -875,8 +875,8 @@ $app.addEventListener('click', async e => {
   else if (a==='selall'){ const ids = inC(S.selC,false).map(i=>i.id); S.sel = S.sel.size===ids.length ? new Set() : new Set(ids); render(); }
   else if (a==='seldel'){ const its = [...S.sel].map(id=>S.items.get(id)).filter(Boolean); for (const it of its) await softDelete(it); S.selC = null; S.sel = new Set(); render();
     toast(`Deleted ${its.length}`, async()=>{ for (const it of its){ it.deleted = false; await saveItem(it); } render(); }); }
-  else if (a==='selmove'){ moveSelected(); }
-  else if (a==='selnyf' || a==='selcopy'){ const its = [...S.sel].map(id=>S.items.get(id)).filter(Boolean); if (!its.length) return;
+  else if (a==='selmove' || a==='selcopy'){ openMover([...S.sel].map(id=>S.items.get(id)), a==='selcopy'); }
+  else if (a==='selnyf'){ const its = [...S.sel].map(id=>S.items.get(id)).filter(Boolean); if (!its.length) return;
     let undo;
     if (a==='selcopy'){ const made = []; for (const it of its) made.push(await copyItem(it, 'unfiled')); undo = async()=>{ for (const c of made) await softDelete(c); render(); }; }
     else { const prev = its.map(it=>[it, it.container]); let k = inC('unfiled',false).length; for (const it of its) await moveItem(it, 'unfiled', k++); undo = async()=>{ for (const [it,c] of prev) await moveItem(it, c, null); render(); }; }
@@ -1031,56 +1031,74 @@ $app.addEventListener('contextmenu', e => {
 });
 
 /* ---------- Press and hold an activity: move it to a day of the week ---------- */
-function openWeekPicker(it){
-  if (!it || it.done || document.querySelector('.wk-sheet')) return;
-  const from = parseC(it.container), t = today();
-  const monOf = d => addDays(d, -((parseYmd(d).getDay()+6)%7));
-  // Days first: the rest of this week, then next week. Pick a day, then tap where it goes on that day.
-  const nextMon = addDays(monOf(t), 7);
+function openWeekPicker(it){ if (it && !it.done) openMover([it]); }
+// One sheet for moving (or copying) activities: pick Day, Project or List, then tap where. It moves right away.
+function openMover(its, copy){
+  its = its.filter(Boolean); if (!its.length || document.querySelector('.wk-sheet')) return;
+  const t = today(), monOf = d => addDays(d, -((parseYmd(d).getDay()+6)%7)), nextMon = addDays(monOf(t), 7);
   const rest = []; for (let d=t; d<nextMon; d=addDays(d,1)) rest.push(d);
   const next = [0,1,2,3,4,5,6].map(k=>addDays(nextMon,k));
-  let day = from.date && from.date>=t && from.date<addDays(nextMon,7) ? from.date : t;
-  const proj = from.type==='sec' ? S.lists.get(from.id) : null;
-  // Your current projects (today onwards). Tapping one moves the activity straight into it, no day needed.
-  const projs = [...new Set(daySections().filter(x=>x.date>=t).sort((a,b)=>a.date.localeCompare(b.date)||a.order-b.order).map(x=>x.name))].filter(n=>!proj || n!==proj.name);
+  const froms = its.map(i=>parseC(i.container)), first = froms[0];
+  // On a day it keeps its section; from a list or Not Yet Filed it goes to Not Yet Filed for that day (you can change this).
+  let sec = first.type==='day' && froms.every(f=>f.type==='day' && f.sec===first.sec) ? first.sec : 'unfiled';
+  let tab = 'day', q = '';
+  const ownProj = first.type==='sec' ? S.lists.get(first.id)?.name : null;
+  const projs = [...new Set(daySections().filter(x=>x.date>=t).sort((a,b)=>a.date.localeCompare(b.date)||a.order-b.order).map(x=>x.name))];
   const projInfo = n => daySections().filter(x=>x.name===n).sort((a,b)=>b.date.localeCompare(a.date))[0];
-  const opts = SECTIONS.map(x=>({key:x.key, name:x.group ? `${x.group==='work'?'Work':'Personal'} ${x.sub}` : x.name}));
+  const secOpts = [...SECTIONS.map(x=>({key:x.key, name:x.group ? `${x.group==='work'?'Work':'Personal'} ${x.sub}` : x.name})), {key:'unfiled', name:'Not Yet Filed'}];
+  const label = its.length===1 ? esc(its[0].title) : `${its.length} activities`;
   const dayBtn = d => { const dt = parseYmd(d);
     return `<button class="wk-day${d===t?' today':''}" data-day="${d}" aria-label="${esc(fmtDay(d))}">
       <span class="d">${dt.toLocaleDateString(undefined,{weekday:'short'})}</span><span class="n">${dt.getDate()}</span>
-      <span class="m">${dt.toLocaleDateString(undefined,{month:'short'})}</span><span class="x">${d===t?'Today':d===from.date?'Now':''}</span></button>`; };
-  const sc = sheet(`<div class="wk-sheet"><h2>Move to</h2><p class="wk-title">${esc(it.title)}</p>
-    <div class="wk-wk">This week</div><div class="wk-days">${rest.map(dayBtn).join('')}</div>
-    <div class="wk-wk">Next week</div><div class="wk-days">${next.map(dayBtn).join('')}</div>
-    <div class="wk-wk" id="wk-on"></div>
-    <div class="wk-grid">${opts.map(o=>`<button data-sec="${o.key}">${esc(o.name)}</button>`).join('')}</div>
-    ${projs.length ? `<div class="wk-wk">Projects</div><div class="wk-grid">${projs.map(n=>`<button data-proj="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
+      <span class="m">${dt.toLocaleDateString(undefined,{month:'short'})}</span><span class="x">${d===t?'Today':''}</span></button>`; };
+  const sc = sheet(`<div class="wk-sheet"><h2>${copy?'Copy':'Move'} to</h2><p class="wk-title">${label}</p>
+    <div class="seg wk-tabs"><button data-tab="day">Day</button><button data-tab="proj">Project</button><button data-tab="list">List</button></div>
+    <div id="wk-body"></div>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sec" id="wk-cancel">Cancel</button></div></div>`);
+  const body = sc.querySelector('#wk-body');
+  const listsHtml = () => {
+    const ql = q.trim().toLowerCase(), ok = l => !ql || l.name.toLowerCase().includes(ql);
+    // Only lists you haven't sorted into one of your own sections yet (still in From Paperless, or in no section).
+    const groups = [...sortedGroups().filter(g=>g.name==='From Paperless'), {id:null, name:'Other lists'}];
+    return groups.map(g => { const ls = sortedLists().filter(l => (g.id ? l.groupId===g.id : !S.lists.get(l.groupId)) && ok(l) && !froms.every(f=>f.type==='list' && f.id===l.id));
+      return ls.length ? `<div class="wk-wk">${esc(g.name)}</div><div class="wk-grid">${ls.map(l=>`<button data-list="${l.id}">${esc(l.name)}</button>`).join('')}</div>` : ''; }).join('') || '<p class="note">No lists to show. Lists you have sorted into your own sections are left out here.</p>';
+  };
   const paint = () => {
-    sc.querySelectorAll('[data-day]').forEach(b => b.classList.toggle('on', b.dataset.day===day));
-    sc.querySelector('#wk-on').textContent = 'Where on ' + parseYmd(day).toLocaleDateString(undefined,{weekday:'long', month:'short', day:'numeric'});
-    sc.querySelectorAll('[data-sec]').forEach(b => b.classList.toggle('here', it.container===dayC(day,b.dataset.sec)));
+    sc.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab===tab));
+    if (tab==='day') body.innerHTML = `<div class="wk-wk">Put it in</div><div class="wk-secs">${secOpts.map(o=>`<button data-sec="${o.key}" class="${o.key===sec?'on':''}">${esc(o.name)}</button>`).join('')}</div>
+      <div class="wk-wk">This week</div><div class="wk-days">${rest.map(dayBtn).join('')}</div>
+      <div class="wk-wk">Next week</div><div class="wk-days">${next.map(dayBtn).join('')}</div>`;
+    else if (tab==='proj') body.innerHTML = projs.filter(n=>n!==ownProj).length ? `<div class="wk-grid" style="margin-top:12px">${projs.filter(n=>n!==ownProj).map(n=>`<button data-proj="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : '<p class="note">You have no current projects.</p>';
+    else { body.innerHTML = `<input class="wk-search" id="wk-q" type="search" placeholder="Find a list" value="${esc(q)}"><div id="wk-lists">${listsHtml()}</div>`;
+      sc.querySelector('#wk-q').addEventListener('input', e => { q = e.target.value; sc.querySelector('#wk-lists').innerHTML = listsHtml(); }); }
+    if (tab==='day') sc.querySelector('[data-sec].on')?.scrollIntoView({block:'nearest', inline:'center'});
   };
   paint();
-  const close = () => sc.remove();
-  const opened = Date.now();
-  const finish = async (dest, label, calMoved) => {
-    if (dest===it.container) return toast('It is already there');
+  const close = () => sc.remove(), opened = Date.now();
+  const finish = async (dest, where, forDay, calMoved) => {
+    const todo = its.filter(i => i.container!==dest); if (!todo.length) return toast('It is already there');
     close();
-    const oldC = it.container, oldIdx = inC(oldC,false).findIndex(x=>x.id===it.id), oldEdited = it.userEdited;
-    if (it.calKey && calMoved) it.userEdited = true; // a calendar event you moved stays where you put it
-    await moveItem(it, dest, null); await saveItem(it); render();
-    toast(`Moved to ${label}`, async () => { it.userEdited = oldEdited; await moveItem(it, oldC, Math.max(0,oldIdx)); await saveItem(it); render(); });
+    if (copy){ const made = []; for (const i of todo) made.push(await copyItem(i, dest, forDay)); S.selC = null; S.sel = new Set(); render();
+      return toast(`Copied to ${where}`, async()=>{ for (const c of made) await softDelete(c); render(); }); }
+    const prev = todo.map(i=>({i, c:i.container, k:inC(i.container,false).findIndex(x=>x.id===i.id), e:i.userEdited, f:i.forDay}));
+    let k = inC(dest,false).length;
+    for (const i of todo){ if (i.calKey && calMoved) i.userEdited = true; if (forDay) i.forDay = forDay; else delete i.forDay;
+      await moveItem(i, dest, todo.length>1 ? k++ : null); await saveItem(i); }
+    S.selC = null; S.sel = new Set(); render();
+    toast(`Moved ${todo.length>1 ? todo.length+' ' : ''}to ${where}`, async () => { for (const p of prev){ p.i.userEdited = p.e; if (p.f) p.i.forDay = p.f; else delete p.i.forDay; await moveItem(p.i, p.c, Math.max(0,p.k)); await saveItem(p.i); } render(); });
   };
   sc.addEventListener('click', async e => {
     if (Date.now() - opened < 400) return; // the tap that ended the hold
     if (e.target===sc || e.target.closest('#wk-cancel')) return close();
-    const db = e.target.closest('[data-day]'); if (db){ day = db.dataset.day; return paint(); }
+    const tb = e.target.closest('[data-tab]'); if (tb){ tab = tb.dataset.tab; return paint(); }
+    const sb = e.target.closest('[data-sec]'); if (sb){ sec = sb.dataset.sec; sc.querySelectorAll('[data-sec]').forEach(b=>b.classList.toggle('on', b===sb)); return; }
+    const db = e.target.closest('[data-day]');
+    if (db){ const d = db.dataset.day;
+      if (sec==='unfiled') return finish('unfiled', `Not Yet Filed (for ${relDay(d)})`, d, false);
+      return finish(dayC(d, sec), `${relDay(d)} · ${SECTIONS.find(x=>x.key===sec).name}`, null, !froms.every(f=>f.date===d)); }
     // A project lives on whatever day it is currently on, so tapping it moves the activity straight in.
-    const pb = e.target.closest('[data-proj]');
-    if (pb){ const ds = projInfo(pb.dataset.proj); if (ds) await finish('sec:'+ds.id, ds.name, true); return; }
-    const sb = e.target.closest('[data-sec]');
-    if (sb) await finish(dayC(day, sb.dataset.sec), `${relDay(day)} · ${SECTIONS.find(x=>x.key===sb.dataset.sec).name}`, from.date!==day);
+    const pb = e.target.closest('[data-proj]'); if (pb){ const ds = projInfo(pb.dataset.proj); if (ds) await finish('sec:'+ds.id, ds.name, null, true); return; }
+    const lb = e.target.closest('[data-list]'); if (lb){ const l = S.lists.get(lb.dataset.list); if (l) await finish('list:'+l.id, l.name, null, true); }
   });
 }
 
@@ -2592,7 +2610,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v64';
+const APP_BUILD = 'nuclear-paperless-v65';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
