@@ -78,10 +78,14 @@ Create a second shortcut named **What's on my list** with three actions:
 
 Variations: add `?day=tomorrow`, `?list=must` or `?list=groceries` to the address, for example a third shortcut called "What's tomorrow". The app refreshes this private copy whenever it's open and online.
 
-### Claude and Claude Duet
+### Claude Desktop (private, recommended)
+Run the one-line installer in [claude-desktop/README.md](claude-desktop/README.md). It sets up a connector on your own PC only, so it is never shared with your Claude workspace.
+
+### Claude and Claude Duet (custom connector)
+Only add this to a personal Claude account. In a Team or Enterprise workspace, a custom connector added by an owner can be visible to other members.
 In Claude, go to **Customize › Connectors › Add custom connector**:
 - Name: Nuclear Paperless
-- URL: your inbox address followed by `/mcp`
+- URL: your inbox address followed by `/mcp` (the bare inbox address works too)
 - Authentication: **No sign-in** (the secret key in the address is the protection)
 
 Then you can say "add confirm crew times to my Holiday Show list in Nuclear Paperless" or "what's on my Must Do today?".
