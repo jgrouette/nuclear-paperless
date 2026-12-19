@@ -166,8 +166,9 @@ aside.side{display:none}
 .item.snap{transition:transform .2s ease}
 .swipe-bg{position:absolute;inset:0;background:#dc2626;color:#fff;display:flex;align-items:center;justify-content:flex-end;padding-right:18px;font-weight:600;z-index:0}
 .items{position:relative}
-.placeholder{height:44px;border-top:1px solid var(--line);background:var(--accent-soft)}
-.ghost{position:fixed;z-index:100;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.2);border-radius:10px;opacity:.95}
+.placeholder{height:44px;border-top:1px solid var(--line);background:var(--accent-soft);border-radius:8px}
+.ghost{position:fixed;z-index:100;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.2);border-radius:10px;opacity:.97;will-change:transform;transition:box-shadow .12s, scale .12s;background:var(--card)}
+.ghost.lift{scale:1.03;box-shadow:0 14px 32px rgba(0,0,0,.28)}
 .add{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--line);color:var(--muted)}
 .add input{flex:1;border:0;background:transparent;padding:6px 0;outline:none}
 .done-toggle{display:flex;gap:6px;align-items:center;width:100%;padding:8px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
@@ -862,7 +863,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 69)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 70)</p>
   </main>`;
 }
 
@@ -950,12 +951,13 @@ let drag = null, press = null, swipe = null, eatClick = false;
 function startDrag(li, e){
   const r = li.getBoundingClientRect();
   const ghost = li.cloneNode(true); ghost.classList.add('ghost');
-  Object.assign(ghost.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px'});
-  document.body.appendChild(ghost);
-  const ph = document.createElement('li'); ph.className='placeholder';
+  Object.assign(ghost.style,{left:r.left+'px',top:'0px',width:r.width+'px',transform:`translate3d(0,${r.top}px,0)`});
+  document.body.appendChild(ghost); requestAnimationFrame(()=>ghost.classList.add('lift'));
+  const ph = document.createElement('li'); ph.className='placeholder'; ph.style.height = r.height+'px'; // same size as the activity, so nothing jumps
   li.after(ph); li.classList.add('dragging'); li.style.display='none';
-  drag = {id:li.dataset.id, li, ghost, ph, dy:e.clientY-r.top, pid:e.pointerId, held:!!e.held, x0:e.clientX, y0:e.clientY, moved:false};
+  drag = {id:li.dataset.id, li, ghost, ph, dy:e.clientY-r.top, pid:e.pointerId, held:!!e.held, x0:e.clientX, y0:e.clientY, moved:false, lx:e.clientX ?? (r.left + 30), ly:e.clientY, raf:0};
   navigator.vibrate?.(15);
+  dragScrollLoop();
 }
 const lockedItem = li => { const it = S.items.get(li.dataset.id); return !it || S.lists.get(parseC(it.container).id)?.mirror; };
 // Grab an activity anywhere to move it (mouse: just drag; finger: press and hold), or slide it left to delete.
@@ -966,7 +968,7 @@ $app.addEventListener('pointerdown', e => {
   const done = li.classList.contains('done');
   if (e.target.closest('.handle')){ e.preventDefault(); startDrag(li, e); return; }
   press = {li, done, x0:e.clientX, y0:e.clientY, pid:e.pointerId, touch:e.pointerType!=='mouse', timer:null};
-  if (press.touch && !done) press.timer = setTimeout(() => { if (press && press.li===li){ const p = press; press = null; startDrag(li, {clientX:p.x0, clientY:p.y0, pointerId:p.pid, held:true}); eatClick = true; } }, 350);
+  if (press.touch && !done) press.timer = setTimeout(() => { if (press && press.li===li){ const p = press; press = null; startDrag(li, {clientX:p.x0, clientY:p.y0, pointerId:p.pid, held:true}); eatClick = true; } }, 260);
   // Mouse: hold still for half a second, then let go, to pick a day.
   if (!press.touch && !done) press.timer = setTimeout(() => { if (press && press.li===li){ press.held = true; li.classList.add('held'); navigator.vibrate?.(15); } }, 500);
 });
@@ -1016,11 +1018,31 @@ window.addEventListener('pointermove', e => {
   if (!drag || e.pointerId!==drag.pid) return;
   e.preventDefault(); dragMove(e);
 },{passive:false});
+// Smooth dragging: the finger position is recorded on every move and drawn once per screen frame; other activities
+// glide out of the way; the page scrolls by itself, faster the closer you are to the top or bottom edge.
 function dragMove(e){
-  if (!drag.moved && Math.hypot((e.clientX??drag.x0)-drag.x0, e.clientY-drag.y0) > 10) drag.moved = true;
-  drag.ghost.style.top = (e.clientY-drag.dy)+'px';
-  // autoscroll near edges
-  const m=70; if (e.clientY<m) window.scrollBy(0,-12); else if (e.clientY>innerHeight-m-60) window.scrollBy(0,12);
+  if (!drag) return;
+  if (e.clientX!=null) drag.lx = e.clientX; drag.ly = e.clientY;
+  if (!drag.moved && Math.hypot(drag.lx-drag.x0, drag.ly-drag.y0) > 10) drag.moved = true;
+  if (!drag.raf) drag.raf = requestAnimationFrame(() => { if (drag){ drag.raf = 0; dragFrame({clientX:drag.lx, clientY:drag.ly}); } });
+}
+function dragScrollLoop(){
+  if (!drag) return;
+  const y = drag.ly, top = 90, bottom = innerHeight - 110; let v = 0;
+  if (y < top) v = -Math.ceil(Math.min(1, (top - y)/top) * 16); else if (y > bottom) v = Math.ceil(Math.min(1, (y - bottom)/110) * 16);
+  if (v){ const before = scrollY; window.scrollBy(0, v); if (scrollY !== before) dragFrame({clientX:drag.lx, clientY:drag.ly}); }
+  requestAnimationFrame(dragScrollLoop);
+}
+function glide(ul, change){ // move the gap, then animate the activities from where they were to where they are now
+  const rows = [...ul.querySelectorAll(':scope > .item:not(.dragging)')], was = new Map(rows.map(r=>[r, r.getBoundingClientRect().top]));
+  change();
+  for (const r of rows){ const d = was.get(r) - r.getBoundingClientRect().top; if (!d) continue;
+    r.style.transition = 'none'; r.style.transform = `translateY(${d}px)`; r.getBoundingClientRect();
+    r.style.transition = 'transform .16s ease-out'; r.style.transform = ''; }
+}
+function dragFrame(e){
+  if (!drag) return;
+  drag.ghost.style.transform = `translate3d(0,${e.clientY-drag.dy}px,0)`;
   const under = document.elementFromPoint(e.clientX,e.clientY); if (!under) return;
   // Dropping an activity on a list's name moves it into that list
   drag.copy = !!(e.ctrlKey || e.altKey); drag.ghost.classList.toggle('copying', drag.copy);
@@ -1037,11 +1059,16 @@ function dragMove(e){
   const rows = [...ul.querySelectorAll(':scope > .item:not(.dragging)')];
   let before = null;
   for (const r of rows){ const b=r.getBoundingClientRect(); if (e.clientY < b.top+b.height/2){ before=r; break; } }
-  if (before) ul.insertBefore(drag.ph,before); else ul.appendChild(drag.ph);
+  if (before ? drag.ph.nextElementSibling===before : drag.ph.parentElement===ul && !drag.ph.nextElementSibling) return; // gap already there
+  if (drag.ph.parentElement===ul) glide(ul, () => { if (before) ul.insertBefore(drag.ph,before); else ul.appendChild(drag.ph); });
+  else { if (before) ul.insertBefore(drag.ph,before); else ul.appendChild(drag.ph); }
 }
 async function endDrag(e){
   if (!drag || (e && e.pointerId!==drag.pid)) return;
-  const d = drag; drag = null;
+  const d = drag; drag = null; cancelAnimationFrame(d.raf);
+  if (d.moved && !d.toDay && !d.toList && d.ph.isConnected && d.ph.style.display!=='none'){ // settle into the gap
+    const pr = d.ph.getBoundingClientRect(); d.ghost.classList.remove('lift'); d.ghost.style.transition = 'transform .12s ease-out'; d.ghost.style.transform = `translate3d(0,${pr.top}px,0)`;
+    await new Promise(ok => setTimeout(ok, 120)); }
   d.ghost.remove(); document.querySelectorAll('.drop-on').forEach(x=>x.classList.remove('drop-on'));
   if (d.held && !d.moved){ render(); openWeekPicker(S.items.get(d.id)); return; } // held and let go without moving: pick a day
   if (d.toDay){ // dropped on a day: from a list it goes to Not Yet Filed for that day; from a day, to the same section that day
@@ -2702,7 +2729,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v69';
+const APP_BUILD = 'nuclear-paperless-v70';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
