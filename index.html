@@ -183,7 +183,9 @@ nav.tabs button.on{color:var(--accent)}
 .tri .row>*{flex:1;min-width:130px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(80px + var(--safe-b));background:#222;color:#fff;padding:10px 14px;border-radius:10px;z-index:300;font-size:14px;display:flex;gap:12px;align-items:center}
 .toast button{color:#9ec1ff;font-weight:600}
-.iconpick{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.iconpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px}
+.ic-grid{max-height:260px;overflow-y:auto;padding:2px}
+.ic-search{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .iconpick button{height:42px;border-radius:10px;display:grid;place-items:center;color:var(--muted);border:1px solid var(--line)}
 .iconpick button.on{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
 .note{font-size:13px;color:var(--muted)}
@@ -240,7 +242,29 @@ const P = {
   link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   inbox:'<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/>',
 };
-const ic = (n, cls='') => `<svg class="i ${cls}" viewBox="0 0 24 24">${P[n]||P.list}</svg>`;
+const ic = (n, cls='') => `<svg class="i ${cls}" viewBox="0 0 24 24">${P[n]||(window.ICON_LIB&&ICON_LIB[n]?ICON_LIB[n][0]:P.list)}</svg>`;
+// The big icon library (Lucide, ISC licence) loads in the background; lists using one of its icons redraw once it's in.
+(function(){ const sc = document.createElement('script'); sc.src = 'icons-lib.js'; sc.async = true; sc.onload = () => { if (document.getElementById('app')?.innerHTML) render(); }; document.head.appendChild(sc); })();
+// Icon picker with search: the app's own icons first, then the library.
+function iconPickerHtml(icon){
+  return `<div class="field"><span>Icon</span><input class="ic-search" placeholder="Search icons (e.g. tools, dog, money)" autocomplete="off">
+    <div class="iconpick ic-grid" style="margin-top:8px">${iconGrid(icon,'')}</div><p class="note ic-count" style="margin:6px 0 0"></p></div>`;
+}
+function iconGrid(icon, q){
+  q = q.toLowerCase().trim(); const words = q.split(/\s+/).filter(Boolean).map(w => w.length>3 && w.endsWith('s') ? w.slice(0,-1) : w); // tools finds tool
+  const own = LIST_ICONS.map(n=>[n, n]), lib = window.ICON_LIB ? Object.entries(ICON_LIB).map(([n,v])=>[n, n.replace(/-/g,' ')+' '+v[1]]) : [];
+  const seen = new Set(), hits = [];
+  for (const [n,text] of [...own, ...lib]){ if (seen.has(n)) continue; seen.add(n); if (words.every(w=>text.includes(w))) hits.push(n); }
+  if (words.length) hits.sort((a,b)=> (words.every(w=>b.includes(w)) - words.every(w=>a.includes(w)))); // names that match come first
+  return hits.map(n=>`<button type="button" data-ic="${n}" title="${esc(n.replace(/-/g,' '))}" class="${n===icon?'on':''}">${ic(n)}</button>`).join('') || '<p class="note">No icons match. Try another word.</p>';
+}
+function wireIconPicker(sc, get, set){
+  const grid = sc.querySelector('.ic-grid'), inp = sc.querySelector('.ic-search'), cnt = sc.querySelector('.ic-count');
+  const count = () => { const n = grid.querySelectorAll('[data-ic]').length; cnt.textContent = `${n} icon${n===1?'':'s'}`; };
+  inp.addEventListener('input', () => { grid.innerHTML = iconGrid(get(), inp.value); count(); });
+  grid.addEventListener('click', e => { const b=e.target.closest('[data-ic]'); if(!b) return; set(b.dataset.ic); grid.querySelectorAll('[data-ic]').forEach(x=>x.classList.toggle('on',x===b)); });
+  count();
+}
 const LIST_ICONS = ['list','cart','bag','home','plane','heart','gift','book','wrench','dollar','film','people','star','briefcase','sun','inbox','note','cal'];
 
 /* ---------- Day sections ---------- */
@@ -690,7 +714,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 50)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 51)</p>
   </main>`;
 }
 
@@ -1013,12 +1037,11 @@ function editList(l, groupId){
   const sc = sheet(`<h2>${isNew?'New list':'Edit list'}</h2>
     <label class="field"><span>Name</span><input id="l-name" value="${esc(l?l.name:'')}" placeholder="e.g. Groceries"></label>
     <label class="field"><span>Section</span><select id="l-group">${sortedGroups().map(g=>`<option value="${g.id}" ${g.id===gid?'selected':''}>${esc(g.name)}</option>`).join('')}</select></label>
-    <div class="field"><span>Icon</span><div class="iconpick">${LIST_ICONS.map(n=>`<button data-ic="${n}" class="${n===icon?'on':''}">${ic(n)}</button>`).join('')}</div></div>
+    ${iconPickerHtml(icon)}
     <div class="row" style="margin-top:16px;justify-content:space-between">
       ${isNew?'<span></span>':'<button class="btn danger" id="l-del">Delete list</button>'}
       <div class="row"><button class="btn sec" id="l-cancel">Cancel</button><button class="btn" id="l-save">Save</button></div></div>`);
-  sc.querySelector('.iconpick').addEventListener('click', e => { const b=e.target.closest('[data-ic]'); if(!b) return;
-    icon=b.dataset.ic; sc.querySelectorAll('[data-ic]').forEach(x=>x.classList.toggle('on',x===b)); });
+  wireIconPicker(sc, () => icon, v => { icon = v; });
   sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
   sc.querySelector('#l-cancel').onclick = () => sc.remove();
   if (!isNew) sc.querySelector('#l-del').onclick = async () => {
@@ -1041,15 +1064,14 @@ function editDaySection(ds){
   const n = ds ? inC('sec:'+ds.id,false).length : 0;
   const sc = sheet(`<h2>${isNew?'New section for '+esc(relDay(S.date)):'Section'}</h2>
     <label class="field"><span>Name</span><input id="d-name" value="${esc(ds?ds.name:'')}" placeholder="e.g. Holiday Show load-in"></label>
-    <div class="field"><span>Icon</span><div class="iconpick">${LIST_ICONS.map(k=>`<button data-ic="${k}" class="${k===icon?'on':''}">${ic(k)}</button>`).join('')}</div></div>
+    ${iconPickerHtml(icon)}
     ${isNew?'':`<div class="field"><span>Move this section${n?` and its ${n} open activit${n>1?'ies':'y'}`:''} to</span>
       <div class="row"><button class="btn sec" data-mv="-1">‹ Day before</button><button class="btn sec" data-mv="1">Day after ›</button><button class="btn sec" data-mv="today">Today</button><button class="btn sec" data-mv="tomorrow">Tomorrow</button></div>
       <div class="row" style="margin-top:8px"><input type="date" id="d-date" value="${ds.date}" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)"><button class="btn sec" data-mv="pick">Move to date</button></div></div>`}
     <div class="row" style="margin-top:16px;justify-content:space-between">
       ${isNew?'<span></span>':'<button class="btn danger" id="d-del">Delete section</button>'}
       <div class="row"><button class="btn sec" id="d-cancel">Cancel</button><button class="btn" id="d-save">Save</button></div></div>`);
-  sc.querySelector('.iconpick').addEventListener('click', e => { const b=e.target.closest('[data-ic]'); if(!b) return;
-    icon=b.dataset.ic; sc.querySelectorAll('[data-ic]').forEach(x=>x.classList.toggle('on',x===b)); });
+  wireIconPicker(sc, () => icon, v => { icon = v; });
   sc.addEventListener('click', async e => {
     if (e.target===sc) return sc.remove();
     const mv = e.target.closest('[data-mv]'); if (!mv) return;
@@ -2169,7 +2191,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v50';
+const APP_BUILD = 'nuclear-paperless-v51';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
