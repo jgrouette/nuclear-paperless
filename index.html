@@ -586,10 +586,17 @@ function render(){
   const keepFocus = document.activeElement && document.activeElement.dataset.addfor;
   const drafts = {}; $app.querySelectorAll('[data-addfor]').forEach(i=>{ if (i.value) drafts[i.dataset.addfor]=i.value; });
   const colPos = new Map([...$app.querySelectorAll('.colscroll[data-k]')].map(x=>[x.dataset.k, x.scrollTop])); // columns keep their place
+  // Stay exactly where you were (Jason, update 92): remember a heading near the middle of the screen and keep it in the same spot.
+  const view0 = render.view, anchor = (() => { if (view0 !== S.view+':'+S.date+':'+S.listId) return null;
+    const hd = [...$app.querySelectorAll('[data-c].sec-head,[data-c].sub-head')].filter(e => !e.closest('.colscroll')); let best = null, mid = innerHeight*0.45;
+    for (const e of hd){ const t = e.getBoundingClientRect().top; if (t <= mid && (!best || t > best.t)) best = {c:e.dataset.c, cls:e.classList.contains('sec-head')?'sec-head':'sub-head', t}; }
+    return best || {y:scrollY}; })();
+  render.view = S.view+':'+S.date+':'+S.listId;
   $app.innerHTML = html;
+  if (anchor){ if (anchor.c){ const e = $app.querySelector(`.${anchor.cls}[data-c="${CSS.escape(anchor.c)}"]`); if (e) window.scrollBy(0, e.getBoundingClientRect().top - anchor.t); } else window.scrollTo(0, anchor.y); }
   if (colPos.size || $app.querySelector('.colscroll')) fitHalves(colPos);
   for (const [c,v] of Object.entries(drafts)){ const el = $app.querySelector(`[data-addfor="${c}"]`); if (el) el.value = v; }
-  if (keepFocus){ const el = $app.querySelector(`[data-addfor="${keepFocus}"]`); if (el) el.focus(); }
+  if (keepFocus){ const el = $app.querySelector(`[data-addfor="${keepFocus}"]`); if (el) el.focus({preventScroll:true}); }
   if (S.selC){ const hd = $app.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight+'px'); } // select bar sits just under the header
   hydratePhotos($app);
   const accEl = document.getElementById('accounts'); if (accEl) renderAccountsInto(accEl);
@@ -1028,7 +1035,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 91)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 92)</p>
   </main>`;
 }
 
@@ -1747,7 +1754,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 91), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 92), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2497,7 +2504,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 91)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 92)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -2999,7 +3006,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v91';
+const APP_BUILD = 'nuclear-paperless-v92';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
