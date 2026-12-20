@@ -1008,7 +1008,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 84)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 85)</p>
   </main>`;
 }
 
@@ -1090,6 +1090,12 @@ $app.addEventListener('click', async e => {
 });
 $app.addEventListener('change', async e => { const inp = e.target.closest('.pp-name'); if (!inp) return; // rename a person
   const x = S.lists.get(inp.dataset.id), v = inp.value.trim(); if (!x || !v || v===x.name) return; x.name = v; await saveList(x); toast('Saved'); });
+// iPhone's keyboard bar (up / down / ✓) can't be removed by a web app, so its ✓ (or tapping away) saves what you typed, same as Enter.
+$app.addEventListener('focusout', async e => {
+  const inp = e.target.closest && e.target.closest('[data-addfor]'); if (!inp || !IS_PHONE) return;
+  const v = inp.value.trim(); if (!v || !inp.isConnected) return;
+  inp.value=''; const [ac, ap] = inp.dataset.addfor.split('#'); await addItem(ac, v, ap ? {part:ap} : {}); render();
+});
 $app.addEventListener('keydown', async e => {
   if (e.target.id==='pp-new' && e.key==='Enter' && !e.isComposing){ e.preventDefault(); document.querySelector('[data-act="ppadd"]')?.click(); return; }
   const inp = e.target.closest('[data-addfor]');
@@ -2949,7 +2955,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v84';
+const APP_BUILD = 'nuclear-paperless-v85';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
