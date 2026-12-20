@@ -131,6 +131,7 @@ aside.side{display:none}
 .dchip .c{font-size:10.5px;color:var(--accent);font-weight:700;min-height:13px}
 .dchip.today{border-color:var(--accent2)}
 .dchip.on{background:var(--accent);border-color:var(--accent);color:#fff}.dchip.on .d,.dchip.on .c{color:#fff}
+.dchips{flex:1;min-width:0;overflow:hidden;margin:-2px 0;padding:2px 0}.dtrack{display:flex;will-change:transform;transform:translate3d(-100%,0,0)}.dweek{flex:0 0 100%;display:flex;gap:4px;padding:0 1px}
 .dchip.nav{flex:0 0 30px;justify-content:center;background:none;border-color:transparent;color:var(--muted)}
 .daynum{width:28px;text-align:center;font-weight:700}
 .wk{display:flex;align-items:center;gap:4px;padding:0 4px 4px}
@@ -638,7 +639,7 @@ function dayStrip(){
       <span class="w">${esc(dt.toLocaleDateString(undefined,{weekday:'short'}))}</span><span class="d">${dt.getDate()}</span><span class="c">${n||''}</span></button>`; };
   return `<div class="daystrip">
     <button class="dchip nav" data-act="stripweek" data-n="-1" aria-label="Previous week">${ic('left')}</button>
-    ${days.map(chip).join('')}
+    <div class="dchips"><div class="dtrack">${[-1,0,1].map(k=>`<div class="dweek">${weekDays((S.week||0)+k).map(chip).join('')}</div>`).join('')}</div></div>
     <button class="dchip nav" data-act="stripweek" data-n="1" aria-label="Next week">${ic('right')}</button></div>`;
 }
 function colKey(c){ const p = c.split(':'); return p[0]==='day' ? 'std:'+p[2] : c; }
@@ -1018,7 +1019,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 86)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 87)</p>
   </main>`;
 }
 
@@ -1100,12 +1101,23 @@ $app.addEventListener('click', async e => {
 });
 $app.addEventListener('change', async e => { const inp = e.target.closest('.pp-name'); if (!inp) return; // rename a person
   const x = S.lists.get(inp.dataset.id), v = inp.value.trim(); if (!x || !v || v===x.name) return; x.name = v; await saveList(x); toast('Saved'); });
-// Phone: swipe the row of dates left or right to go to next week or back (Jason, update 86).
+// Phone: swipe the row of dates left or right to go to next week or back (Jason, update 86; follows your finger, update 87).
 let stripSw = null;
-$app.addEventListener('touchstart', e => { const st = e.target.closest('.daystrip'); stripSw = st && e.touches.length===1 ? {x:e.touches[0].clientX, y:e.touches[0].clientY} : null; }, {passive:true});
-$app.addEventListener('touchend', e => { if (!stripSw) return; const t = e.changedTouches[0], dx = t.clientX - stripSw.x, dy = t.clientY - stripSw.y; stripSw = null;
-  if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy)*1.5) return;
-  S.week = (S.week||0) + (dx < 0 ? 1 : -1); const wd = weekDays(S.week); S.date = wd.includes(today()) ? today() : wd[0]; render(); }, {passive:true});
+$app.addEventListener('touchstart', e => { const tr = e.target.closest('.daystrip') && $app.querySelector('.dtrack');
+  stripSw = tr && e.touches.length===1 ? {x:e.touches[0].clientX, y:e.touches[0].clientY, tr, w:tr.parentElement.offsetWidth, dir:null} : null;
+  if (stripSw) tr.style.transition = 'none'; }, {passive:true});
+$app.addEventListener('touchmove', e => { const s = stripSw; if (!s) return;
+  const dx = e.touches[0].clientX - s.x, dy = e.touches[0].clientY - s.y;
+  if (!s.dir && Math.hypot(dx,dy) > 8) s.dir = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+  if (s.dir==='x'){ s.dx = dx; s.tr.style.transform = `translate3d(${dx - s.w}px,0,0)`; } }, {passive:true}); // last and next week sit either side and slide in with your finger
+$app.addEventListener('touchend', async e => { const s = stripSw; stripSw = null; if (!s || s.dir!=='x') return;
+  const dx = s.dx||0, go = Math.abs(dx) > Math.min(60, s.w*0.18) ? (dx < 0 ? 1 : -1) : 0, ease = 'transform .22s cubic-bezier(.2,.8,.2,1)';
+  s.tr.style.transition = ease;
+  if (!go){ s.tr.style.transform = ''; return; }
+  s.tr.style.transform = `translate3d(${-(1+go)*s.w}px,0,0)`; // the new week glides into place
+  await new Promise(ok => setTimeout(ok, 220));
+  S.week = (S.week||0) + go; const wd = weekDays(S.week); S.date = wd.includes(today()) ? today() : wd[0]; render(); }, {passive:true});
+$app.addEventListener('touchcancel', () => { if (stripSw){ stripSw.tr.style.transition = 'transform .2s'; stripSw.tr.style.transform = ''; stripSw = null; } }, {passive:true});
 // iPhone's keyboard bar (up / down / ✓) can't be removed by a web app, so its ✓ (or tapping away) saves what you typed, same as Enter.
 $app.addEventListener('focusout', async e => {
   const inp = e.target.closest && e.target.closest('[data-addfor]'); if (!inp || !IS_PHONE) return;
@@ -1726,7 +1738,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 86), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 87), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2968,7 +2980,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v86';
+const APP_BUILD = 'nuclear-paperless-v87';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
