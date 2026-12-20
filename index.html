@@ -1008,7 +1008,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 82)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 83)</p>
   </main>`;
 }
 
@@ -1024,7 +1024,7 @@ $app.addEventListener('click', async e => {
   if (a==='viewphoto'){ viewPhoto(el.src); return; }
   if (a==='tab'){ S.view = el.dataset.v; render(); window.scrollTo(0,0); }
   else if (a==='stripweek'){ S.week = (S.week||0) + +el.dataset.n; const wd = weekDays(S.week); S.date = wd.includes(today()) ? today() : wd[0]; render(); }
-  else if (a==='day'){ S.date = addDays(S.date, +el.dataset.n); syncWeek(); render(); }
+  else if (a==='day'){ S.date = addDays(S.date, +el.dataset.n); syncWeek(); render(); if (S.date > addDays(today(),60)) generateRepeats(); }
   else if (a==='today'){ S.date = today(); syncWeek(); render(); }
   else if (a==='collapse'){ if (e.target.closest('[data-act=secmenu]')) return; const k=colKey(el.dataset.c); S.collapsed.has(k)?S.collapsed.delete(k):S.collapsed.add(k); saveCollapsed(); render(); }
   else if (a==='collapseall'){ const cs = [...SECTIONS.map(x=>dayC(S.date,x.key)), ...daySections(S.date).map(d=>'sec:'+d.id)].map(colKey).concat(GROUPS.map(g=>'grp:'+g.key), 'grp:projects');
@@ -1038,7 +1038,7 @@ $app.addEventListener('click', async e => {
   else if (a==='newlist'){ editList(null, el.dataset.g); }
   else if (a==='newgroup'){ editGroup(null); }
   else if (a==='editgroup'){ editGroup(S.lists.get(el.dataset.id)); }
-  else if (a==='goday'){ S.date = el.dataset.d; S.view='day'; if (!WIDE.matches) syncWeek(); render(); window.scrollTo(0,0); }
+  else if (a==='goday'){ S.date = el.dataset.d; S.view='day'; if (!WIDE.matches) syncWeek(); render(); window.scrollTo(0,0); if (S.date > addDays(today(),60)) generateRepeats(); }
   else if (a==='week'){ S.week = (S.week||0) + +el.dataset.n; render(); }
   else if (a==='pickdate'){ pickDate(); }
   else if (a==='search'){ S.view='search'; render(); setTimeout(()=>document.getElementById('q')?.focus(),30); }
@@ -1554,7 +1554,7 @@ function openItem(it){
 }
 
 /* ---------- Repeating activities ----------
-   Set Repeat on any activity in a day list. Copies appear on each matching day (looking ahead to the end of next week),
+   Set Repeat on any activity in a day list. Copies appear on each matching day (looking ahead 60 days, or further when you open a later day),
    in the same list. Each copy is its own activity; unfinished ones carry into Not Yet Filed like everything else.
    Turning Repeat off on any copy stops the series and removes its future copies. */
 const WDN = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], ORD = ['first','second','third','fourth','last'];
@@ -1601,11 +1601,11 @@ async function setRepeat(it, freq, days){
   it.series = sid; it.repDate = it.repDate || repeatBaseDate(it); it.repeat = rule; await saveItem(it);
   await generateRepeats();
 }
-let genRunning = false;
+let genRunning = false, genAgain = false;
 async function generateRepeats(){
-  if (genRunning) return; genRunning = true;
+  if (genRunning){ genAgain = true; return; } genRunning = true; genAgain = false; // a change made while it runs gets its own run after
   try {
-    const t = today(), end = weekBounds('next')[1], bySeries = new Map();
+    const t = today(), end = [weekBounds('next')[1], addDays(t, 60), S.date||t].sort().pop(), bySeries = new Map(); // 60 days ahead (Jason, update 83), and any day you look at
     for (const i of S.items.values()) if (i.series) (bySeries.get(i.series) || bySeries.set(i.series, []).get(i.series)).push(i);
     let made = 0;
     for (const [sid, copies] of bySeries){
@@ -1614,11 +1614,11 @@ async function generateRepeats(){
       for (let d = t > r.base ? t : r.base; d <= end; d = addDays(d,1)){
         if (have.has(d) || !repeatMatches(r, r.base, d)) continue;
         const src = ruleFrom;
-        await addItem(dayC(d, r.sec), src.title, {notes:src.notes||'', links:src.links||[], series:sid, repDate:d, repeat:r}); made++;
+        await addItem(dayC(d, r.sec), src.title, {notes:src.notes||'', links:src.links||[], series:sid, repDate:d, repeat:r, ...(src.part?{part:src.part}:{})}); made++;
       }
     }
     if (made) render();
-  } finally { genRunning = false; }
+  } finally { genRunning = false; if (genAgain) generateRepeats(); }
 }
 function viewPhoto(src){
   const v = h(`<div class="viewer"><img src="${src}" alt=""></div>`);
@@ -2943,7 +2943,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v82';
+const APP_BUILD = 'nuclear-paperless-v83';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
