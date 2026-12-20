@@ -338,6 +338,7 @@ const P = {
   gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   chev:'<path d="M6 9l6 6 6-6"/>', chevr:'<path d="M9 6l6 6-6 6"/>',
   dots:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
+  mail:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
   link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   inbox:'<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/>',
 };
@@ -744,6 +745,12 @@ function dayText(d){
   if (d===today()) block('Not Yet Filed', inC('unfiled',false).map(itemText));
   return out.join('\n').replace(/^\n+/,'') || 'Nothing on this day.';
 }
+function personText(x){
+  const out = [];
+  for (const q of PEOPLE_PARTS){ const its = inC(personC(x.id,q.key),false); if (its.length) out.push('', q.name.toUpperCase(), ...its.map(itemText)); }
+  for (const m of meetings(x)){ const its = inC(mtgC(m.id),false); if (its.length) out.push('', `MEETING ${fmtDay(m.date).toUpperCase()}`, ...its.map(itemText)); }
+  return out.join('\n').replace(/^\n+/,'') || 'Nothing open.';
+}
 async function emailText(subject, body, to){
   const url = b => `mailto:${to ? encodeURIComponent(to).replace(/%40/g,'@') : ''}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(b.replace(/\n/g,'\r\n'))}`;
   // Some PC mail apps cut off long emails opened this way, so a long one is also copied: paste it in if anything is missing.
@@ -808,7 +815,7 @@ async function meetingDone(m){
 // PC: one card per person, side by side
 function renderPersonCol(x){
   const gk = 'pp:'+x.id, col = S.collapsed.has(gk);
-  return `<section class="section group person" style="--sc:${personColor(x)}"><div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic('people')}</span><span class="t">${esc(x.name)}</span><span class="n">${personOpen(x)}</span>${ic(col?'chevr':'chev')}</div>${col?'':personParts(x)}</section>`;
+  return `<section class="section group person" style="--sc:${personColor(x)}"><div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic('people')}</span><span class="t">${esc(x.name)}</span><span class="n">${personOpen(x)}</span><button class="iconbtn" style="width:26px;height:26px" data-act="emailperson" data-id="${x.id}" aria-label="Email ${esc(x.name)}'s list">${ic('mail')}</button>${ic(col?'chevr':'chev')}</div>${col?'':personParts(x)}</section>`;
 }
 // Phone (and narrower screens): one People card, each person inside it
 function renderPeople(){
@@ -817,7 +824,7 @@ function renderPeople(){
   let out = `<section class="section group people" style="--sc:#6366f1"><div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic('people')}</span><span class="t">People</span><span class="n">${n}</span>${ic(col?'chevr':'chev')}</div>`;
   // On the phone each person starts closed (just names and counts); tap a name to open it.
   if (!col) for (const x of ps){ const k = 'ppo:'+x.id, pc = !S.collapsed.has(k), m = personOpen(x);
-    out += `<div class="gsub person-sub" style="--pc:${personColor(x)}"><div class="sub-head" data-act="collapse" data-c="${k}"><span class="sd"></span>${esc(x.name)}<span class="n">${m||''}</span>${ic(pc?'chevr':'chev')}</div>${pc?'':`<div class="pparts">${personParts(x)}</div>`}</div>`; }
+    out += `<div class="gsub person-sub" style="--pc:${personColor(x)}"><div class="sub-head" data-act="collapse" data-c="${k}"><span class="sd"></span>${esc(x.name)}<span class="n">${m||''}</span><button class="iconbtn" style="width:24px;height:24px" data-act="emailperson" data-id="${x.id}" aria-label="Email ${esc(x.name)}'s list">${ic('mail')}</button>${ic(pc?'chevr':'chev')}</div>${pc?'':`<div class="pparts">${personParts(x)}</div>`}</div>`; }
   return out + '</section>';
 }
 const PERSON_COLORS = ['#6366f1','#0d9488','#db2777','#ea580c','#2563eb','#65a30d','#9333ea','#0891b2'];
@@ -847,7 +854,7 @@ function renderProjects(d){
     for (const x of ps){
       const c = 'sec:'+x.id, sc = isCollapsed(c), k = inC(c,false).length;
       out += `<div class="gsub" data-proj="${x.id}" style="--pc:${secColor(c)}"><div class="sub-head" data-act="collapse" data-c="${c}"><span class="sd"></span>${esc(x.name)}<span class="n">${k||''}</span>
-        <button class="iconbtn" style="width:24px;height:24px" data-act="secmenu" data-id="${x.id}" aria-label="Project options">${ic('dots')}</button>${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`;
+        <button class="iconbtn" style="width:24px;height:24px" data-act="emailc" data-c="${c}" aria-label="Email this project">${ic('mail')}</button><button class="iconbtn" style="width:24px;height:24px" data-act="secmenu" data-id="${x.id}" aria-label="Project options">${ic('dots')}</button>${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`;
     }
     out += `<button class="add addproj" data-act="newdaysec">${ic('plus')}<span>Add a project</span></button>`;
   }
@@ -1055,6 +1062,7 @@ function renderList(){
   return `<header class="top">
     <button class="iconbtn" data-act="tab" data-v="lists" aria-label="Back">${ic('left')}</button>
     <h1>${esc(l.name)}</h1>
+    <button class="iconbtn" data-act="emaillist" data-c="${c}" aria-label="Email this list">${ic('mail')}</button>
     <button class="iconbtn" data-act="editlist" data-id="${l.id}" aria-label="List settings">${ic('dots')}</button>
   </header><main>${selectBar(c)}${renderSection(c, l.name, l.icon)}</main>`;
 }
@@ -1117,7 +1125,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 94)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 95)</p>
   </main>`;
 }
 
@@ -1168,6 +1176,8 @@ $app.addEventListener('click', async e => {
   else if (a==='mtgedit'){ const m = S.lists.get(el.dataset.id), x = m && S.lists.get(m.personId); if (x) editMeeting(x, m); }
   else if (a==='mtgdone'){ const m = S.lists.get(el.dataset.id); if (m) meetingDone(m); }
   else if (a==='mtgmail'){ const m = S.lists.get(el.dataset.id), x = m && S.lists.get(m.personId); if (x) emailText(`Agenda: ${x.name} meeting, ${fmtDay(m.date)}`, listText(mtgC(m.id)) || 'Nothing on the agenda yet.', x.email); }
+  else if (a==='emailc'){ emailText(containerName(el.dataset.c), listText(el.dataset.c) || 'Nothing here yet.'); }
+  else if (a==='emailperson'){ const x = S.lists.get(el.dataset.id); if (x) emailText(`${x.name}: open items`, personText(x), x.email); }
   else if (a==='emaillist'){ const l = S.lists.get(el.dataset.c.slice(5)); emailText(l ? l.name : 'List', listText(el.dataset.c)); }
   else if (a==='emailday'){ emailText(`${fmtDay(S.date)}`, dayText(S.date)); }
   else if (a==='selstart'){ S.selC = el.dataset.c; S.sel = new Set(); render(); }
@@ -1842,7 +1852,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 94), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 95), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2592,7 +2602,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 94)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 95)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3094,7 +3104,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v94';
+const APP_BUILD = 'nuclear-paperless-v95';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
