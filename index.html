@@ -42,6 +42,8 @@ header.top .sub{display:block;font-size:13px;color:var(--muted);font-weight:400}
 header.top.dayhead{padding-top:calc(var(--safe-t) + 8px);padding-bottom:8px;gap:6px}
 header.top.dayhead h1{text-align:left;display:flex;align-items:baseline;gap:10px;margin-left:6px}
 header.top.dayhead .sub{display:inline}
+.mbtn{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;border:1px solid var(--hd-edge,var(--line));color:var(--hd-text,var(--accent));background:var(--card);margin-left:4px}
+.mtg .sub-head .n{margin-left:auto}.mtg .sub-head{white-space:nowrap}
 .daytag{display:inline-block;vertical-align:middle;margin-left:10px;padding:2px 10px;border-radius:999px;background:var(--hd,var(--accent));color:#fff;font-size:13px;font-weight:700;position:relative;top:-2px}
 header.top.dayhead h1{align-items:center;font-size:24px}
 .iconbtn{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;color:var(--muted)}
@@ -413,6 +415,7 @@ const parseC = c => { const p = c.split(':');
   if (p[0]==='day') return {type:'day', date:p[1], sec:p[2]};
   if (p[0]==='sec'){ const ds = S.lists.get(p[1]); return {type:'sec', id:p[1], date: ds ? ds.date : '', name: ds ? ds.name : 'Section'}; }
   if (p[0]==='person'){ const x = S.lists.get(p[1]); return {type:'person', id:p[1], sub:p[2], name: x ? x.name : 'Person'}; }
+  if (p[0]==='mtg'){ const m = S.lists.get(p[1]), x = m && S.lists.get(m.personId); return {type:'mtg', id:p[1], date: m ? m.date : '', name: x ? x.name : 'Person'}; }
   return {type:'list', id:p[1]}; };
 
 /* ---------- Storage (IndexedDB) ---------- */
@@ -532,6 +535,7 @@ function containerName(c){
   if (p.type==='day'){ const s = SECTIONS.find(x=>x.key===p.sec); return `${s?s.name:p.sec} · ${relDay(p.date)}`; }
   if (p.type==='sec') return p.name;
   if (p.type==='person') return `${p.name} · ${PEOPLE_PARTS.find(x=>x.key===p.sub)?.name || ''}`;
+  if (p.type==='mtg') return `${p.name} · Meeting ${p.date ? fmtShort(p.date) : ''}`;
   if (p.type==='unfiled') return 'Not Yet Filed';
   const l = S.lists.get(p.id); return l ? l.name : 'List';
 }
@@ -734,13 +738,14 @@ function dayText(d){
     for (const x of SECTIONS.filter(x=>x.group===g.key)){ const its = inC(dayC(d,x.key),false); if (its.length) rows.push(`${rows.length?'\n':''}${x.sub}`, ...its.map(itemText)); }
     block(g.name, rows);
     if (g.key==='work'){ const pr = []; for (const x of daySections()){ const its = inC('sec:'+x.id,false); if (its.length) pr.push(`${pr.length?'\n':''}${x.name}`, ...its.map(itemText)); } block('Projects', pr); } }
-  const ppl = []; for (const x of people()) for (const q of PEOPLE_PARTS){ const its = inC(personC(x.id,q.key),false); if (its.length) ppl.push(`${ppl.length?'\n':''}${x.name} · ${q.name}`, ...its.map(itemText)); }
+  const ppl = []; for (const x of people()){ for (const q of PEOPLE_PARTS){ const its = inC(personC(x.id,q.key),false); if (its.length) ppl.push(`${ppl.length?'\n':''}${x.name} · ${q.name}`, ...its.map(itemText)); }
+    for (const m of meetings(x)){ const its = inC(mtgC(m.id),false); if (its.length) ppl.push(`${ppl.length?'\n':''}${x.name} · Meeting ${fmtShort(m.date)}`, ...its.map(itemText)); } }
   block('People', ppl);
   if (d===today()) block('Not Yet Filed', inC('unfiled',false).map(itemText));
   return out.join('\n').replace(/^\n+/,'') || 'Nothing on this day.';
 }
-async function emailText(subject, body){
-  const url = b => `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(b.replace(/\n/g,'\r\n'))}`;
+async function emailText(subject, body, to){
+  const url = b => `mailto:${to ? encodeURIComponent(to).replace(/%40/g,'@') : ''}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(b.replace(/\n/g,'\r\n'))}`;
   // Some PC mail apps cut off long emails opened this way, so a long one is also copied: paste it in if anything is missing.
   if (!IS_PHONE && url(body).length > 1900){
     try { await navigator.clipboard.writeText(body); } catch {}
@@ -754,10 +759,51 @@ const PEOPLE_PARTS = [{key:'connect', name:'Connect to Discuss', color:'#0ea5e9'
 const PEOPLE_SEED = ['Pat Purdy','Jake Sherman','Matt Boyce','Patricia Woon-Fat','Banyan'];
 const people = () => [...S.lists.values()].filter(l=>!l.deleted && l.kind==='person').sort((a,b)=>(a.order||0)-(b.order||0));
 const personC = (id, k) => `person:${id}:${k}`;
-const personOpen = x => PEOPLE_PARTS.reduce((t,q)=>t+inC(personC(x.id,q.key),false).length,0);
+/* Meetings (Jason, update 94): each person can have dated meetings (e.g. bi-weekly with Banyan). Build the agenda, email it ahead,
+   then tap Done: anything not ticked moves to the next meeting (or Follow-up) and the meeting folds into Past meetings. */
+const meetings = (x, held=false) => [...S.lists.values()].filter(m=>!m.deleted && m.kind==='meeting' && m.personId===x.id && !!m.held===held)
+  .sort((a,b)=> held ? (b.date||'').localeCompare(a.date||'') : (a.date||'').localeCompare(b.date||''));
+const mtgC = id => 'mtg:'+id;
+const personOpen = x => PEOPLE_PARTS.reduce((t,q)=>t+inC(personC(x.id,q.key),false).length,0) + meetings(x).reduce((t,m)=>t+inC(mtgC(m.id),false).length,0);
 function personParts(x){
-  return PEOPLE_PARTS.map(q => { const c = personC(x.id,q.key), sc = isCollapsed(c), k = inC(c,false).length;
+  let out = PEOPLE_PARTS.map(q => { const c = personC(x.id,q.key), sc = isCollapsed(c), k = inC(c,false).length;
     return `<div class="gsub" style="--pc:${q.color}"><div class="sub-head" data-act="collapse" data-c="${c}"><span class="sd"></span>${q.name}<span class="n">${k||''}</span>${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`; }).join('');
+  const mhead = (m, past) => { const c = mtgC(m.id), sc = isCollapsed(c), k = inC(c,false).length;
+    return `<div class="gsub mtg"><div class="sub-head" data-act="collapse" data-c="${c}">Meeting · ${esc(parseYmd(m.date).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}<span class="n">${k||''}</span>
+      <button class="mbtn" data-act="mtgmail" data-id="${m.id}">Email</button>${past?'':`<button class="mbtn" data-act="mtgdone" data-id="${m.id}">Done</button>`}<button class="iconbtn" style="width:24px;height:24px" data-act="mtgedit" data-id="${m.id}" aria-label="Meeting options">${ic('dots')}</button>${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`; };
+  out += meetings(x).map(m => mhead(m, false)).join('');
+  out += `<button class="add addproj" data-act="mtgadd" data-id="${x.id}">${ic('plus')}<span>Add meeting</span></button>`;
+  const past = meetings(x, true); if (past.length){ const pk = 'pastm:'+x.id, open = S.collapsed.has(pk); // closed unless you open it
+    out += `<button class="done-toggle" data-act="collapse" data-c="${pk}">${ic(open?'chev':'chevr')} Past meetings (${past.length})</button>`;
+    if (open) out += past.map(m => mhead(m, true)).join(''); }
+  return out;
+}
+function nextMeetingDate(x){ const all = [...S.lists.values()].filter(m=>!m.deleted && m.kind==='meeting' && m.personId===x.id).map(m=>m.date).sort();
+  const last = all[all.length-1]; if (!last) return today(); let d = addDays(last, 14); while (d < today()) d = addDays(d, 14); return d; }
+function editMeeting(x, m){
+  const isNew = !m;
+  const sc = sheet(`<h2>${isNew ? 'New meeting with '+esc(x.name) : 'Meeting with '+esc(x.name)}</h2>
+    <label class="field"><span>Date</span><input type="date" id="m-date" value="${isNew ? nextMeetingDate(x) : m.date}"></label>
+    <label class="field"><span>${esc(x.name)}'s email (fills in the To line when you email an agenda)</span><input type="email" id="m-email" value="${esc(x.email||'')}" placeholder="name@example.com" autocomplete="off"></label>
+    <div class="row" style="margin-top:16px;justify-content:space-between">${isNew?'<span></span>':'<button class="btn danger" id="m-del">Delete meeting</button>'}
+      <div class="row"><button class="btn sec" id="m-cancel">Cancel</button><button class="btn" id="m-save">${isNew?'Add':'Save'}</button></div></div>`);
+  sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
+  sc.querySelector('#m-cancel').onclick = () => sc.remove();
+  if (!isNew) sc.querySelector('#m-del').onclick = async () => { const its = live().filter(i=>i.container===mtgC(m.id)), to = personC(x.id,'connect');
+    for (const it of its){ it.container = to; it.order = nextOrder(to); await saveItem(it); } m.deleted = true; await saveList(m); sc.remove(); render();
+    toast(its.length ? `Meeting deleted; its ${its.length} item(s) moved to Connect to Discuss` : 'Meeting deleted', async()=>{ m.deleted = false; await saveList(m); for (const it of its){ it.container = mtgC(m.id); await saveItem(it); } render(); }); };
+  sc.querySelector('#m-save').onclick = async () => { const d = sc.querySelector('#m-date').value || nextMeetingDate(x), em = sc.querySelector('#m-email').value.trim();
+    if (em !== (x.email||'')){ x.email = em; await saveList(x); }
+    if (isNew) await saveList({id:uid(), kind:'meeting', personId:x.id, date:d, createdAt:Date.now()}); else { m.date = d; await saveList(m); }
+    sc.remove(); render(); };
+  enterSaves(sc, '#m-date', '#m-save');
+}
+async function meetingDone(m){
+  const x = S.lists.get(m.personId); if (!x) return;
+  const next = meetings(x).find(n => n.id!==m.id && n.date >= m.date), to = next ? mtgC(next.id) : personC(x.id,'follow');
+  const left = inC(mtgC(m.id), false); for (const it of left){ it.container = to; it.order = nextOrder(to); await saveItem(it); }
+  m.held = true; await saveList(m); render();
+  toast(left.length ? `Meeting done; ${left.length} open item(s) moved to ${next ? 'the next meeting' : 'Follow-up'}` : 'Meeting done', async()=>{ m.held = false; await saveList(m); for (const it of left){ it.container = mtgC(m.id); await saveItem(it); } render(); });
 }
 // PC: one card per person, side by side
 function renderPersonCol(x){
@@ -853,7 +899,7 @@ const quickHtml = id => `<div class="qs">${QUICK.map(([g,bs])=>`<span class="qg"
 S.sel = new Set(); S.selC = null;
 // Select mode: S.selC is one list, or 'dayview' for everything on the day page being shown.
 const DAYSEL = 'dayview';
-function onDayPage(it){ if (it.container==='unfiled' || it.container.startsWith('person:')) return true; const p = parseC(it.container); return p.type==='sec' || (p.type==='day' && p.date===S.date); }
+function onDayPage(it){ if (it.container==='unfiled' || it.container.startsWith('person:') || it.container.startsWith('mtg:')) return true; const p = parseC(it.container); return p.type==='sec' || (p.type==='day' && p.date===S.date); }
 const selecting = it => !it.done && (S.selC===it.container || (S.selC===DAYSEL && S.view==='day' && onDayPage(it)));
 const selEnd = () => { S.selC = null; S.sel = new Set(); };
 const lockedDel = it => !!S.lists.get(parseC(it.container).id)?.mirror; // AnyList copies can't be changed here
@@ -1071,7 +1117,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 93)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 94)</p>
   </main>`;
 }
 
@@ -1118,6 +1164,10 @@ $app.addEventListener('click', async e => {
   else if (a==='export'){ exportBackup(); }
   else if (a==='restore'){ importBackup(); }
   else if (a==='paperless'){ importPaperless(); }
+  else if (a==='mtgadd'){ const x = S.lists.get(el.dataset.id); if (x) editMeeting(x, null); }
+  else if (a==='mtgedit'){ const m = S.lists.get(el.dataset.id), x = m && S.lists.get(m.personId); if (x) editMeeting(x, m); }
+  else if (a==='mtgdone'){ const m = S.lists.get(el.dataset.id); if (m) meetingDone(m); }
+  else if (a==='mtgmail'){ const m = S.lists.get(el.dataset.id), x = m && S.lists.get(m.personId); if (x) emailText(`Agenda: ${x.name} meeting, ${fmtDay(m.date)}`, listText(mtgC(m.id)) || 'Nothing on the agenda yet.', x.email); }
   else if (a==='emaillist'){ const l = S.lists.get(el.dataset.c.slice(5)); emailText(l ? l.name : 'List', listText(el.dataset.c)); }
   else if (a==='emailday'){ emailText(`${fmtDay(S.date)}`, dayText(S.date)); }
   else if (a==='selstart'){ S.selC = el.dataset.c; S.sel = new Set(); render(); }
@@ -1440,7 +1490,7 @@ function openMover(its, copy){
     if (tab==='day') body.innerHTML = `<div class="wk-wk">Put it in</div><div class="wk-secs">${secOpts.map(o=>`<button data-sec="${o.key}" class="${o.key===sec?'on':''}">${esc(o.name)}</button>`).join('')}</div>
       <div class="wk-wk">This week</div><div class="wk-days">${rest.map(dayBtn).join('')}</div>
       <div class="wk-wk">Next week</div><div class="wk-days">${next.map(dayBtn).join('')}</div>`;
-    else if (tab==='people') body.innerHTML = people().map(x=>`<div class="wk-wk">${esc(x.name)}</div><div class="wk-grid">${PEOPLE_PARTS.map(q=>`<button data-pp="${personC(x.id,q.key)}">${q.name}</button>`).join('')}</div>`).join('');
+    else if (tab==='people') body.innerHTML = people().map(x=>`<div class="wk-wk">${esc(x.name)}</div><div class="wk-grid">${PEOPLE_PARTS.map(q=>`<button data-pp="${personC(x.id,q.key)}">${q.name}</button>`).join('')}${meetings(x).map(m=>`<button data-pp="${mtgC(m.id)}">Meeting ${esc(fmtShort(m.date))}</button>`).join('')}</div>`).join('');
     else if (tab==='proj') body.innerHTML = projs.filter(n=>n!==ownProj).length ? `<div class="wk-grid" style="margin-top:12px">${projs.filter(n=>n!==ownProj).map(n=>`<button data-proj="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : '<p class="note">You have no current projects.</p>';
     else { body.innerHTML = `<input class="wk-search" id="wk-q" type="search" placeholder="Find a list" value="${esc(q)}"><div id="wk-lists">${listsHtml()}</div>`;
       sc.querySelector('#wk-q').addEventListener('input', e => { q = e.target.value; sc.querySelector('#wk-lists').innerHTML = listsHtml(); }); }
@@ -1792,7 +1842,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 93), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 94), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2542,7 +2592,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 93)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 94)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3044,7 +3094,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v93';
+const APP_BUILD = 'nuclear-paperless-v94';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();

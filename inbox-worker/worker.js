@@ -278,6 +278,7 @@ function where(ctx, c){
   const p = c.split(':');
   if (p[0]==='day') return `${secName(p[2])} · ${dayLabel(ctx,p[1])} (${p[1]})`;
   if (p[0]==='sec'){ const d = ctx.lists.get(p[1]); return d ? `Project "${d.name}"` : 'a deleted project'; }
+  if (p[0]==='mtg'){ const m = ctx.lists.get(p[1]), x = m && ctx.lists.get(m.personId); return `${x ? x.name : 'Someone'} · Meeting ${m ? m.date : ''}`; }
   if (p[0]==='person'){ const x = ctx.lists.get(p[1]); return `${x ? x.name : 'A removed person'} · ${PARTS.find(q=>q.key===p[2])?.name || p[2]}`; }
   const l = ctx.lists.get(p[1]); if (!l) return 'a missing list';
   const g = l.groupId && ctx.lists.get(l.groupId); return `List "${l.name}"${g && !g.deleted ? ` (in ${g.name})` : ''}`;
