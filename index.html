@@ -1019,7 +1019,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 87)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 88)</p>
   </main>`;
 }
 
@@ -1738,7 +1738,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 87), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 88), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2460,7 +2460,7 @@ function mergeRecords(local, remote){
 const SYNC_PARTS = 32;
 function conflictWinner(a, b){ if (!!a.ph !== !!b.ph) return a.ph ? a : b; return (a.updatedAt||0) >= (b.updatedAt||0) ? a : b; } // same rule as the inbox
 const syncPart = id => { let h = 0; for (const ch of String(id)) h = (h*31 + ch.charCodeAt(0)) >>> 0; return h % SYNC_PARTS; };
-let wSyncing = null, wFullDone = false, wMissing = false;
+let wSyncing = null, wFullDone = false, wMissing = false, wBatch = null;
 function workerSync(){ if (!wSyncing) wSyncing = workerSyncNow().finally(()=>{ wSyncing = null; }); return wSyncing; }
 async function workerSyncNow(){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || wMissing || !navigator.onLine) return null;
@@ -2485,10 +2485,18 @@ async function workerSyncNow(){
   const add = (rec, kind) => { if ((rec.updatedAt||0) < from) return; const b = syncPart(rec.id); if (!parts.has(b)) parts.set(b, {b, items:[], lists:[]}); parts.get(b)[kind].push(rec); };
   for (const it of S.items.values()) add(it, 'items');
   for (const l of S.lists.values()) add(l, 'lists');
-  for (const body of parts.values()){
+  // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
+  for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
+  const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 88)
+    const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
+    if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
+    else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
+  }
+  for (const body of parts.values()){ // older inbox code: one part at a time
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
     if (!w.ok) throw new Error('Inbox said ' + w.status);
-    for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } // sent
+    await markSent(body);
   }
   await DB.put('meta', {key:'wpush', value:t0});
   await DB.put('meta', {key:'wsync', value:now}); wFullDone = true;
@@ -2717,7 +2725,8 @@ async function pushSnapshot(){
     ...sortedLists().map(l=>({name:l.name, kind:'list', ...(l.mirror?{readOnly:true}:{})})),
     ...daySections().map(d=>({name:d.name, kind:'project'}))];
   const content = JSON.stringify({today:t, tz:Intl.DateTimeFormat().resolvedOptions().timeZone, days, lists, v:2, open, allLists});
-  if (content===lastSnap && Date.now()-lastSnapAt < 30*60*1000) return; // unchanged: don't rewrite it every minute
+  if (content===lastSnap) return; // unchanged: don't rewrite it (each write uses up part of the inbox's daily allowance)
+  if (Date.now()-lastSnapAt < 2*60*1000){ clearTimeout(snapTimer); snapTimer = setTimeout(pushSnapshot, 2*60*1000 - (Date.now()-lastSnapAt) + 500); return; } // at most every 2 minutes
   const body = JSON.stringify({at:new Date().toLocaleString(), atIso:new Date().toISOString(), ...JSON.parse(content)});
   try { const r = await fetch(base + '/snapshot', {method:'POST', headers:{'Content-Type':'application/json'}, body}); if (r.ok){ lastSnap = content; lastSnapAt = Date.now(); } } catch {}
 }
@@ -2971,16 +2980,17 @@ document.addEventListener('visibilitychange', keepAwake);
 document.addEventListener('change', e => { if (e.target && e.target.id==='s-linked') localStorage.setItem('np-linked', e.target.checked ? 'on' : 'off'); });
 document.addEventListener('change', e => { if (e.target && e.target.id==='s-awake'){ localStorage.setItem('np-awake', e.target.checked ? 'on' : 'off'); keepAwake(); } });
 let lastDay = today();
-function onWake(){
+let wakeTick = 0;
+function onWake(tick){
   const t = today();
   if (t!==lastDay){ if (S.date===lastDay) S.date=t; lastDay=t; render(); }
   autoFinish().then(()=>carryOver(false)); mergeGroups(); checkFriday(); generateRepeats();
   if (cloudReady() && !document.hidden) syncNow(false);
-  if (!document.hidden){ drainInbox(); syncAnyList(); scheduleSnapshot(); autoRefreshCalendars(); checkForUpdate(); }
+  if (!document.hidden){ if (tick!==true || ++wakeTick % 3 === 0) drainInbox(); /* Siri inbox: every 3 minutes while open, and every time you open the app */ syncAnyList(); scheduleSnapshot(); autoRefreshCalendars(); checkForUpdate(); }
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v87';
+const APP_BUILD = 'nuclear-paperless-v88';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
@@ -3007,7 +3017,7 @@ async function checkForUpdate(){
   document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) onWake(); });
   addEventListener('pageshow', e => { if (e.persisted) onWake(); });
   checkForUpdate();
-  setInterval(onWake, 60000);
+  setInterval(()=>onWake(true), 60000);
   try { if ('serviceWorker' in navigator && location.protocol!=='file:'){
     const had = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(r => { r.update(); setInterval(()=>r.update(), 2*60*1000);

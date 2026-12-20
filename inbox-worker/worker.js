@@ -34,6 +34,7 @@ async function add(env, {text, list, date, source, action, target}){
   const entry = {id, text, list: list ? String(list).slice(0,80) : '', date: date ? String(date).slice(0,20) : '', source: String(source||'').slice(0,40), at: new Date().toISOString()};
   if (action === 'remove') Object.assign(entry, {action:'remove', target:String(target||'').slice(0,80)});
   await env.INBOX.put('item:'+id, JSON.stringify(entry), {expirationTtl: 60*60*24*60}); // kept up to 60 days
+  await env.INBOX.put('inbox:flag', '1'); // tells the app's check there is something waiting (saves a costly list every minute)
   return entry;
 }
 
@@ -106,7 +107,7 @@ async function anylistCached(env){
   } catch(e){
     await env.INBOX.put('al:pause', e.message.slice(0,200), {expirationTtl: AL_PAUSE});
     return stale('AnyList sync is paused: ' + e.message);
-  } finally { await env.INBOX.delete('al:lock'); }
+  } // the lock clears itself after 2 minutes (no delete needed: saves a write every hour)
 }
 async function anylistData(env){
   const get = async t => fetch('https://www.anylist.com/data/user-data/get', {method:'POST', headers:{
@@ -607,17 +608,21 @@ export default {
       return e ? json({ok:true, id:e.id, message:`Added to Nuclear Paperless: ${e.text}`}) : json({ok:false, message:'Nothing to add'}, 400);
     }
     if (action === 'pending' && req.method === 'GET'){
+      // Cheap check first: one read. Only list the inbox when something was added (Cloudflare allows few lists a day).
+      if (!await env.INBOX.get('inbox:flag')){ if (await env.INBOX.get('inbox:v2')) return json({items:[]}); await env.INBOX.put('inbox:v2', '1'); }
       const items = [];
       let cursor;
       do { const page = await env.INBOX.list({prefix:'item:', cursor});
         for (const k of page.keys){ const v = await env.INBOX.get(k.name); if (v) items.push(JSON.parse(v)); }
         cursor = page.list_complete ? null : page.cursor; } while (cursor);
       items.sort((x,y)=>x.id.localeCompare(y.id));
+      if (!items.length) await env.INBOX.delete('inbox:flag');
       return json({items});
     }
     if (action === 'ack' && req.method === 'POST'){
       const {ids=[]} = await req.json().catch(()=>({}));
       await Promise.all(ids.slice(0,500).map(id => env.INBOX.delete('item:'+id)));
+      if (ids.length && !(await env.INBOX.list({prefix:'item:', limit:1})).keys.length) await env.INBOX.delete('inbox:flag'); // all collected
       return json({ok:true, removed:ids.length});
     }
     // ---- Shared copy for all devices (phone and PC read and write the same place) ----
@@ -629,21 +634,23 @@ export default {
       return new Response(`{"now":${now},"buckets":{${parts.join(',')}}}`, {headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store', ...CORS}});
     }
     if (action === 'sync' && req.method === 'POST'){
-      const {b, items=[], lists=[]} = await req.json().catch(()=>({}));
-      const n = Number(b); if (!(n>=0 && n<32)) return json({ok:false, message:'Bad part'}, 400);
-      const bucket = JSON.parse(await env.INBOX.get('sync:b'+n) || '{"i":{},"l":{},"s":0}'), now = Date.now(); let changed = 0;
+      const body = await req.json().catch(()=>({}));
+      // Several parts can come in one go (app update 88+): each changed part is one write, plus one write for the index.
+      const list = Array.isArray(body.parts) ? body.parts : [body], now = Date.now(), touchedParts = []; let changed = 0;
+      for (const {b, items=[], lists=[]} of list){
+      const n = Number(b); if (!(n>=0 && n<32)){ if (list.length===1) return json({ok:false, message:'Bad part'}, 400); continue; }
+      const bucket = JSON.parse(await env.INBOX.get('sync:b'+n) || '{"i":{},"l":{},"s":0}'); let ch = 0;
       // A change made from the version stored here is taken. If both devices changed the same thing, the phone's change wins (else the newer one).
       const wins = (r, cur) => { if (!cur) return true; if ((r.updatedAt||0) === (cur.updatedAt||0)) return false;
         if (r.base !== undefined && r.base === cur.updatedAt) return true;
         if (!!r.ph !== !!cur.ph) return !!r.ph; return (r.updatedAt||0) > (cur.updatedAt||0); };
       const take = (map, recs) => { for (const r of recs){ if (!r || !r.id) continue; const cur = map[r.id];
-        if (wins(r, cur)){ delete r.base; r._s = now; map[r.id] = r; changed++; } } };
+        if (wins(r, cur)){ delete r.base; r._s = now; map[r.id] = r; ch++; } } };
       take(bucket.i, items); take(bucket.l, lists);
-      if (changed){
-        bucket.s = now; await env.INBOX.put('sync:b'+n, JSON.stringify(bucket));
-        const idx = JSON.parse(await env.INBOX.get('sync:index') || '{}'); idx[n] = now; await env.INBOX.put('sync:index', JSON.stringify(idx));
+      if (ch){ bucket.s = now; await env.INBOX.put('sync:b'+n, JSON.stringify(bucket)); touchedParts.push(n); changed += ch; }
       }
-      return json({ok:true, changed});
+      if (touchedParts.length){ const idx = JSON.parse(await env.INBOX.get('sync:index') || '{}'); for (const n of touchedParts) idx[n] = now; await env.INBOX.put('sync:index', JSON.stringify(idx)); }
+      return json({ok:true, changed, batch:true});
     }
     if (action === 'photo'){
       const id = (new URL(req.url).searchParams.get('id')||'').replace(/[^\w-]/g,'').slice(0,80); if (!id) return json({ok:false}, 400);
