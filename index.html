@@ -533,6 +533,24 @@ async function copyItem(it, to, forDay){
   await saveItem(c); return c;
 }
 async function softDelete(it){ it.deleted = true; await saveItem(it); }
+// Deleting an activity (Jason, update 104): a repeating one asks whether to delete just this day or the whole series from here on.
+async function deleteWithUndo(it, after){
+  const done = async (its, rules) => { render(); after?.();
+    toast(its.length > 1 ? 'Repeat stopped and deleted' : 'Deleted', async()=>{ for (const x of its){ x.deleted = false; await saveItem(x); } for (const [x, rule] of rules){ x.repeat = rule; await saveItem(x); } render(); }); };
+  if (!it.repeat || !it.series){ await softDelete(it); return done([it], []); }
+  const sc = sheet(`<h2>Delete repeating activity</h2><p style="margin:0 0 14px">${esc(it.title)}</p>
+    <div style="display:flex;flex-direction:column;gap:8px"><button class="btn" id="dr-one">Just this one</button><button class="btn" id="dr-all">This one and all after it</button><button class="btn sec" id="dr-cancel">Cancel</button></div>`);
+  const close = () => { sc.remove(); render(); };
+  sc.addEventListener('click', e => { if (e.target===sc) close(); });
+  sc.querySelector('#dr-cancel').onclick = close;
+  sc.querySelector('#dr-one').onclick = async () => { sc.remove(); await softDelete(it); done([it], []); };
+  sc.querySelector('#dr-all').onclick = async () => { sc.remove();
+    const from = it.repDate || today(), series = [...S.items.values()].filter(i => i.series===it.series || i.id===it.series);
+    const gone = series.filter(c => !c.deleted && !c.done && (c.id===it.id || (c.repDate||'') >= from)), rules = [];
+    for (const c of series) if (c.repeat){ rules.push([c, c.repeat]); c.repeat = null; await saveItem(c); } // no more copies get made
+    for (const c of gone) await softDelete(c);
+    done(gone, rules); };
+}
 
 function containerName(c){
   const p = parseC(c);
@@ -1179,7 +1197,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 103)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 104)</p>
   </main>`;
 }
 
@@ -1247,8 +1265,7 @@ $app.addEventListener('click', async e => {
     if (a==='selcopy'){ const made = []; for (const it of its) made.push(await copyItem(it, 'unfiled')); undo = async()=>{ for (const c of made) await softDelete(c); render(); }; }
     else { const prev = its.map(it=>[it, it.container]); let k = inC('unfiled',false).length; for (const it of its) await moveItem(it, 'unfiled', k++); undo = async()=>{ for (const [it,c] of prev) await moveItem(it, c, null); render(); }; }
     selEnd(); render(); toast(`${a==='selcopy'?'Copied':'Moved'} ${its.length} to Not Yet Filed`, undo); }
-  else if (a==='delitem'){ const it = S.items.get(el.dataset.id); if (!it) return; await softDelete(it); render();
-    toast('Deleted', async()=>{ it.deleted = false; await saveItem(it); render(); }); }
+  else if (a==='delitem'){ const it = S.items.get(el.dataset.id); if (!it) return; deleteWithUndo(it); }
   else if (a==='toggrp'){ const k = 'lgrp:'+el.dataset.id; S.collapsed.has(k) ? S.collapsed.delete(k) : S.collapsed.add(k); saveCollapsed(); render(); }
   else if (a==='syncnow'){ await syncNow(true); toast(S.sync.state==='ok' ? 'Synced with OneDrive' : syncText()); }
   else if (a==='review'){ carryOver(true); }
@@ -1391,8 +1408,7 @@ function endSwipe(cancelled){
     sw.bg.remove(); sw.li.classList.remove('snap','swiping');
     if (!gone) return;
     const it = S.items.get(sw.li.dataset.id); if (!it) return;
-    await softDelete(it); render();
-    toast('Deleted', async () => { it.deleted = false; await saveItem(it); render(); });
+    deleteWithUndo(it);
   }, 200);
 }
 window.addEventListener('pointermove', e => {
@@ -1731,8 +1747,7 @@ function openItem(it){
   const close = () => sc.remove();
   sc.addEventListener('click', e => { if (e.target===sc) save(); });
   sc.querySelector('#f-move')?.addEventListener('click', async () => { await save(); openMover([S.items.get(it.id)]); });
-  sc.querySelector('#f-del').onclick = async () => { await softDelete(it); close(); render();
-    toast('Deleted', async()=>{ it.deleted=false; await saveItem(it); render(); }); };
+  sc.querySelector('#f-del').onclick = () => { close(); deleteWithUndo(it); };
   let saved = false;
   const save = async () => { if (saved) return; saved = true;
     const oldTime = parseTime(it.title)?.mins;
@@ -1907,7 +1922,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 103), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 104), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2663,7 +2678,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 103)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 104)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3165,7 +3180,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v103';
+const APP_BUILD = 'nuclear-paperless-v104';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
