@@ -352,7 +352,7 @@ function place(ctx, it, c, atEnd){
   const others = inC(ctx, c).filter(x => x.id!==it.id);
   let k = others.length; const t = !atEnd && parseTime(it.title);
   if (t){ let last = -1; k = -1;
-    for (let j=0;j<others.length;j++){ if (/^all day\b/i.test(others[j].title)){ last = j; continue; } const o = parseTime(others[j].title); if (!o) continue; if (o.mins > t.mins){ k = j; break; } last = j; }
+    for (let j=0;j<others.length;j++){ if (others[j].allDay || /^all day\b/i.test(others[j].title)){ last = j; continue; } const o = parseTime(others[j].title); if (!o) continue; if (o.mins > t.mins){ k = j; break; } last = j; }
     if (k<0) k = last+1; }
   others.splice(k, 0, it); it.container = c;
   others.forEach((x, j) => { if (x.order!==j || x===it){ x.order = j; touch(ctx, x, 'items'); } });

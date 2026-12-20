@@ -497,11 +497,13 @@ function parseTime(title){
 }
 function fmtClock(mins){ const h=Math.floor(mins/60), m=mins%60; return `${(h%12)||12}:${pad(m)} ${h<12?'AM':'PM'}`; }
 function normalizeTitle(title){ const t=parseTime(title); return t ? `${fmtClock(t.mins)}${t.rest?' - '+t.rest:''}` : title.trim(); }
+// All-day calendar entries carry a flag (older ones started with "All day - ").
+const isAllDay = it => !!it.allDay || /^all day\b/i.test(it.title||'');
 function timeSlot(others, it){
   // Timed activity goes in time order among the other timed ones; untimed ones keep their spots.
   const t = parseTime(it.title); if (!t) return others.length;
   let lastTimed = -1;
-  for (let k=0;k<others.length;k++){ if (/^all day\b/i.test(others[k].title)){ lastTimed = k; continue; }
+  for (let k=0;k<others.length;k++){ if (isAllDay(others[k])){ lastTimed = k; continue; }
     const o=parseTime(others[k].title); if (!o) continue;
     if (o.mins > t.mins) return k; lastTimed = k; }
   return lastTimed + 1;
@@ -910,8 +912,8 @@ const planPartOf = mins => PLAN_PARTS.reduce((p,x)=> mins>=x[2] ? x[0] : p, 'cof
 function planGroups(c){
   const g = Object.fromEntries(PLAN_PARTS.map(x=>[x[0],[]])); let cur = 'coffee';
   for (const it of inC(c,false)){
-    const t = /^all day\b/i.test(it.title) ? null : parseTime(it.title);
-    let p; if (/^all day\b/i.test(it.title)) p = 'coffee'; else if (t){ p = planPartOf(t.mins); cur = p; } else p = g[it.part] ? it.part : g[it.repeat?.part] ? it.repeat.part : cur; // a repeating one defaults to its series' part
+    const t = isAllDay(it) ? null : parseTime(it.title);
+    let p; if (isAllDay(it)) p = 'coffee'; else if (t){ p = planPartOf(t.mins); cur = p; } else p = g[it.part] ? it.part : g[it.repeat?.part] ? it.repeat.part : cur; // a repeating one defaults to its series' part
     g[p].push(it); }
   return g;
 }
@@ -1187,7 +1189,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 98)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 99)</p>
   </main>`;
 }
 
@@ -1915,7 +1917,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 98), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 99), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2237,9 +2239,14 @@ async function tidyTeams(){ // also the startup tidy for other format changes (s
     const k = it.container + '|' + it.title.toLowerCase();
     if (seen.has(k)){ it.deleted = true; it.wiped = true; await saveItem(it); n++; } else seen.set(k, it);
   }
+  // All-day calendar entries: just the event's name, without "All day - " in front
+  for (const it of live()){
+    if (!it.calKey || !/^all day\s*-\s*/i.test(it.title)) continue;
+    it.title = it.title.replace(/^all day\s*-\s*/i, ''); it.allDay = true; await saveItem(it); n++;
+  }
   // Multi-day all-day events: keep only the first day's copy
   const groups = new Map();
-  for (const it of live()){ const m = /^(.*)\|(\d{4}-\d{2}-\d{2})$/.exec(it.calKey||''); if (!m || !/^All day - /.test(it.title)) continue;
+  for (const it of live()){ const m = /^(.*)\|(\d{4}-\d{2}-\d{2})$/.exec(it.calKey||''); if (!m || !isAllDay(it)) continue;
     (groups.get(m[1]) || groups.set(m[1], []).get(m[1])).push({it, d:m[2]}); }
   for (const g of groups.values()){ if (g.length < 2) continue; g.sort((a,b)=>a.d.localeCompare(b.d));
     for (const x of g.slice(1)){ x.it.deleted = true; x.it.wiped = true; await saveItem(x.it); n++; } }
@@ -2259,7 +2266,7 @@ function calTitle(o){
   let loc = isTeams(o.e) && /teams/i.test(o.e.location||'') ? '' : o.e.location;
   if (isAddress(loc)) loc = '';
   const name = o.e.summary + (loc ? ` / ${loc}` : '');
-  return o.mins==null ? `All day - ${name}${o.until ? ` (until ${fmtShort(o.until)})` : ''}` : `${fmtClock(o.mins)} - ${name}`;
+  return o.mins==null ? `${name}${o.until ? ` (until ${fmtShort(o.until)})` : ''}` : `${fmtClock(o.mins)} - ${name}`;
 }
 async function importOccurrences(occ, calName, log, range){
   let added = 0, updated = 0, skipped = 0;
@@ -2272,13 +2279,14 @@ async function importOccurrences(occ, calName, log, range){
       // Already imported: refresh it if the calendar changed and you haven't edited it.
       const notes = calNotes(o);
       if (o.end && ex.endAt !== o.end){ ex.endAt = o.end; await saveItem(ex); }
+      if (o.mins==null && !ex.allDay){ ex.allDay = true; await saveItem(ex); }
       if (!ex.done && !ex.userEdited && (ex.title!==title || ex.container!==c || (ex.notes||'')!==notes)){ ex.title = title; ex.notes = notes; await moveItem(ex, c, null); updated++; log?.push({title, where:'updated, '+containerName(c)}); }
       else { skipped++; log?.push({title, where:(ex.done?'done, ':'')+containerName(ex.container)}); }
       continue;
     }
     const twin = live().find(i => i.container===c && i.calKey && i.title.toLowerCase()===title.toLowerCase());
     if (twin){ skipped++; log?.push({title, where:'same event already there from another calendar'}); continue; } // the same event from two calendars: keep one
-    const it = await addItem(c, title, {notes:calNotes(o), calKey:o.key, cal:calName, ...(o.end?{endAt:o.end}:{})}); log?.push({title, where:'new, '+containerName(c)});
+    const it = await addItem(c, title, {notes:calNotes(o), calKey:o.key, cal:calName, ...(o.end?{endAt:o.end}:{}), ...(o.mins==null?{allDay:true}:{})}); log?.push({title, where:'new, '+containerName(c)});
     if (o.mins==null){ await moveItem(it, c, 0); }
     added++;
   }
@@ -2665,7 +2673,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 98)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 99)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3167,7 +3175,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v98';
+const APP_BUILD = 'nuclear-paperless-v99';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
