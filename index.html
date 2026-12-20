@@ -268,6 +268,31 @@ nav.tabs button.on{color:var(--accent)}
 .acct{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}
 .acct .cals{margin:8px 0;display:grid;gap:4px}
 #syncbadge[data-state=ok]{color:var(--accent)} #syncbadge[data-state=error],#syncbadge[data-state=signin]{color:var(--danger)}
+
+/* Look E2 (Jason, update 77): thin grey outlines, small corners, a hairline between rows,
+   every column title a solid navy bar with white text, every subheading a pale navy bar with navy text. One colour for all headings. */
+:root{--hd:#1e3a8a;--hd-soft:color-mix(in srgb,var(--hd) 7%,var(--card));--hd-edge:color-mix(in srgb,var(--hd) 16%,var(--card));--hd-text:var(--hd);--radius:8px;--shadow:none;--line:#e4e4e7}
+@media (prefers-color-scheme:dark){:root:not([data-mode=light]){--hd-soft:color-mix(in srgb,#3b5bdb 22%,var(--card));--hd-edge:color-mix(in srgb,#3b5bdb 34%,var(--card));--hd-text:#c7d2fe;--line:#2d313a}}
+:root[data-mode=dark]{--hd-soft:color-mix(in srgb,#3b5bdb 22%,var(--card));--hd-edge:color-mix(in srgb,#3b5bdb 34%,var(--card));--hd-text:#c7d2fe;--line:#2d313a}
+.section{border:1px solid var(--line);border-radius:var(--radius);box-shadow:none}
+.section[style*="--sc"]{border-top:1px solid var(--line)}
+.section[style*="--sc"]>.sec-head,.halves .colscroll .sec-head{background:var(--hd);border-bottom:0;color:#fff;min-height:44px;padding:0 14px}
+.section[style*="--sc"]>.sec-head .t{color:#fff;font-weight:700;font-size:16px}
+.section[style*="--sc"]>.sec-head :is(.ic,svg.i){color:#fff}
+.sec-head .ic{display:grid;place-items:center}
+.section[style*="--sc"]>.sec-head .n{color:rgba(255,255,255,.85);font-weight:600}
+.section[style*="--sc"]>.sec-head :is(button,.iconbtn){color:#fff}
+.halves .col{border:1px solid var(--line);border-radius:var(--radius);box-shadow:none}
+.gsub{border-top:0}
+.sub-head{background:var(--hd-soft);border-top:1px solid var(--hd-edge);border-bottom:1px solid var(--hd-edge);color:var(--hd-text);min-height:32px;padding:0 14px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.sub-head .sd{display:none}
+.sub-head .n{color:var(--hd-text);font-size:12px;letter-spacing:0}
+.sub-head svg.i,.sub-head .iconbtn{color:var(--hd-text)}
+.sub-head + ul.items > .item:first-child,.sub-head + * > .item:first-child{border-top:0}
+.pparts{padding-left:0}.pparts .sub-head{font-size:11px;padding-left:24px;min-height:28px;padding-top:0}
+.person-sub > .sub-head{font-size:12px}
+.item .check{border:1.5px solid #a1a1aa;border-radius:4px}
+.item.done .check{background:var(--hd);border-color:var(--hd);color:#fff}
 </style>
 </head>
 <body>
@@ -942,7 +967,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 76)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 77)</p>
   </main>`;
 }
 
@@ -2873,7 +2898,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v76';
+const APP_BUILD = 'nuclear-paperless-v77';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
