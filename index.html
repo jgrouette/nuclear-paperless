@@ -752,13 +752,52 @@ function personText(x){
   for (const m of meetings(x)){ const its = inC(mtgC(m.id),false); if (its.length) out.push('', `MEETING ${fmtDay(m.date).toUpperCase()}`, ...its.map(itemText)); }
   return out.join('\n').replace(/^\n+/,'') || 'Nothing open.';
 }
+// A neat, formatted email (Jason, update 97): bold activities with bullets, details smaller and indented, navy headings.
+// Mail links can only carry plain text, so the formatted copy goes on the clipboard and you paste it into the email.
+function mailParse(body){ // the plain copy -> headings and activities with their details
+  const out = []; let cur = null;
+  for (const ln of body.split('\n')){
+    if (!ln.trim()){ cur = null; continue; }
+    if (/^[☐☑] /.test(ln)){ cur = {t:'item', done: ln[0]==='☑', title: ln.slice(2), more: []}; out.push(cur); continue; }
+    if (/^ {5}/.test(ln) && cur){ cur.more.push(ln.trim()); continue; }
+    const h = ln.trim().replace(/^== (.*) ==$/, '$1'); cur = null;
+    out.push({t: /^(Nothing|No )/.test(h) ? 'p' : h===h.toUpperCase() ? 'h1' : 'h2', text: h});
+  }
+  return out;
+}
+function mailPlain(body){ return mailParse(body).map(x => x.t==='item' ? [`${x.done ? '✓' : '•'} ${x.title}`, ...x.more.map(m => `     ${m}`)].join('\n') : (x.t==='h1' ? `\n${x.text.toUpperCase()}` : x.t==='p' ? x.text : `\n${x.text}`)).join('\n').replace(/^\n+/,''); }
+function mailHtml(subject, body){
+  const e = t => String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const link = t => e(t).replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}" style="color:#1e3a8a">${u}</a>`);
+  const F = "font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
+  let h = `<div style="${F};font-size:15px;line-height:1.45;color:#1c1f24"><div style="font-size:19px;font-weight:700;color:#1e3a8a;margin:0 0 12px">${e(subject)}</div>`, open = false;
+  const close = () => { if (open){ h += '</ul>'; open = false; } };
+  for (const x of mailParse(body)){
+    if (x.t==='h1'){ close(); h += `<div style="font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#1e3a8a;border-bottom:1px solid #c7d2fe;padding-bottom:3px;margin:18px 0 8px">${e(x.text)}</div>`; continue; }
+    if (x.t==='h2'){ close(); h += `<div style="font-size:13px;font-weight:700;color:#1e3a8a;margin:12px 0 4px">${e(x.text)}</div>`; continue; }
+    if (x.t==='p'){ close(); h += `<div style="color:#6b7280">${e(x.text)}</div>`; continue; }
+    if (!open){ h += '<ul style="margin:0 0 6px;padding-left:22px">'; open = true; }
+    h += `<li style="margin:0 0 6px${x.done ? ';color:#9ca3af' : ''}"><span style="font-weight:700${x.done ? ';text-decoration:line-through' : ''}">${e(x.title)}</span>${x.more.map(m => `<div style="font-size:13px;color:#6b7280;margin:2px 0 0 2px">${link(m)}</div>`).join('')}</li>`;
+  }
+  close(); return h + '</div>';
+}
 async function emailText(subject, body, to){
+  const plain = mailPlain(body);
   const url = b => `mailto:${to ? encodeURIComponent(to).replace(/%40/g,'@') : ''}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(b.replace(/\n/g,'\r\n'))}`;
-  // Some PC mail apps cut off long emails opened this way, so a long one is also copied: paste it in if anything is missing.
-  if (!IS_PHONE && url(body).length > 1900){
-    try { await navigator.clipboard.writeText(body); } catch {}
-    location.href = url(''); toast('Copied: paste it into the email (Ctrl+V)'); return; }
-  location.href = url(body);
+  let copied = false;
+  try { await navigator.clipboard.write([new ClipboardItem({'text/html': new Blob([mailHtml(subject, body)], {type:'text/html'}), 'text/plain': new Blob([plain], {type:'text/plain'})})]); copied = true; } catch {}
+  if (!copied){ // this device can't hold a formatted copy: send a tidy plain one instead
+    if (!IS_PHONE && url(plain).length > 1900){ try { await navigator.clipboard.writeText(plain); } catch {} location.href = url(''); toast('Copied: paste it into the email (Ctrl+V)'); return; }
+    location.href = url(plain); return; }
+  const go = () => { location.href = url(''); };
+  if (localStorage.getItem('np-mailtip')) { go(); toast(IS_PHONE ? 'Tap the email and choose Paste' : 'Click in the email and press Ctrl+V'); return; }
+  const sc = sheet(`<h2>Your email is ready</h2>
+    <p style="margin:0 0 12px">A neatly formatted copy is ready to paste. When your email opens, ${IS_PHONE ? '<b>tap in the message and choose Paste</b>' : '<b>click in the message and press Ctrl+V</b>'}.</p>
+    <label class="row" style="gap:8px;margin:0 0 14px"><input type="checkbox" id="mt-skip" style="width:auto"> Don't show this again</label>
+    <div class="row" style="justify-content:flex-end"><button class="btn sec" id="mt-cancel">Cancel</button><button class="btn" id="mt-go">Open email</button></div>`);
+  sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
+  sc.querySelector('#mt-cancel').onclick = () => sc.remove();
+  sc.querySelector('#mt-go').onclick = () => { if (sc.querySelector('#mt-skip').checked) localStorage.setItem('np-mailtip','1'); sc.remove(); go(); };
 }
 /* ---------- People (Jason, update 75): a column per person with Connect to Discuss and Follow-up.
    They aren't tied to a date, so whatever is in them is there every day until it's done (same as projects carrying over).
@@ -1146,7 +1185,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 96)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 97)</p>
   </main>`;
 }
 
@@ -1874,7 +1913,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 96), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 97), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2624,7 +2663,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 96)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 97)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3126,7 +3165,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v96';
+const APP_BUILD = 'nuclear-paperless-v97';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
