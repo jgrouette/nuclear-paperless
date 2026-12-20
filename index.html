@@ -42,6 +42,7 @@ header.top .sub{display:block;font-size:13px;color:var(--muted);font-weight:400}
 header.top.dayhead{padding-top:calc(var(--safe-t) + 8px);padding-bottom:8px;gap:6px}
 header.top.dayhead h1{text-align:left;display:flex;align-items:baseline;gap:10px;margin-left:6px}
 header.top.dayhead .sub{display:inline}
+.mailb{width:28px!important;height:28px!important;flex:none}.mailb svg.i{width:17px;height:17px}.sub-head .mailb{width:24px!important;height:24px!important}.sub-head .mailb svg.i{width:15px;height:15px}
 .mbtn{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;border:1px solid var(--hd-edge,var(--line));color:var(--hd-text,var(--accent));background:var(--card);margin-left:4px}
 .mtg .sub-head .n{margin-left:auto}.mtg .sub-head{white-space:nowrap}
 .daytag{display:inline-block;vertical-align:middle;margin-left:10px;padding:2px 10px;border-radius:999px;background:var(--hd,var(--accent));color:#fff;font-size:13px;font-weight:700;position:relative;top:-2px}
@@ -692,10 +693,10 @@ function renderGroup(d, g){
   const subs = SECTIONS.filter(x=>x.group===g.key), gk = 'grp:'+g.key, col = S.collapsed.has(gk);
   const n = subs.reduce((t,x)=>t+inC(dayC(d,x.key),false).length,0);
   let out = `<section class="section group" style="--sc:${g.color}">
-    <div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic(g.icon)}</span><span class="t">${esc(g.name)}</span><span class="n">${n}</span>${ic(col?'chevr':'chev')}</div>`;
+    <div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic(g.icon)}</span><span class="t">${esc(g.name)}</span><span class="n">${n}</span>${mb('grp:'+g.key)}${ic(col?'chevr':'chev')}</div>`;
   if (!col) for (const x of subs){
     const c = dayC(d,x.key), sc = isCollapsed(c), k = inC(c,false).length;
-    out += `<div class="gsub" style="--pc:${SUB_COLORS[x.sub]}"><div class="sub-head" data-act="collapse" data-c="${c}"><span class="sd"></span>${esc(x.sub)}<span class="n">${k||''}</span>${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`;
+    out += `<div class="gsub" style="--pc:${SUB_COLORS[x.sub]}"><div class="sub-head" data-act="collapse" data-c="${c}"><span class="sd"></span>${esc(x.sub)}<span class="n">${k||''}</span>${mb('c:'+c)}${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`;
   }
   return out + '</section>';
 }
@@ -774,10 +775,10 @@ const mtgC = id => 'mtg:'+id;
 const personOpen = x => PEOPLE_PARTS.reduce((t,q)=>t+inC(personC(x.id,q.key),false).length,0) + meetings(x).reduce((t,m)=>t+inC(mtgC(m.id),false).length,0);
 function personParts(x){
   let out = PEOPLE_PARTS.map(q => { const c = personC(x.id,q.key), sc = isCollapsed(c), k = inC(c,false).length;
-    return `<div class="gsub" style="--pc:${q.color}"><div class="sub-head" data-act="collapse" data-c="${c}"><span class="sd"></span>${q.name}<span class="n">${k||''}</span>${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`; }).join('');
+    return `<div class="gsub" style="--pc:${q.color}"><div class="sub-head" data-act="collapse" data-c="${c}"><span class="sd"></span>${q.name}<span class="n">${k||''}</span>${mb('c:'+c)}${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`; }).join('');
   const mhead = (m, past) => { const c = mtgC(m.id), sc = isCollapsed(c), k = inC(c,false).length;
     return `<div class="gsub mtg"><div class="sub-head" data-act="collapse" data-c="${c}">Meeting · ${esc(parseYmd(m.date).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}<span class="n">${k||''}</span>
-      <button class="mbtn" data-act="mtgmail" data-id="${m.id}">Email</button>${past?'':`<button class="mbtn" data-act="mtgdone" data-id="${m.id}">Done</button>`}<button class="iconbtn" style="width:24px;height:24px" data-act="mtgedit" data-id="${m.id}" aria-label="Meeting options">${ic('dots')}</button>${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`; };
+      ${past?'':`<button class="mbtn" data-act="mtgdone" data-id="${m.id}">Done</button>`}<button class="iconbtn" style="width:24px;height:24px" data-act="mtgedit" data-id="${m.id}" aria-label="Meeting options">${ic('dots')}</button>${mb('c:'+c)}${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`; };
   out += meetings(x).map(m => mhead(m, false)).join('');
   out += `<button class="add addproj" data-act="mtgadd" data-id="${x.id}">${ic('plus')}<span>Add meeting</span></button>`;
   const past = meetings(x, true); if (past.length){ const pk = 'pastm:'+x.id, open = S.collapsed.has(pk); // closed unless you open it
@@ -815,16 +816,16 @@ async function meetingDone(m){
 // PC: one card per person, side by side
 function renderPersonCol(x){
   const gk = 'pp:'+x.id, col = S.collapsed.has(gk);
-  return `<section class="section group person" style="--sc:${personColor(x)}"><div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic('people')}</span><span class="t">${esc(x.name)}</span><span class="n">${personOpen(x)}</span><button class="iconbtn" style="width:26px;height:26px" data-act="emailperson" data-id="${x.id}" aria-label="Email ${esc(x.name)}'s list">${ic('mail')}</button>${ic(col?'chevr':'chev')}</div>${col?'':personParts(x)}</section>`;
+  return `<section class="section group person" style="--sc:${personColor(x)}"><div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic('people')}</span><span class="t">${esc(x.name)}</span><span class="n">${personOpen(x)}</span>${mb('pp:'+x.id)}${ic(col?'chevr':'chev')}</div>${col?'':personParts(x)}</section>`;
 }
 // Phone (and narrower screens): one People card, each person inside it
 function renderPeople(){
   const ps = people(); if (!ps.length) return '';
   const gk = 'grp:people', col = S.collapsed.has(gk), n = ps.reduce((t,x)=>t+personOpen(x),0);
-  let out = `<section class="section group people" style="--sc:#6366f1"><div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic('people')}</span><span class="t">People</span><span class="n">${n}</span>${ic(col?'chevr':'chev')}</div>`;
+  let out = `<section class="section group people" style="--sc:#6366f1"><div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic('people')}</span><span class="t">People</span><span class="n">${n}</span>${mb('grp:people')}${ic(col?'chevr':'chev')}</div>`;
   // On the phone each person starts closed (just names and counts); tap a name to open it.
   if (!col) for (const x of ps){ const k = 'ppo:'+x.id, pc = !S.collapsed.has(k), m = personOpen(x);
-    out += `<div class="gsub person-sub" style="--pc:${personColor(x)}"><div class="sub-head" data-act="collapse" data-c="${k}"><span class="sd"></span>${esc(x.name)}<span class="n">${m||''}</span><button class="iconbtn" style="width:24px;height:24px" data-act="emailperson" data-id="${x.id}" aria-label="Email ${esc(x.name)}'s list">${ic('mail')}</button>${ic(pc?'chevr':'chev')}</div>${pc?'':`<div class="pparts">${personParts(x)}</div>`}</div>`; }
+    out += `<div class="gsub person-sub" style="--pc:${personColor(x)}"><div class="sub-head" data-act="collapse" data-c="${k}"><span class="sd"></span>${esc(x.name)}<span class="n">${m||''}</span>${mb('pp:'+x.id)}${ic(pc?'chevr':'chev')}</div>${pc?'':`<div class="pparts">${personParts(x)}</div>`}</div>`; }
   return out + '</section>';
 }
 const PERSON_COLORS = ['#6366f1','#0d9488','#db2777','#ea580c','#2563eb','#65a30d','#9333ea','#0891b2'];
@@ -849,12 +850,12 @@ function renderProjects(d){
   const ps = daySections(d), gk = 'grp:projects', col = S.collapsed.has(gk);
   const n = ps.reduce((t,x)=>t+inC('sec:'+x.id,false).length,0);
   let out = `<section class="section group projects" style="--sc:#14b8a6">
-    <div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic('briefcase')}</span><span class="t">Projects</span><span class="n">${n}</span>${ic(col?'chevr':'chev')}</div>`;
+    <div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic('briefcase')}</span><span class="t">Projects</span><span class="n">${n}</span>${mb('grp:projects')}${ic(col?'chevr':'chev')}</div>`;
   if (!col){
     for (const x of ps){
       const c = 'sec:'+x.id, sc = isCollapsed(c), k = inC(c,false).length;
       out += `<div class="gsub" data-proj="${x.id}" style="--pc:${secColor(c)}"><div class="sub-head" data-act="collapse" data-c="${c}"><span class="sd"></span>${esc(x.name)}<span class="n">${k||''}</span>
-        <button class="iconbtn" style="width:24px;height:24px" data-act="emailc" data-c="${c}" aria-label="Email this project">${ic('mail')}</button><button class="iconbtn" style="width:24px;height:24px" data-act="secmenu" data-id="${x.id}" aria-label="Project options">${ic('dots')}</button>${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`;
+        ${mb('c:'+c)}<button class="iconbtn" style="width:24px;height:24px" data-act="secmenu" data-id="${x.id}" aria-label="Project options">${ic('dots')}</button>${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`;
     }
     out += `<button class="add addproj" data-act="newdaysec">${ic('plus')}<span>Add a project</span></button>`;
   }
@@ -876,12 +877,32 @@ function planGroups(c){
 function planParts(c){
   const g = planGroups(c), done = inC(c,true);
   let out = PLAN_PARTS.map(([k,name]) => { const ck = 'plp:'+k, sc = S.collapsed.has(ck), its = g[k];
-    return `<div class="gsub plan-part"><div class="sub-head" data-act="collapse" data-c="${ck}">${name}<span class="n">${its.length||''}</span>${ic(sc?'chevr':'chev')}</div>${sc?'':`<ul class="items" data-c="${c}" data-part="${k}">${its.map(itemHtml).join('')}</ul>
+    return `<div class="gsub plan-part"><div class="sub-head" data-act="collapse" data-c="${ck}">${name}<span class="n">${its.length||''}</span>${mb('plp:'+k+':'+c)}${ic(sc?'chevr':'chev')}</div>${sc?'':`<ul class="items" data-c="${c}" data-part="${k}">${its.map(itemHtml).join('')}</ul>
       <label class="add">${ic('plus')}<input data-addfor="${c}#${k}" placeholder="Add activity" enterkeyhint="done" autocomplete="off"></label>`}</div>`; }).join('');
   if (done.length){ const sd = S.showDone.has(c);
     out += `<button class="done-toggle" data-act="showdone" data-c="${c}">${ic(sd?'chev':'chevr')} Done (${done.length})</button>`;
     if (sd) out += `<ul class="items done-list">${done.map(itemHtml).join('')}</ul>`; }
   return out;
+}
+// The same ✉ button on every heading (Jason, update 96): it emails just what's under that heading.
+const mb = k => `<button class="iconbtn mailb" data-act="emailk" data-k="${esc(k)}" aria-label="Email this">${ic('mail')}</button>`;
+function emailFor(k){
+  const [kind, ...rest] = k.split(':'), d = S.date;
+  if (kind==='c'){ const c = rest.join(':'), p = parseC(c);
+    if (p.type==='mtg'){ const m = S.lists.get(p.id), x = m && S.lists.get(m.personId); return [`Agenda: ${p.name} meeting, ${m ? fmtDay(m.date) : ''}`, listText(c) || 'Nothing on the agenda yet.', x && x.email]; }
+    if (isPlanC(c)){ const g = planGroups(c), rows = []; for (const [pk,name] of PLAN_PARTS) if (g[pk].length) rows.push(`${rows.length?'\n':''}${name.toUpperCase()}`, ...g[pk].map(itemText)); return [`Day Plan · ${fmtDay(p.date)}`, rows.join('\n') || 'Nothing planned.']; }
+    const day = p.type==='day' ? ` · ${fmtDay(p.date)}` : '';
+    const nm = p.type==='day' ? (SECTIONS.find(x=>x.key===p.sec)?.name || p.sec) : containerName(c);
+    return [nm + day, listText(c) || 'Nothing here yet.', p.type==='person' ? S.lists.get(p.id)?.email : null]; }
+  if (kind==='plp'){ const [pk, ...cc] = rest, c = cc.join(':'), its = planGroups(c)[pk] || [], name = PLAN_PARTS.find(x=>x[0]===pk)?.[1] || '';
+    return [`${name} · ${fmtDay(parseC(c).date)}`, its.map(itemText).join('\n') || 'Nothing planned.']; }
+  if (kind==='pp'){ const x = S.lists.get(rest[0]); return x ? [`${x.name}: open items`, personText(x), x.email] : null; }
+  if (k==='grp:projects'){ const rows = []; for (const x of daySections()){ const its = inC('sec:'+x.id,false); rows.push(`${rows.length?'\n':''}${x.name.toUpperCase()}`, ...(its.length ? its.map(itemText) : ['(nothing open)'])); } return ['Projects', rows.join('\n') || 'No projects.']; }
+  if (k==='grp:people'){ const rows = []; for (const x of people()){ const t = personText(x); if (t!=='Nothing open.') rows.push(`${rows.length?'\n\n':''}== ${x.name} ==`, t); } return ['People: open items', rows.join('\n') || 'Nothing open.']; }
+  if (kind==='grp'){ const g = GROUPS.find(x=>x.key===rest[0]); if (!g) return null; const rows = [];
+    for (const x of SECTIONS.filter(x=>x.group===g.key)){ const its = inC(dayC(d,x.key),false); if (its.length) rows.push(`${rows.length?'\n':''}${x.sub.toUpperCase()}`, ...its.map(itemText)); }
+    return [`${g.name} · ${fmtDay(d)}`, rows.join('\n') || 'Nothing open.']; }
+  return null;
 }
 function renderSection(c, name, icon, extra){
   const act = inC(c,false), done = inC(c,true), col = isCollapsed(c);
@@ -889,7 +910,7 @@ function renderSection(c, name, icon, extra){
     <div class="sec-head" data-act="collapse" data-c="${c}">
       <span class="ic">${ic(icon)}</span><span class="t">${esc(name)}</span>
       <span class="n">${act.filter(i=>!i.divider).length}${done.length?` · ${done.length} done`:''}</span>
-      ${extra||''}${ic(col?'chevr':'chev')}
+      ${extra||''}${mb('c:'+c)}${ic(col?'chevr':'chev')}
     </div>`;
   if (!col) out += isPlanC(c) ? planParts(c) : itemsBlock(c);
   return out + '</section>';
@@ -1068,7 +1089,7 @@ function renderList(){
 }
 // Select activities in a list to move or delete many at once.
 function selectBar(c){
-  if (S.selC !== c) return `<div class="row" style="justify-content:flex-end;gap:8px;margin:4px 2px -2px">${c.startsWith('list:')?`<button class="pill" data-act="emaillist" data-c="${c}">Email</button>`:''}<button class="pill" data-act="selstart" data-c="${c}">Select</button></div>`;
+  if (S.selC !== c) return `<div class="row" style="justify-content:flex-end;gap:8px;margin:4px 2px -2px"><button class="pill" data-act="selstart" data-c="${c}">Select</button></div>`;
   const n = S.sel.size, all = c===DAYSEL ? live().filter(i=>selecting(i)).length : inC(c,false).length;
   return `<div class="selbar"><b style="flex:1">${n} selected</b>
     <button class="pill" data-act="selall">${n===all && all ? 'Select none' : 'Select all'}</button>
@@ -1125,7 +1146,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 95)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 96)</p>
   </main>`;
 }
 
@@ -1176,6 +1197,7 @@ $app.addEventListener('click', async e => {
   else if (a==='mtgedit'){ const m = S.lists.get(el.dataset.id), x = m && S.lists.get(m.personId); if (x) editMeeting(x, m); }
   else if (a==='mtgdone'){ const m = S.lists.get(el.dataset.id); if (m) meetingDone(m); }
   else if (a==='mtgmail'){ const m = S.lists.get(el.dataset.id), x = m && S.lists.get(m.personId); if (x) emailText(`Agenda: ${x.name} meeting, ${fmtDay(m.date)}`, listText(mtgC(m.id)) || 'Nothing on the agenda yet.', x.email); }
+  else if (a==='emailk'){ const r = emailFor(el.dataset.k); if (r) emailText(r[0], r[1], r[2]); }
   else if (a==='emailc'){ emailText(containerName(el.dataset.c), listText(el.dataset.c) || 'Nothing here yet.'); }
   else if (a==='emailperson'){ const x = S.lists.get(el.dataset.id); if (x) emailText(`${x.name}: open items`, personText(x), x.email); }
   else if (a==='emaillist'){ const l = S.lists.get(el.dataset.c.slice(5)); emailText(l ? l.name : 'List', listText(el.dataset.c)); }
@@ -1852,7 +1874,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 95), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 96), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2602,7 +2624,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 95)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 96)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3104,7 +3126,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v95';
+const APP_BUILD = 'nuclear-paperless-v96';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
