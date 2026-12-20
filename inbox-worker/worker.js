@@ -269,14 +269,14 @@ async function saveShared(ctx){
 const liveItems = ctx => [...ctx.items.values()].filter(i => !i.deleted && !i.wiped);
 const stdLists = ctx => [...ctx.lists.values()].filter(l => !l.deleted && !l.kind).sort((a,b)=>(a.order||0)-(b.order||0));
 const groups = ctx => [...ctx.lists.values()].filter(l => !l.deleted && l.kind==='group').sort((a,b)=>(a.name==='From Paperless')-(b.name==='From Paperless') || (a.order||0)-(b.order||0));
-const projects = ctx => [...ctx.lists.values()].filter(l => !l.deleted && l.kind==='daysec');
+const projects = ctx => [...ctx.lists.values()].filter(l => !l.deleted && l.kind==='daysec').sort((a,b)=>(a.order||0)-(b.order||0)); // same on every day (update 86)
 const inC = (ctx, c, done=false) => liveItems(ctx).filter(i => i.container===c && !!i.done===done).sort((a,b) => done ? (b.doneAt||0)-(a.doneAt||0) : (a.order||0)-(b.order||0));
 
 function where(ctx, c){
   if (c==='unfiled') return 'Not Yet Filed';
   const p = c.split(':');
   if (p[0]==='day') return `${secName(p[2])} · ${dayLabel(ctx,p[1])} (${p[1]})`;
-  if (p[0]==='sec'){ const d = ctx.lists.get(p[1]); return d ? `Project "${d.name}" · ${dayLabel(ctx,d.date)} (${d.date})` : 'a deleted project'; }
+  if (p[0]==='sec'){ const d = ctx.lists.get(p[1]); return d ? `Project "${d.name}"` : 'a deleted project'; }
   if (p[0]==='person'){ const x = ctx.lists.get(p[1]); return `${x ? x.name : 'A removed person'} · ${PARTS.find(q=>q.key===p[2])?.name || p[2]}`; }
   const l = ctx.lists.get(p[1]); if (!l) return 'a missing list';
   const g = l.groupId && ctx.lists.get(l.groupId); return `List "${l.name}"${g && !g.deleted ? ` (in ${g.name})` : ''}`;
@@ -322,10 +322,9 @@ const findPerson = (ctx, name) => pick(peopleOf(ctx), name, 'person', () => `Peo
 const partKey = w => { const q = norm(w||'connect'); const x = PARTS.find(p => p.re.test(q) || norm(p.name)===q); if (!x) fail('part must be Connect to Discuss or Follow-up.'); return x.key; };
 const findList = (ctx, name) => pick(stdLists(ctx), name, 'list', () => `Lists include: ${stdLists(ctx).slice(0,40).map(l=>l.name).join(', ')}.`);
 const findGroup = (ctx, name) => pick(groups(ctx), name, 'list section', () => `Sections: ${groups(ctx).map(g=>g.name).join(', ')}.`);
-// A project lives on one day at a time (it moves to each new day), so by name it means its newest day.
+// Projects show on every day (they don't belong to a day).
 function findProject(ctx, name){
-  const all = projects(ctx), p = pick(all, name, 'project', () => `Current projects: ${[...new Set(all.filter(x=>x.date>=ctx.today).map(x=>x.name))].join(', ') || 'none'}.`);
-  return all.filter(x => x.name===p.name).sort((a,b)=>b.date.localeCompare(a.date))[0];
+  const all = projects(ctx); return pick(all, name, 'project', () => `Projects: ${all.map(x=>x.name).join(', ') || 'none'}.`);
 }
 function secKey(word){ const q = norm(word).replace(/ to do$/,' want to do'); const s = SECS.find(x => x.key===q || x.re.test(norm(word)) || norm(x.name)===norm(word)); if (!s) fail(`"${word}" isn't a day section. Use one of: ${SECS.map(x=>x.name).join(', ')}.`); return s.key; }
 
@@ -397,8 +396,8 @@ const CLAUDE_TOOLS = [
     inputSchema:{type:'object', properties:{list:S('string','The list'), restore:S('boolean','Bring back a deleted list')}, required:['list']}},
   {name:'manage_list_section', annotations:W, description:'Create, rename, reorder or delete a list section (the headings that group standing lists, like My lists). Deleting moves its lists out to no section.',
     inputSchema:{type:'object', properties:{action:S('string','create, rename, move or delete', {enum:['create','rename','move','delete']}), section:S('string','The section (or new name for create)'), new_name:S('string','For rename'), position:S('number','For move: 1 = top')}, required:['action','section']}},
-  {name:'manage_project', annotations:W, description:'Create, rename, move to another day, or delete a project (a section on a day that carries forward each day until deleted).',
-    inputSchema:{type:'object', properties:{action:S('string','create, rename, move or delete', {enum:['create','rename','move','delete']}), project:S('string','Project name'), new_name:S('string','For rename'), date:S('string','Day for create or move (default today)')}, required:['action','project']}},
+  {name:'manage_project', annotations:W, description:'Create, rename, reorder or delete a project. Projects show the same on every day until deleted.',
+    inputSchema:{type:'object', properties:{action:S('string','create, rename, move (reorder) or delete', {enum:['create','rename','move','delete']}), project:S('string','Project name'), new_name:S('string','For rename'), position:S('number','For move: new position, 1 = top')}, required:['action','project']}},
 ];
 
 const T = {};
@@ -406,8 +405,8 @@ T.get_lists = ctx => {
   const out = ['Day sections (every day has these): ' + SECS.map(s=>s.name).join(', ') + '.'];
   const t = ctx.today, cnt = c => inC(ctx, c).length;
   const today = SECS.map(s => `${s.name} ${cnt(`day:${t}:${s.key}`)}`).join(', '); out.push(`Open today: ${today}.`);
-  const pr = projects(ctx).filter(p => p.date>=t).sort((a,b)=>a.date.localeCompare(b.date));
-  out.push(pr.length ? 'Projects: ' + pr.map(p => `${p.name} (${dayLabel(ctx,p.date)}, ${cnt('sec:'+p.id)} open)`).join(', ') + '.' : 'Projects: none.');
+  const pr = projects(ctx);
+  out.push(pr.length ? 'Projects (same on every day): ' + pr.map(p => `${p.name} (${cnt('sec:'+p.id)} open)`).join(', ') + '.' : 'Projects: none.');
   out.push(`Not Yet Filed: ${cnt('unfiled')} open.`);
   const pp = peopleOf(ctx); if (pp.length) out.push('People (each has Connect to Discuss and Follow-up; use person + part): ' + pp.map(x => `${x.name} (${PARTS.map(q=>cnt(`person:${x.id}:${q.key}`)).join('/')} open)`).join(', ') + '.');
   const gs = groups(ctx), ls = stdLists(ctx);
@@ -445,9 +444,9 @@ T.get_activities = (ctx, a) => {
   for (let d = from, n = 0; d <= to && n < 62; d = addDaysStr(d,1), n++){
     const parts = [];
     for (const s of SECS){ if (only && s.key!==only) continue; const rows = block(`day:${d}:${s.key}`); if (rows.length) parts.push(`${s.name}:`, ...rows); }
-    if (!only) for (const p of projects(ctx).filter(p=>p.date===d).sort((x,y)=>(x.order||0)-(y.order||0))){ const rows = block('sec:'+p.id); parts.push(`Project "${p.name}":`, ...(rows.length ? rows : ['  (empty)'])); }
     out.push(`## ${dayLabel(ctx,d)} (${d})`, ...(parts.length ? parts : ['Nothing open.']), '');
   }
+  if (!only){ const pr = projects(ctx); if (pr.length){ out.push('Projects (same on every day):'); for (const p of pr){ const rows = block('sec:'+p.id); out.push(`Project "${p.name}":`, ...(rows.length ? rows : ['  (empty)'])); } out.push(''); } }
   if (!only && from<=ctx.today && to>=ctx.today){ const nyf = inC(ctx,'unfiled'); if (nyf.length) out.push('Not Yet Filed:', ...nyf.map(it=>line(ctx,it))); }
   return out.join('\n').trim();
 };
@@ -544,13 +543,13 @@ T.manage_list_section = (ctx, a) => {
 };
 T.manage_project = (ctx, a) => {
   const act = String(a.action||'').toLowerCase();
-  if (act==='create'){ const name = String(a.project||'').trim(); if (!name) fail('Give the project a name.'); const date = resolveDate(ctx, a.date);
-    if (projects(ctx).some(p => p.date===date && norm(p.name)===norm(name))) fail(`"${name}" is already on ${dayLabel(ctx,date)}.`);
-    const p = {id:uid(), kind:'daysec', name, icon:'folder', date, order:projects(ctx).filter(x=>x.date===date).length, createdAt:Date.now()}; touch(ctx, p, 'lists');
-    return `Created the project "${name}" on ${dayLabel(ctx,date)}. It carries forward each day until deleted.`; }
+  if (act==='create'){ const name = String(a.project||'').trim(); if (!name) fail('Give the project a name.');
+    if (projects(ctx).some(p => norm(p.name)===norm(name))) fail(`There is already a project called "${name}".`);
+    const p = {id:uid(), kind:'daysec', name, icon:'folder', order:projects(ctx).length, createdAt:Date.now()}; touch(ctx, p, 'lists');
+    return `Created the project "${name}". It shows on every day until deleted.`; }
   const p = findProject(ctx, a.project);
   if (act==='rename'){ const n = String(a.new_name||'').trim(); if (!n) fail('Give the new name.'); const old = p.name; p.name = n; touch(ctx, p, 'lists'); return `Renamed project "${old}" to "${n}".`; }
-  if (act==='move'){ const date = resolveDate(ctx, a.date); p.date = date; p.order = projects(ctx).filter(x=>x.date===date && x.id!==p.id).length; touch(ctx, p, 'lists'); return `Moved project "${p.name}" to ${dayLabel(ctx,date)}.`; }
+  if (act==='move'){ if (!a.position) fail('Projects show on every day, so they only move up or down: give the position (1 = top).'); reorder(ctx, projects(ctx), p, a.position); return `Moved project "${p.name}" to position ${a.position}.`; }
   if (act==='delete'){ const its = liveItems(ctx).filter(i => i.container==='sec:'+p.id); for (const it of its){ it.deleted = true; touch(ctx, it, 'items'); }
     p.deleted = true; touch(ctx, p, 'lists'); return `Deleted project "${p.name}" and its ${its.length} activit${its.length===1?'y':'ies'}.`; }
   fail('action must be create, rename, move or delete.');

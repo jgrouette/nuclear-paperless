@@ -124,7 +124,7 @@ aside.side{display:none}
 .drop-before{box-shadow:inset 0 3px 0 var(--accent)}
 .drop-on{background:var(--accent-soft)!important;outline:2px solid var(--accent)}
 .dragging-list{opacity:.4}
-.daystrip{display:flex;gap:4px;padding:2px 8px 8px;position:sticky;top:calc(var(--safe-t) + 58px);z-index:4;background:var(--bg)}
+.daystrip{display:flex;gap:4px;padding:2px 8px 8px;position:sticky;top:calc(var(--safe-t) + 58px);z-index:4;background:var(--bg);touch-action:pan-y}
 .daystrip::-webkit-scrollbar{display:none}
 .dchip{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--muted)}
 .dchip .d{font-size:17px;font-weight:700;color:var(--text)}
@@ -529,7 +529,7 @@ async function softDelete(it){ it.deleted = true; await saveItem(it); }
 function containerName(c){
   const p = parseC(c);
   if (p.type==='day'){ const s = SECTIONS.find(x=>x.key===p.sec); return `${s?s.name:p.sec} · ${relDay(p.date)}`; }
-  if (p.type==='sec') return `${p.name} · ${relDay(p.date)}`;
+  if (p.type==='sec') return p.name;
   if (p.type==='person') return `${p.name} · ${PEOPLE_PARTS.find(x=>x.key===p.sub)?.name || ''}`;
   if (p.type==='unfiled') return 'Not Yet Filed';
   const l = S.lists.get(p.id); return l ? l.name : 'List';
@@ -723,6 +723,15 @@ function renderPeople(){
 }
 const PERSON_COLORS = ['#6366f1','#0d9488','#db2777','#ea580c','#2563eb','#65a30d','#9333ea','#0891b2'];
 const personColor = x => PERSON_COLORS[Math.max(0, people().findIndex(p=>p.id===x.id)) % PERSON_COLORS.length];
+// Update 86: projects no longer belong to a day. If the same project name was on more than one day, join them into one
+// (the newest keeps its place; activities from the others move into it).
+async function mergeProjects(){
+  const by = new Map(); for (const d of daySections()){ const k = d.name.trim().toLowerCase(); (by.get(k) || by.set(k, []).get(k)).push(d); }
+  for (const ds of by.values()){ if (ds.length < 2) continue;
+    ds.sort((a,b)=>(b.date||'').localeCompare(a.date||'') || (b.updatedAt||0)-(a.updatedAt||0)); const keep = ds[0];
+    for (const x of ds.slice(1)){ for (const it of [...S.items.values()].filter(i=>i.container==='sec:'+x.id)){ it.container = 'sec:'+keep.id; it.order = nextOrder(it.container); await saveItem(it); }
+      x.deleted = true; await saveList(x); } }
+}
 async function seedPeople(){
   // First time only: start with Jason's five people. Written as old records so a change on any device always wins.
   if ([...S.lists.values()].some(l=>l.kind==='person')) return;
@@ -791,7 +800,7 @@ const quickHtml = id => `<div class="qs">${QUICK.map(([g,bs])=>`<span class="qg"
 S.sel = new Set(); S.selC = null;
 // Select mode: S.selC is one list, or 'dayview' for everything on the day page being shown.
 const DAYSEL = 'dayview';
-function onDayPage(it){ if (it.container==='unfiled' || it.container.startsWith('person:')) return true; const p = parseC(it.container); return (p.type==='day' || p.type==='sec') && p.date===S.date; }
+function onDayPage(it){ if (it.container==='unfiled' || it.container.startsWith('person:')) return true; const p = parseC(it.container); return p.type==='sec' || (p.type==='day' && p.date===S.date); }
 const selecting = it => !it.done && (S.selC===it.container || (S.selC===DAYSEL && S.view==='day' && onDayPage(it)));
 const selEnd = () => { S.selC = null; S.sel = new Set(); };
 const lockedDel = it => !!S.lists.get(parseC(it.container).id)?.mirror; // AnyList copies can't be changed here
@@ -820,13 +829,14 @@ function itemHtml(it){
   </li>`;
 }
 
-function daySections(date){ return [...S.lists.values()].filter(l=>!l.deleted && l.kind==='daysec' && (!date || l.date===date)).sort((a,b)=>a.order-b.order); }
+// Projects are the same on every day (Jason, update 86): they don't belong to a day and don't move.
+function daySections(){ return [...S.lists.values()].filter(l=>!l.deleted && l.kind==='daysec').sort((a,b)=>a.order-b.order); }
 function sortedLists(){ return [...S.lists.values()].filter(l=>!l.deleted && !l.kind).sort((a,b)=>a.order-b.order); }
 // "From Paperless" always sits last, so sections you make appear with My lists above it.
 function sortedGroups(){ return [...S.lists.values()].filter(l=>!l.deleted && l.kind==='group').sort((a,b)=>(a.name==='From Paperless')-(b.name==='From Paperless') || a.order-b.order); }
 function syncWeek(){ const mon = d => addDays(d, -((parseYmd(d).getDay()+6)%7)); S.week = Math.round((parseYmd(mon(S.date)) - parseYmd(mon(today())))/604800000); }
 function weekDays(offset){ const t=today(), dow=(parseYmd(t).getDay()+6)%7, mon=addDays(t,-dow+7*offset); return [0,1,2,3,4,5,6].map(k=>addDays(mon,k)); }
-function openCount(date){ return SECTIONS.reduce((n,s)=>n+inC(dayC(date,s.key),false).length,0) + daySections(date).reduce((n,d)=>n+inC('sec:'+d.id,false).length,0); }
+function openCount(date){ return SECTIONS.reduce((n,s)=>n+inC(dayC(date,s.key),false).length,0); } // projects and people show every day, so they aren't counted per day
 function pickDate(){
   const sc = sheet(`<h2>Go to a date</h2>
     <p class="note">Past days stay saved. Pick any date to open it.</p>
@@ -1008,7 +1018,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 85)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 86)</p>
   </main>`;
 }
 
@@ -1090,6 +1100,12 @@ $app.addEventListener('click', async e => {
 });
 $app.addEventListener('change', async e => { const inp = e.target.closest('.pp-name'); if (!inp) return; // rename a person
   const x = S.lists.get(inp.dataset.id), v = inp.value.trim(); if (!x || !v || v===x.name) return; x.name = v; await saveList(x); toast('Saved'); });
+// Phone: swipe the row of dates left or right to go to next week or back (Jason, update 86).
+let stripSw = null;
+$app.addEventListener('touchstart', e => { const st = e.target.closest('.daystrip'); stripSw = st && e.touches.length===1 ? {x:e.touches[0].clientX, y:e.touches[0].clientY} : null; }, {passive:true});
+$app.addEventListener('touchend', e => { if (!stripSw) return; const t = e.changedTouches[0], dx = t.clientX - stripSw.x, dy = t.clientY - stripSw.y; stripSw = null;
+  if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy)*1.5) return;
+  S.week = (S.week||0) + (dx < 0 ? 1 : -1); const wd = weekDays(S.week); S.date = wd.includes(today()) ? today() : wd[0]; render(); }, {passive:true});
 // iPhone's keyboard bar (up / down / ✓) can't be removed by a web app, so its ✓ (or tapping away) saves what you typed, same as Enter.
 $app.addEventListener('focusout', async e => {
   const inp = e.target.closest && e.target.closest('[data-addfor]'); if (!inp || !IS_PHONE) return;
@@ -1332,8 +1348,8 @@ function openMover(its, copy){
   let sec = mixed ? 'keep' : allDay ? first.sec : 'unfiled';
   let tab = 'day', q = '';
   const ownProj = first.type==='sec' ? S.lists.get(first.id)?.name : null;
-  const projs = [...new Set(daySections().filter(x=>x.date>=t).sort((a,b)=>a.date.localeCompare(b.date)||a.order-b.order).map(x=>x.name))];
-  const projInfo = n => daySections().filter(x=>x.name===n).sort((a,b)=>b.date.localeCompare(a.date))[0];
+  const projs = [...new Set(daySections().map(x=>x.name))];
+  const projInfo = n => daySections().find(x=>x.name===n);
   const secOpts = [...SECTIONS.map(x=>({key:x.key, name:x.group ? `${x.group==='work'?'Work':'Personal'} ${x.sub}` : x.name})), {key:'unfiled', name:'Not Yet Filed'}];
   if (mixed) secOpts.unshift({key:'keep', name:'Same sections'});
   const label = its.length===1 ? esc(its[0].title) : `${its.length} activities`;
@@ -1467,12 +1483,12 @@ function destinationOptions(current){
   // Grouped <option>s: today's & tomorrow's sections, plus standing lists
   const t = today(), tm = addDays(t,1);
   let o = '';
-  const dayGroup = (date,label) => `<optgroup label="${label}">${SECTIONS.map(s=>{const c=dayC(date,s.key);return `<option value="${c}" ${c===current?'selected':''}>${s.name}</option>`;}).join('')}${daySections(date).map(d=>`<option value="sec:${d.id}" ${'sec:'+d.id===current?'selected':''}>${esc(d.name)}</option>`).join('')}</optgroup>`;
+  const dayGroup = (date,label) => `<optgroup label="${label}">${SECTIONS.map(s=>{const c=dayC(date,s.key);return `<option value="${c}" ${c===current?'selected':''}>${s.name}</option>`;}).join('')}</optgroup>`;
   const p = parseC(current);
-  if (p.type==='sec' && p.date && p.date!==t && p.date!==tm) o += dayGroup(p.date, relDay(p.date));
   if (p.type==='day' && p.date!==t && p.date!==tm) o += dayGroup(p.date, relDay(p.date));
   if (current==='unfiled') o += `<option value="unfiled" selected>Not Yet Filed (leave here)</option>`;
   o += dayGroup(t,'Today') + dayGroup(tm,'Tomorrow');
+  const pj = daySections(); if (pj.length) o += `<optgroup label="Projects">${pj.map(d=>`<option value="sec:${d.id}" ${'sec:'+d.id===current?'selected':''}>${esc(d.name)}</option>`).join('')}</optgroup>`;
   const ls = sortedLists();
   if (ls.length) o += `<optgroup label="Lists">${ls.map(l=>`<option value="list:${l.id}" ${'list:'+l.id===current?'selected':''}>${esc(l.name)}</option>`).join('')}</optgroup>`;
   o += `<option value="__date">Another day…</option>`;
@@ -1668,14 +1684,11 @@ function editList(l, groupId){
 function editDaySection(ds){
   const isNew = !ds; let icon = ds ? (ds.icon||'briefcase') : 'briefcase';
   const n = ds ? inC('sec:'+ds.id,false).length : 0;
-  const sc = sheet(`<h2>${isNew?'New section for '+esc(relDay(S.date)):'Section'}</h2>
+  const sc = sheet(`<h2>${isNew?'New project':'Project'}</h2>
     <label class="field"><span>Name</span><input id="d-name" value="${esc(ds?ds.name:'')}" placeholder="e.g. Holiday Show load-in"></label>
     ${iconPickerHtml(icon)}
-    ${isNew?'':`<div class="field"><span>Move this section${n?` and its ${n} open activit${n>1?'ies':'y'}`:''} to</span>
-      <div class="row"><button class="btn sec" data-mv="-1">‹ Day before</button><button class="btn sec" data-mv="1">Day after ›</button><button class="btn sec" data-mv="today">Today</button><button class="btn sec" data-mv="tomorrow">Tomorrow</button></div>
-      <div class="row" style="margin-top:8px"><input type="date" id="d-date" value="${ds.date}" style="flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)"><button class="btn sec" data-mv="pick">Move to date</button></div></div>`}
     <div class="row" style="margin-top:16px;justify-content:space-between">
-      ${isNew?'<span></span>':'<button class="btn danger" id="d-del">Delete section</button>'}
+      ${isNew?'<span></span>':'<button class="btn danger" id="d-del">Delete project</button>'}
       <div class="row"><button class="btn sec" id="d-cancel">Cancel</button><button class="btn" id="d-save">Save</button></div></div>`);
   wireIconPicker(sc, () => icon, v => { icon = v; });
   sc.addEventListener('click', async e => {
@@ -1692,7 +1705,7 @@ function editDaySection(ds){
     toast(`Deleted "${ds.name}"`, async()=>{ ds.deleted = false; await saveList(ds); for (const it of its){ it.deleted = false; await saveItem(it); } render(); }); };
   sc.querySelector('#d-save').onclick = async () => {
     const name = sc.querySelector('#d-name').value.trim(); if (!name) return;
-    if (isNew) await saveList({id:uid(), kind:'daysec', name, icon, date:S.date, order:daySections(S.date).length, createdAt:Date.now()});
+    if (isNew) await saveList({id:uid(), kind:'daysec', name, icon, order:daySections().length, createdAt:Date.now()});
     else { ds.name = name; ds.icon = icon; await saveList(ds); }
     sc.remove(); render();
   };
@@ -1713,7 +1726,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return daySections().filter(d => d.date < t && !d.closed); // every project moves on, with all its activities and details
+  return []; // projects no longer belong to a day (update 86), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2603,7 +2616,7 @@ const SECTION_WORDS = [['plan',/^(day ?plan|plan|schedule|calendar)$/],['work',/
 function matchSection(s){ s = String(s||'').toLowerCase().trim(); for (const [k,re] of SECTION_WORDS) if (re.test(s)) return k; return null; }
 function matchList(s){ s = String(s||'').toLowerCase().replace(/\s+(list|section|project)$/,'').trim(); if (!s) return null;
   return sortedLists().find(l=>l.name.toLowerCase()===s)
-    || daySections().filter(d=>d.date>=today() && d.name.toLowerCase()===s).sort((a,b)=>a.date.localeCompare(b.date))[0] || null; }
+    || daySections().find(d=>d.name.toLowerCase()===s) || null; }
 function parseVoice(entry){
   // Works out where a spoken activity goes. Examples:
   //  "must do call the dentist", "work: send the quote tomorrow", "add milk to groceries", "2pm site visit on Monday"
@@ -2678,7 +2691,7 @@ async function pushSnapshot(){
     if (i.done) continue;
     const p = parseC(i.container), o = {id:i.id, title:i.title, order:i.order||0};
     if (p.type==='day'){ if (p.date<from || p.date>to || (p.sec==='plan' && p.date<t)) continue; /* past appointments aren't overdue */ Object.assign(o, {date:p.date, section:p.sec, list:secName(p.sec)}); }
-    else if (p.type==='sec'){ const ds = S.lists.get(p.id); if (!ds || ds.deleted || ds.date<from || ds.date>to) continue; Object.assign(o, {date:ds.date, section:'project', list:ds.name}); }
+    else if (p.type==='sec'){ const ds = S.lists.get(p.id); if (!ds || ds.deleted) continue; Object.assign(o, {date:t, section:'project', list:ds.name}); }
     else if (p.type==='unfiled') o.list = 'Not Yet Filed';
     else { const l = S.lists.get(p.id); if (!l || l.deleted) continue; o.list = l.name; if (l.mirror) o.readOnly = true; }
     const tm = parseTime(i.title); if (tm) o.time = fmtClock(tm.mins);
@@ -2690,7 +2703,7 @@ async function pushSnapshot(){
   // Work/Personal parts are listed by full name (kind 'section') so the Claude Desktop connector can find "Work Should Do" etc.
   const allLists = [...SECTIONS.map(x=>({name:x.name, kind: x.group ? 'section' : 'day'})), {name:'Not Yet Filed', kind:'inbox'},
     ...sortedLists().map(l=>({name:l.name, kind:'list', ...(l.mirror?{readOnly:true}:{})})),
-    ...daySections().filter(d=>d.date>=from && d.date<=to).map(d=>({name:d.name, kind:'project', date:d.date}))];
+    ...daySections().map(d=>({name:d.name, kind:'project'}))];
   const content = JSON.stringify({today:t, tz:Intl.DateTimeFormat().resolvedOptions().timeZone, days, lists, v:2, open, allLists});
   if (content===lastSnap && Date.now()-lastSnapAt < 30*60*1000) return; // unchanged: don't rewrite it every minute
   const body = JSON.stringify({at:new Date().toLocaleString(), atIso:new Date().toISOString(), ...JSON.parse(content)});
@@ -2955,7 +2968,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v85';
+const APP_BUILD = 'nuclear-paperless-v86';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
@@ -2970,7 +2983,7 @@ async function checkForUpdate(){
   } catch {}
 }
 (async () => {
-  try { await DB.open(); await load(); await seed(); await seedPeople(); }
+  try { await DB.open(); await load(); await seed(); await seedPeople(); await mergeProjects(); }
   catch(e){ memoryOnly(); toast('Storage is unavailable here, so changes will not be saved'); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}
