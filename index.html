@@ -773,8 +773,10 @@ function mailHtml(subject, body){
   let h = `<div style="${F};font-size:15px;line-height:1.45;color:#1c1f24"><div style="font-size:19px;font-weight:700;color:#1e3a8a;margin:0 0 12px">${e(subject)}</div>`, open = false;
   const close = () => { if (open){ h += '</ul>'; open = false; } };
   for (const x of mailParse(body)){
-    if (x.t==='h1'){ close(); h += `<div style="font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#1e3a8a;border-bottom:1px solid #c7d2fe;padding-bottom:3px;margin:18px 0 8px">${e(x.text)}</div>`; continue; }
-    if (x.t==='h2'){ close(); h += `<div style="font-size:13px;font-weight:700;color:#1e3a8a;margin:12px 0 4px">${e(x.text)}</div>`; continue; }
+    // Same look as the app: solid navy bars for sections, pale navy bars for their parts (tables, so Outlook shows the colours too)
+    const bar = (bg, fg, size, extra, text) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:${extra}"><tr><td bgcolor="${bg}" style="background:${bg};color:${fg};${F};font-size:${size};font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:7px 12px;border-radius:4px">${e(text)}</td></tr></table>`;
+    if (x.t==='h1'){ close(); h += bar('#1e3a8a', '#ffffff', '13px', '18px 0 6px', x.text); continue; }
+    if (x.t==='h2'){ close(); h += bar('#eef1f8', '#1e3a8a', '11px', '8px 0 4px', x.text); continue; }
     if (x.t==='p'){ close(); h += `<div style="color:#6b7280">${e(x.text)}</div>`; continue; }
     if (!open){ h += '<ul style="margin:0 0 6px;padding-left:22px">'; open = true; }
     h += `<li style="margin:0 0 6px${x.done ? ';color:#9ca3af' : ''}"><span style="font-weight:700${x.done ? ';text-decoration:line-through' : ''}">${e(x.title)}</span>${x.more.map(m => `<div style="font-size:13px;color:#6b7280;margin:2px 0 0 2px">${link(m)}</div>`).join('')}</li>`;
@@ -1185,7 +1187,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 97)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 98)</p>
   </main>`;
 }
 
@@ -1913,7 +1915,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 97), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 98), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2663,7 +2665,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 97)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 98)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3165,7 +3167,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v97';
+const APP_BUILD = 'nuclear-paperless-v98';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
