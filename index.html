@@ -754,7 +754,7 @@ function planGroups(c){
   const g = Object.fromEntries(PLAN_PARTS.map(x=>[x[0],[]])); let cur = 'coffee';
   for (const it of inC(c,false)){
     const t = /^all day\b/i.test(it.title) ? null : parseTime(it.title);
-    let p; if (/^all day\b/i.test(it.title)) p = 'coffee'; else if (t){ p = planPartOf(t.mins); cur = p; } else p = g[it.part] ? it.part : cur;
+    let p; if (/^all day\b/i.test(it.title)) p = 'coffee'; else if (t){ p = planPartOf(t.mins); cur = p; } else p = g[it.part] ? it.part : g[it.repeat?.part] ? it.repeat.part : cur; // a repeating one defaults to its series' part
     g[p].push(it); }
   return g;
 }
@@ -1008,7 +1008,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 83)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 84)</p>
   </main>`;
 }
 
@@ -1597,6 +1597,7 @@ async function setRepeat(it, freq, days){
   if (!freq){ for (const c of series){ if (c.repeat){ c.repeat = null; await saveItem(c); } } return; }
   const sec = parseC(it.container).type==='day' ? parseC(it.container).sec : (it.repSec || 'must');
   const rule = {freq, days: freq==='weekly' ? (days.length?days:[parseYmd(repeatBaseDate(it)).getDay()]) : null, sec, base: repeatBaseDate(it)};
+  if (isPlanC(it.container)){ const g = planGroups(it.container); rule.part = Object.keys(g).find(k => g[k].some(x=>x.id===it.id)) || it.part; } // copies land in the same Day Plan part
   for (const c of series) if (!c.deleted){ c.repeat = rule; c.series = sid; await saveItem(c); }
   it.series = sid; it.repDate = it.repDate || repeatBaseDate(it); it.repeat = rule; await saveItem(it);
   await generateRepeats();
@@ -1611,10 +1612,15 @@ async function generateRepeats(){
     for (const [sid, copies] of bySeries){
       const ruleFrom = copies.filter(c=>!c.deleted && c.repeat).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))[0]; if (!ruleFrom) continue;
       const r = ruleFrom.repeat, have = new Set(copies.map(c=>c.repDate)); // includes deleted copies: a copy you deleted stays deleted
+      if (r.sec==='plan' && !r.part){ // older Day Plan series (before update 84): take the part from the first one, and tell every copy
+        const first = copies.filter(c=>!c.deleted).sort((a,b)=>(a.repDate||'').localeCompare(b.repDate||''))[0];
+        const fc = first && first.container; let part = first && first.part;
+        if (!part && fc && isPlanC(fc)){ const g = planGroups(fc); part = Object.keys(g).find(k => g[k].some(x=>x.id===first.id)); }
+        if (part){ r.part = part; for (const c of copies) if (!c.deleted && c.repeat){ c.repeat = {...c.repeat, part}; await saveItem(c); } } }
       for (let d = t > r.base ? t : r.base; d <= end; d = addDays(d,1)){
         if (have.has(d) || !repeatMatches(r, r.base, d)) continue;
         const src = ruleFrom;
-        await addItem(dayC(d, r.sec), src.title, {notes:src.notes||'', links:src.links||[], series:sid, repDate:d, repeat:r, ...(src.part?{part:src.part}:{})}); made++;
+        await addItem(dayC(d, r.sec), src.title, {notes:src.notes||'', links:src.links||[], series:sid, repDate:d, repeat:r}); made++;
       }
     }
     if (made) render();
@@ -2943,7 +2949,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v83';
+const APP_BUILD = 'nuclear-paperless-v84';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
