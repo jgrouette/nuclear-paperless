@@ -605,7 +605,9 @@ export default {
     if (action === 'add' && req.method === 'POST'){
       const ct = req.headers.get('Content-Type')||'';
       const body = ct.includes('json') ? await req.json().catch(()=>({})) : {text: await req.text()};
-      const e = await add(env, {text:body.text, list:body.list, date:body.date, source: body.source || 'Siri'});
+      let e;
+      try { e = await add(env, {text:body.text, list:body.list, date:body.date, source: body.source || 'Siri'}); }
+      catch { return json({ok:false, message:"Sorry, I couldn't save that. Cloudflare's free daily limit may be used up; it resets at 7 PM Toronto time."}, 503); }
       return e ? json({ok:true, id:e.id, message:`Added to Nuclear Paperless: ${e.text}`}) : json({ok:false, message:'Nothing to add'}, 400);
     }
     if (action === 'pending' && req.method === 'GET'){
