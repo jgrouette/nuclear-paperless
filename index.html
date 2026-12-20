@@ -788,20 +788,9 @@ function mailHtml(subject, body){
 async function emailText(subject, body, to){
   const plain = mailPlain(body);
   const url = b => `mailto:${to ? encodeURIComponent(to).replace(/%40/g,'@') : ''}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(b.replace(/\n/g,'\r\n'))}`;
-  let copied = false;
-  try { await navigator.clipboard.write([new ClipboardItem({'text/html': new Blob([mailHtml(subject, body)], {type:'text/html'}), 'text/plain': new Blob([plain], {type:'text/plain'})})]); copied = true; } catch {}
-  if (!copied){ // this device can't hold a formatted copy: send a tidy plain one instead
-    if (!IS_PHONE && url(plain).length > 1900){ try { await navigator.clipboard.writeText(plain); } catch {} location.href = url(''); toast('Copied: paste it into the email (Ctrl+V)'); return; }
-    location.href = url(plain); return; }
-  const go = () => { location.href = url(''); };
-  if (localStorage.getItem('np-mailtip')) { go(); toast(IS_PHONE ? 'Tap the email and choose Paste' : 'Click in the email and press Ctrl+V'); return; }
-  const sc = sheet(`<h2>Your email is ready</h2>
-    <p style="margin:0 0 12px">A neatly formatted copy is ready to paste. When your email opens, ${IS_PHONE ? '<b>tap in the message and choose Paste</b>' : '<b>click in the message and press Ctrl+V</b>'}.</p>
-    <label class="row" style="gap:8px;margin:0 0 14px"><input type="checkbox" id="mt-skip" style="width:auto"> Don't show this again</label>
-    <div class="row" style="justify-content:flex-end"><button class="btn sec" id="mt-cancel">Cancel</button><button class="btn" id="mt-go">Open email</button></div>`);
-  sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
-  sc.querySelector('#mt-cancel').onclick = () => sc.remove();
-  sc.querySelector('#mt-go').onclick = () => { if (sc.querySelector('#mt-skip').checked) localStorage.setItem('np-mailtip','1'); sc.remove(); go(); };
+  // The email opens with the list already in it, ready to send: no pasting (Jason, update 100).
+  // An email link can only carry plain text, so sections are capitals and activities are bullets.
+  location.href = url(plain);
 }
 /* ---------- People (Jason, update 75): a column per person with Connect to Discuss and Follow-up.
    They aren't tied to a date, so whatever is in them is there every day until it's done (same as projects carrying over).
@@ -1189,7 +1178,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 99)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 100)</p>
   </main>`;
 }
 
@@ -1917,7 +1906,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 99), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 100), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2673,7 +2662,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 99)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 100)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3175,7 +3164,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v99';
+const APP_BUILD = 'nuclear-paperless-v100';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
