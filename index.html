@@ -596,7 +596,7 @@ function renderDay(){
   const unfiled = inC('unfiled',false).length;
   const all = [...SECTIONS.map(x=>dayC(d,x.key)), ...daySections(d).map(x=>'sec:'+x.id), 'unfiled'].map(colKey);
   const allCol = all.every(k=>S.collapsed.has(k));
-  out += S.selC===DAYSEL ? selectBar(DAYSEL) : `<div class="row" style="justify-content:flex-end;gap:8px;margin:2px 2px -4px"><button class="pill" data-act="selstart" data-c="${DAYSEL}">Select</button><button class="pill" data-act="collapseall">${allCol?'Expand all':'Collapse all'}</button></div>`;
+  out += S.selC===DAYSEL ? selectBar(DAYSEL) : `<div class="row" style="justify-content:flex-end;gap:8px;margin:2px 2px 10px"><button class="pill" data-act="selstart" data-c="${DAYSEL}">Select</button><button class="pill" data-act="collapseall">${allCol?'Expand all':'Collapse all'}</button></div>`;
   // Four columns on a wide screen: Day Plan | Work | Projects | Personal (one column on a phone, two in between)
   out += `<div class="cols"><div class="col">${renderSection(dayC(d,'plan'), 'Day Plan', 'sun')}</div>`;
   out += `<div class="col">${renderGroup(d, GROUPS[0])}</div><div class="col">${renderProjects(d)}</div>`;
@@ -968,7 +968,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 78)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 79)</p>
   </main>`;
 }
 
@@ -2899,7 +2899,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v78';
+const APP_BUILD = 'nuclear-paperless-v79';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
