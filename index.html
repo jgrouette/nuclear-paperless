@@ -75,6 +75,7 @@ aside.side{display:none}
 .addproj{width:100%;border-top:1px solid var(--line);color:var(--muted);text-align:left}
 .sub-head .iconbtn{margin-left:2px}.sub-head .iconbtn svg.i{width:16px;height:16px}
 .gsub{border-top:1px solid var(--line)}
+.gsub[data-proj] > .sub-head{touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none}
 .sub-head{display:flex;align-items:center;gap:8px;padding:10px 14px 6px;font-size:16px;font-weight:700;color:color-mix(in srgb,var(--pc) 55%,var(--muted));user-select:none;cursor:pointer}
 .sub-head .sd{width:8px;height:8px;border-radius:50%;background:var(--pc)}
 .sub-head .n{margin-left:auto;font-weight:600}
@@ -623,7 +624,7 @@ function renderProjects(d){
   if (!col){
     for (const x of ps){
       const c = 'sec:'+x.id, sc = isCollapsed(c), k = inC(c,false).length;
-      out += `<div class="gsub" style="--pc:${secColor(c)}"><div class="sub-head" data-act="collapse" data-c="${c}"><span class="sd"></span>${esc(x.name)}<span class="n">${k||''}</span>
+      out += `<div class="gsub" data-proj="${x.id}" style="--pc:${secColor(c)}"><div class="sub-head" data-act="collapse" data-c="${c}"><span class="sd"></span>${esc(x.name)}<span class="n">${k||''}</span>
         <button class="iconbtn" style="width:24px;height:24px" data-act="secmenu" data-id="${x.id}" aria-label="Project options">${ic('dots')}</button>${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`;
     }
     out += `<button class="add addproj" data-act="newdaysec">${ic('plus')}<span>Add a project</span></button>`;
@@ -863,7 +864,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 73)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 74)</p>
   </main>`;
 }
 
@@ -945,6 +946,60 @@ $app.addEventListener('keydown', async e => {
     inp.value=''; await addItem(inp.dataset.addfor, v); render();
   }
 });
+
+/* ---------- Reorder projects: grab a project's name and move it up or down (same feel as activities) ---------- */
+let pdrag = null, ppress = null;
+$app.addEventListener('pointerdown', e => {
+  if (e.button > 0 || drag) return;
+  const head = e.target.closest('.gsub[data-proj] > .sub-head'); if (!head || e.target.closest('button')) return;
+  const g = head.parentElement;
+  ppress = {g, head, x0:e.clientX, y0:e.clientY, pid:e.pointerId, touch:e.pointerType!=='mouse', timer:null};
+  if (ppress.touch) ppress.timer = setTimeout(() => { if (ppress && ppress.g===g){ const p = ppress; ppress = null; startProjDrag(p); } }, 260);
+});
+function startProjDrag(p){
+  const r = p.head.getBoundingClientRect(), card = p.g.parentElement;
+  const ghost = p.head.cloneNode(true); ghost.classList.add('ghost');
+  Object.assign(ghost.style, {left:r.left+'px', top:'0px', width:r.width+'px', transform:`translate3d(0,${r.top}px,0)`});
+  document.body.appendChild(ghost); requestAnimationFrame(()=>ghost.classList.add('lift'));
+  const ph = document.createElement('div'); ph.className = 'placeholder'; ph.style.height = r.height+'px';
+  p.g.after(ph); p.g.style.display = 'none';
+  pdrag = {g:p.g, card, ghost, ph, dy:p.y0-r.top, pid:p.pid, ly:p.y0, y0:p.y0, raf:0, moved:false};
+  eatClick = true; navigator.vibrate?.(15); projScroll();
+}
+function projScroll(){ if (!pdrag) return; const y = pdrag.ly, top = 90, bottom = innerHeight-110; let v = 0;
+  if (y < top) v = -Math.ceil(Math.min(1,(top-y)/top)*16); else if (y > bottom) v = Math.ceil(Math.min(1,(y-bottom)/110)*16);
+  if (v){ const b = scrollY; scrollBy(0, v); if (scrollY!==b) projFrame(); } requestAnimationFrame(projScroll); }
+function projMove(y){ if (!pdrag) return; pdrag.ly = y; if (Math.abs(y-pdrag.y0) > 6) pdrag.moved = true;
+  if (!pdrag.raf) pdrag.raf = requestAnimationFrame(() => { if (pdrag){ pdrag.raf = 0; projFrame(); } }); }
+function projFrame(){
+  const d = pdrag, y = d.ly; d.ghost.style.transform = `translate3d(0,${y-d.dy}px,0)`;
+  const rows = [...d.card.querySelectorAll(':scope > .gsub[data-proj]')].filter(x => x!==d.g);
+  let before = null; for (const r of rows){ const b = r.getBoundingClientRect(); if (y < b.top + Math.min(b.height, 60)/2){ before = r; break; } }
+  if (before ? d.ph.nextElementSibling===before : d.ph.nextElementSibling===d.card.querySelector('.addproj')) return;
+  const was = new Map(rows.map(r=>[r, r.getBoundingClientRect().top]));
+  if (before) d.card.insertBefore(d.ph, before); else d.card.insertBefore(d.ph, d.card.querySelector('.addproj'));
+  for (const r of rows){ const dd = was.get(r) - r.getBoundingClientRect().top; if (!dd) continue;
+    r.style.transition = 'none'; r.style.transform = `translateY(${dd}px)`; r.getBoundingClientRect(); r.style.transition = 'transform .16s ease-out'; r.style.transform = ''; }
+}
+async function endProjDrag(){
+  const d = pdrag; if (!d) return; pdrag = null; cancelAnimationFrame(d.raf);
+  const pr = d.ph.getBoundingClientRect(); d.ghost.classList.remove('lift'); d.ghost.style.transition = 'transform .12s ease-out'; d.ghost.style.transform = `translate3d(0,${pr.top}px,0)`;
+  await new Promise(ok => setTimeout(ok, 120)); d.ghost.remove();
+  d.ph.replaceWith(d.g); d.g.style.display = '';
+  const ids = [...d.card.querySelectorAll(':scope > .gsub[data-proj]')].map(x => x.dataset.proj);
+  for (let k=0; k<ids.length; k++){ const x = S.lists.get(ids[k]); if (x && x.order!==k){ x.order = k; await saveList(x); } }
+  render(); setTimeout(()=>{ eatClick = false; }, 0);
+}
+window.addEventListener('pointermove', e => {
+  if (pdrag && e.pointerId===pdrag.pid){ e.preventDefault(); projMove(e.clientY); return; }
+  if (!ppress || e.pointerId!==ppress.pid) return;
+  const dy = e.clientY-ppress.y0, dx = e.clientX-ppress.x0; if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+  const p = ppress; ppress = null; clearTimeout(p.timer);
+  if (!p.touch && Math.abs(dy) >= Math.abs(dx)){ startProjDrag(p); projMove(e.clientY); } // mouse: just drag
+}, {passive:false});
+document.addEventListener('touchmove', e => { if (!pdrag) return; e.preventDefault(); const t = e.touches[0]; if (t) projMove(t.clientY); }, {passive:false});
+const endPP = () => { if (ppress){ clearTimeout(ppress.timer); ppress = null; } if (pdrag) endProjDrag(); };
+window.addEventListener('pointerup', endPP); window.addEventListener('pointercancel', endPP); document.addEventListener('touchend', endPP);
 
 /* ---------- Drag & drop (pointer based: works with mouse, finger, pencil) ---------- */
 let drag = null, press = null, swipe = null, eatClick = false;
@@ -2729,7 +2784,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v73';
+const APP_BUILD = 'nuclear-paperless-v74';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
