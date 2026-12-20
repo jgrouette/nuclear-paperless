@@ -728,6 +728,29 @@ function renderProjects(d){
   }
   return out + '</section>';
 }
+// Day Plan parts (Jason, update 80): AM Coffee (first thing), Morning from 8:00 AM, Lunch from 12:00 PM, Afternoon from 1:00 PM, Evening from 6:00 PM.
+// A timed activity sits in the part its time falls in. One without a time sits in the part it was added or dragged to
+// (or, for older ones, the part of the timed activity above it). It is all still one Day Plan list underneath.
+const PLAN_PARTS = [['coffee','AM Coffee',0],['morning','Morning',480],['lunch','Lunch',720],['afternoon','Afternoon',780],['evening','Evening',1080]];
+const planPartOf = mins => PLAN_PARTS.reduce((p,x)=> mins>=x[2] ? x[0] : p, 'coffee');
+function planGroups(c){
+  const g = Object.fromEntries(PLAN_PARTS.map(x=>[x[0],[]])); let cur = 'coffee';
+  for (const it of inC(c,false)){
+    const t = /^all day\b/i.test(it.title) ? null : parseTime(it.title);
+    let p; if (/^all day\b/i.test(it.title)) p = 'coffee'; else if (t){ p = planPartOf(t.mins); cur = p; } else p = g[it.part] ? it.part : cur;
+    g[p].push(it); }
+  return g;
+}
+function planParts(c){
+  const g = planGroups(c), done = inC(c,true);
+  let out = PLAN_PARTS.map(([k,name]) => { const ck = 'plp:'+k, sc = S.collapsed.has(ck), its = g[k];
+    return `<div class="gsub plan-part"><div class="sub-head" data-act="collapse" data-c="${ck}">${name}<span class="n">${its.length||''}</span>${ic(sc?'chevr':'chev')}</div>${sc?'':`<ul class="items" data-c="${c}" data-part="${k}">${its.map(itemHtml).join('')}</ul>
+      <label class="add">${ic('plus')}<input data-addfor="${c}#${k}" placeholder="Add activity" enterkeyhint="done" autocomplete="off"></label>`}</div>`; }).join('');
+  if (done.length){ const sd = S.showDone.has(c);
+    out += `<button class="done-toggle" data-act="showdone" data-c="${c}">${ic(sd?'chev':'chevr')} Done (${done.length})</button>`;
+    if (sd) out += `<ul class="items done-list">${done.map(itemHtml).join('')}</ul>`; }
+  return out;
+}
 function renderSection(c, name, icon, extra){
   const act = inC(c,false), done = inC(c,true), col = isCollapsed(c);
   let out = `<section class="section" style="--sc:${secColor(c)}">
@@ -736,7 +759,7 @@ function renderSection(c, name, icon, extra){
       <span class="n">${act.filter(i=>!i.divider).length}${done.length?` · ${done.length} done`:''}</span>
       ${extra||''}${ic(col?'chevr':'chev')}
     </div>`;
-  if (!col) out += itemsBlock(c);
+  if (!col) out += isPlanC(c) ? planParts(c) : itemsBlock(c);
   return out + '</section>';
 }
 
@@ -968,7 +991,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 79)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 80)</p>
   </main>`;
 }
 
@@ -1056,7 +1079,7 @@ $app.addEventListener('keydown', async e => {
   if (inp && e.key==='Enter' && !e.isComposing){
     e.preventDefault();
     const v = inp.value.trim(); if (!v) return;
-    inp.value=''; await addItem(inp.dataset.addfor, v); render();
+    inp.value=''; const [ac, ap] = inp.dataset.addfor.split('#'); await addItem(ac, v, ap ? {part:ap} : {}); render();
   }
 });
 
@@ -1253,8 +1276,12 @@ async function endDrag(e){
       toast(`Moved to ${l.name}`, async()=>{ await moveItem(it, prev, null); render(); }); return; } }
   const ul = d.ph.parentElement;
   if (ul && ul.dataset.c){
-    const idx = [...ul.children].filter(x=>x===d.ph || (x.classList.contains('item') && !x.classList.contains('dragging'))).indexOf(d.ph);
-    await moveItem(S.items.get(d.id), ul.dataset.c, idx);
+    const rows = el => [...el.children].filter(x=>x===d.ph || (x.classList.contains('item') && !x.classList.contains('dragging')));
+    const it = S.items.get(d.id);
+    if (ul.dataset.part){ // Day Plan part: count across all the parts above, and remember the part
+      const all = [...ul.closest('.section').querySelectorAll('ul.items[data-part]')].flatMap(rows);
+      it.part = ul.dataset.part; await moveItem(it, ul.dataset.c, all.indexOf(d.ph)); }
+    else await moveItem(it, ul.dataset.c, rows(ul).indexOf(d.ph));
   }
   render();
 }
@@ -2899,7 +2926,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v79';
+const APP_BUILD = 'nuclear-paperless-v80';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
