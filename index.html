@@ -293,6 +293,7 @@ nav.tabs button.on{color:var(--accent)}
 .person-sub > .sub-head{font-size:12px}
 .item .check{border:1.5px solid #a1a1aa;border-radius:4px}
 .item.done .check{background:var(--hd);border-color:var(--hd);color:#fff}
+ul.items:empty{min-height:0}ul.items:empty + :is(.add,label.add){border-top:0} /* no gap between a heading and "Add activity" */
 </style>
 </head>
 <body>
@@ -967,7 +968,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 77)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 78)</p>
   </main>`;
 }
 
@@ -2898,7 +2899,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v77';
+const APP_BUILD = 'nuclear-paperless-v78';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
