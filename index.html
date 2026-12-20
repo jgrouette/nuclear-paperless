@@ -87,7 +87,11 @@ aside.side{display:none}
   .cols .section{margin:0 0 14px}
 }
 @media (min-width:1200px){ .cols{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .halves .col{max-height:calc(50vh - 66px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:var(--radius)}
+  .halves .col{height:calc(50vh - 66px);background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+  .halves .colscroll{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scroll-snap-type:y proximity}
+  .halves .colscroll .section{margin:0;border:none;box-shadow:none;border-radius:0;overflow:visible}
+  .halves .colscroll .sec-head{position:sticky;top:0;z-index:2;background:color-mix(in srgb,var(--sc,var(--accent)) 14%,var(--card))}
+  .halves .colscroll :is(.item,.sub-head,label.add,.done-toggle){scroll-snap-align:start}
   .cols.halves{margin-bottom:12px}
   .pcols{display:grid;grid-template-columns:repeat(var(--np),minmax(0,1fr));gap:14px;align-items:start;margin-bottom:14px}
   .pcols .section{margin:0} }
@@ -540,7 +544,9 @@ function render(){
   </nav>`;
   const keepFocus = document.activeElement && document.activeElement.dataset.addfor;
   const drafts = {}; $app.querySelectorAll('[data-addfor]').forEach(i=>{ if (i.value) drafts[i.dataset.addfor]=i.value; });
+  const colPos = new Map([...$app.querySelectorAll('.colscroll[data-k]')].map(x=>[x.dataset.k, x.scrollTop])); // columns keep their place
   $app.innerHTML = html;
+  if (colPos.size || $app.querySelector('.colscroll')) fitHalves(colPos);
   for (const [c,v] of Object.entries(drafts)){ const el = $app.querySelector(`[data-addfor="${c}"]`); if (el) el.value = v; }
   if (keepFocus){ const el = $app.querySelector(`[data-addfor="${keepFocus}"]`); if (el) el.focus(); }
   if (S.selC){ const hd = $app.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight+'px'); } // select bar sits just under the header
@@ -571,7 +577,9 @@ function renderDay(){
   out += `<div class="col">${renderGroup(d, GROUPS[1])}</div></div>`;
   // PC: the page is split in two. Top half: the four columns; bottom half: a column per person. Each column scrolls on its own.
   const ps = people(), split = WIDE4.matches && ps.length;
-  if (split) out = out.replace('<div class="cols">', '<div class="cols halves">') + `<div class="pcols halves" style="--np:${ps.length}">${ps.map(x=>`<div class="col">${renderPersonCol(x)}</div>`).join('')}</div>`;
+  if (split){ let k = 0; // every column the same height, each scrolling on its own inside a fixed frame
+    out = out.replace('<div class="cols">', '<div class="cols halves">').replace(/<div class="col">([\s\S]*?)<\/div>(?=<div class="col">|<\/div>$)/g, (_, inner) => `<div class="col"><div class="colscroll" data-k="t${k++}">${inner}</div></div>`)
+      + `<div class="pcols halves" style="--np:${ps.length}">${ps.map(x=>`<div class="col"><div class="colscroll" data-k="p${x.id}">${renderPersonCol(x)}</div></div>`).join('')}</div>`; }
   else out += renderPeople();
   out += `<div class="unfiled-wrap">` + renderSection('unfiled', 'Not Yet Filed', 'inbox').replace('<section class="section"','<section class="section unfiled"')
     .replace(/<label class="add">[\s\S]*?<\/label>/, `<p class="note" style="margin:4px 12px 10px">${unfiled?'Tap where each one goes, or drag it into a list above.':'Empty. Siri additions and unfinished activities from earlier days land here.'}</p>`);
@@ -626,6 +634,23 @@ function renderGroup(d, g){
   }
   return out + '</section>';
 }
+// PC halves: all columns the same height, and each column's visible part ends at the end of a whole line (never half a line).
+function fitHalves(pos){
+  const hs = [...document.querySelectorAll('.halves')]; if (!hs.length) return;
+  const top = hs[0].getBoundingClientRect().top + scrollY;
+  const half = Math.max(220, Math.floor((innerHeight - top - 12 - 14) / hs.length));
+  for (const h of hs) for (const col of h.querySelectorAll(':scope > .col')){
+    col.style.height = half + 'px';
+    const cs = col.querySelector('.colscroll'); if (!cs) continue;
+    cs.style.height = 'auto'; const base = cs.getBoundingClientRect().top, full = cs.scrollHeight;
+    if (full <= half){ cs.style.height = full + 'px'; continue; }
+    const head = cs.querySelector('.sec-head')?.offsetHeight || 0;
+    const ends = [...cs.querySelectorAll('.sec-head,.sub-head,.item,label.add,.done-toggle,.addproj,.placeholder')].map(e => e.getBoundingClientRect().bottom - base).filter(b => b <= half).sort((a,b)=>a-b);
+    cs.style.height = (ends.length ? ends[ends.length-1] : half) + 'px'; cs.style.scrollPaddingTop = head + 'px';
+    if (pos?.has(cs.dataset.k)) cs.scrollTop = pos.get(cs.dataset.k);
+  }
+}
+addEventListener('resize', () => fitHalves(new Map([...document.querySelectorAll('.colscroll[data-k]')].map(x=>[x.dataset.k, x.scrollTop]))));
 /* ---------- People (Jason, update 75): a column per person with Connect to Discuss and Follow-up.
    They aren't tied to a date, so whatever is in them is there every day until it's done (same as projects carrying over).
    People are kept with your lists (kind 'person'), so every device shows the same people; change them in Settings. */
@@ -917,7 +942,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 75)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 76)</p>
   </main>`;
 }
 
@@ -2848,7 +2873,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v75';
+const APP_BUILD = 'nuclear-paperless-v76';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
