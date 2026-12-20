@@ -1197,7 +1197,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 104)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 105)</p>
   </main>`;
 }
 
@@ -1516,7 +1516,14 @@ async function endDrag(e){
     const it = S.items.get(d.id);
     if (ul.dataset.part){ // Day Plan part: count across all the parts above, and remember the part
       const all = [...ul.closest('.section').querySelectorAll('ul.items[data-part]')].flatMap(rows);
-      it.part = ul.dataset.part; await moveItem(it, ul.dataset.c, all.indexOf(d.ph)); }
+      // Save the order exactly as shown (Jason, update 105: an activity with no time lands where you drop it),
+      // and pin every activity with no time to the part it shows in, so nothing shifts afterwards.
+      const c = ul.dataset.c, fromC = it.container; it.container = c; it.part = ul.dataset.part;
+      const shown = all.map(r => r===d.ph ? it : S.items.get(r.dataset.id)).filter(Boolean);
+      for (let k=0;k<shown.length;k++){ const x = shown[k], part = (x===it ? d.ph : all[k]).closest('ul.items[data-part]')?.dataset.part;
+        const pin = !isAllDay(x) && !parseTime(x.title) && part && x.part!==part;
+        if (x.order!==k || x===it || pin){ x.order = k; if (pin || x===it) x.part = part; await saveItem(x); } }
+      if (fromC !== c){ const left = inC(fromC,false); for (let k=0;k<left.length;k++) if (left[k].order!==k){ left[k].order = k; await saveItem(left[k]); } } }
     else await moveItem(it, ul.dataset.c, rows(ul).indexOf(d.ph));
   }
   render();
@@ -1922,7 +1929,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 104), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 105), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2678,7 +2685,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 104)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 105)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3180,7 +3187,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v104';
+const APP_BUILD = 'nuclear-paperless-v105';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
