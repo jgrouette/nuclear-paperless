@@ -86,7 +86,12 @@ aside.side{display:none}
   .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
   .cols .section{margin:0 0 14px}
 }
-@media (min-width:1200px){ .cols{grid-template-columns:repeat(4,minmax(0,1fr))} }
+@media (min-width:1200px){ .cols{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .halves .col{max-height:calc(50vh - 66px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:var(--radius)}
+  .cols.halves{margin-bottom:12px}
+  .pcols{display:grid;grid-template-columns:repeat(var(--np),minmax(0,1fr));gap:14px;align-items:start;margin-bottom:14px}
+  .pcols .section{margin:0} }
+.pparts{padding-left:10px}.pparts .gsub{border-top:none}.pparts .sub-head{font-size:14px;padding-top:6px}
 .item.divider{padding-top:4px;padding-bottom:4px;min-height:0}
 .item.divider .body{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;font-weight:600;padding-left:4px}
 .item.divider .body::after,.item.divider .dl{content:'';flex:1;border-top:1px dashed var(--line)}
@@ -371,6 +376,7 @@ const parseC = c => { const p = c.split(':');
   if (c==='unfiled') return {type:'unfiled'};
   if (p[0]==='day') return {type:'day', date:p[1], sec:p[2]};
   if (p[0]==='sec'){ const ds = S.lists.get(p[1]); return {type:'sec', id:p[1], date: ds ? ds.date : '', name: ds ? ds.name : 'Section'}; }
+  if (p[0]==='person'){ const x = S.lists.get(p[1]); return {type:'person', id:p[1], sub:p[2], name: x ? x.name : 'Person'}; }
   return {type:'list', id:p[1]}; };
 
 /* ---------- Storage (IndexedDB) ---------- */
@@ -489,6 +495,7 @@ function containerName(c){
   const p = parseC(c);
   if (p.type==='day'){ const s = SECTIONS.find(x=>x.key===p.sec); return `${s?s.name:p.sec} · ${relDay(p.date)}`; }
   if (p.type==='sec') return `${p.name} · ${relDay(p.date)}`;
+  if (p.type==='person') return `${p.name} · ${PEOPLE_PARTS.find(x=>x.key===p.sub)?.name || ''}`;
   if (p.type==='unfiled') return 'Not Yet Filed';
   const l = S.lists.get(p.id); return l ? l.name : 'List';
 }
@@ -514,8 +521,8 @@ async function photoUrl(id){
 const $app = document.getElementById('app');
 function h(html){ const t=document.createElement('template'); t.innerHTML=html.trim(); return t.content.firstElementChild; }
 
-const WIDE = matchMedia('(min-width:900px)');
-WIDE.addEventListener?.('change', ()=>render());
+const WIDE = matchMedia('(min-width:900px)'), WIDE4 = matchMedia('(min-width:1200px)');
+WIDE.addEventListener?.('change', ()=>render()); WIDE4.addEventListener?.('change', ()=>render());
 function render(){
   let html = '';
   if (S.view==='day') html = renderDay();
@@ -562,6 +569,10 @@ function renderDay(){
   out += `<div class="cols"><div class="col">${renderSection(dayC(d,'plan'), 'Day Plan', 'sun')}</div>`;
   out += `<div class="col">${renderGroup(d, GROUPS[0])}</div><div class="col">${renderProjects(d)}</div>`;
   out += `<div class="col">${renderGroup(d, GROUPS[1])}</div></div>`;
+  // PC: the page is split in two. Top half: the four columns; bottom half: a column per person. Each column scrolls on its own.
+  const ps = people(), split = WIDE4.matches && ps.length;
+  if (split) out = out.replace('<div class="cols">', '<div class="cols halves">') + `<div class="pcols halves" style="--np:${ps.length}">${ps.map(x=>`<div class="col">${renderPersonCol(x)}</div>`).join('')}</div>`;
+  else out += renderPeople();
   out += `<div class="unfiled-wrap">` + renderSection('unfiled', 'Not Yet Filed', 'inbox').replace('<section class="section"','<section class="section unfiled"')
     .replace(/<label class="add">[\s\S]*?<\/label>/, `<p class="note" style="margin:4px 12px 10px">${unfiled?'Tap where each one goes, or drag it into a list above.':'Empty. Siri additions and unfinished activities from earlier days land here.'}</p>`);
   out += `</div>`;
@@ -615,6 +626,41 @@ function renderGroup(d, g){
   }
   return out + '</section>';
 }
+/* ---------- People (Jason, update 75): a column per person with Connect to Discuss and Follow-up.
+   They aren't tied to a date, so whatever is in them is there every day until it's done (same as projects carrying over).
+   People are kept with your lists (kind 'person'), so every device shows the same people; change them in Settings. */
+const PEOPLE_PARTS = [{key:'connect', name:'Connect to Discuss', color:'#0ea5e9'}, {key:'follow', name:'Follow-up', color:'#f59e0b'}];
+const PEOPLE_SEED = ['Pat Purdy','Jake Sherman','Matt Boyce','Patricia Woon-Fat','Banyan'];
+const people = () => [...S.lists.values()].filter(l=>!l.deleted && l.kind==='person').sort((a,b)=>(a.order||0)-(b.order||0));
+const personC = (id, k) => `person:${id}:${k}`;
+const personOpen = x => PEOPLE_PARTS.reduce((t,q)=>t+inC(personC(x.id,q.key),false).length,0);
+function personParts(x){
+  return PEOPLE_PARTS.map(q => { const c = personC(x.id,q.key), sc = isCollapsed(c), k = inC(c,false).length;
+    return `<div class="gsub" style="--pc:${q.color}"><div class="sub-head" data-act="collapse" data-c="${c}"><span class="sd"></span>${q.name}<span class="n">${k||''}</span>${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`; }).join('');
+}
+// PC: one card per person, side by side
+function renderPersonCol(x){
+  const gk = 'pp:'+x.id, col = S.collapsed.has(gk);
+  return `<section class="section group person" style="--sc:${personColor(x)}"><div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic('people')}</span><span class="t">${esc(x.name)}</span><span class="n">${personOpen(x)}</span>${ic(col?'chevr':'chev')}</div>${col?'':personParts(x)}</section>`;
+}
+// Phone (and narrower screens): one People card, each person inside it
+function renderPeople(){
+  const ps = people(); if (!ps.length) return '';
+  const gk = 'grp:people', col = S.collapsed.has(gk), n = ps.reduce((t,x)=>t+personOpen(x),0);
+  let out = `<section class="section group people" style="--sc:#6366f1"><div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic('people')}</span><span class="t">People</span><span class="n">${n}</span>${ic(col?'chevr':'chev')}</div>`;
+  // On the phone each person starts closed (just names and counts); tap a name to open it.
+  if (!col) for (const x of ps){ const k = 'ppo:'+x.id, pc = !S.collapsed.has(k), m = personOpen(x);
+    out += `<div class="gsub person-sub" style="--pc:${personColor(x)}"><div class="sub-head" data-act="collapse" data-c="${k}"><span class="sd"></span>${esc(x.name)}<span class="n">${m||''}</span>${ic(pc?'chevr':'chev')}</div>${pc?'':`<div class="pparts">${personParts(x)}</div>`}</div>`; }
+  return out + '</section>';
+}
+const PERSON_COLORS = ['#6366f1','#0d9488','#db2777','#ea580c','#2563eb','#65a30d','#9333ea','#0891b2'];
+const personColor = x => PERSON_COLORS[Math.max(0, people().findIndex(p=>p.id===x.id)) % PERSON_COLORS.length];
+async function seedPeople(){
+  // First time only: start with Jason's five people. Written as old records so a change on any device always wins.
+  if ([...S.lists.values()].some(l=>l.kind==='person')) return;
+  for (const [k,name] of PEOPLE_SEED.entries()){ const x = {id:'person-seed-'+(k+1), kind:'person', name, order:k, createdAt:1797740000000, updatedAt:1797740000000, base:1797740000000};
+    S.lists.set(x.id, x); await DB.put('lists', x); }
+}
 // Projects: one card like Work and Personal, with each project as a part inside it.
 function renderProjects(d){
   const ps = daySections(d), gk = 'grp:projects', col = S.collapsed.has(gk);
@@ -654,7 +700,7 @@ const quickHtml = id => `<div class="qs">${QUICK.map(([g,bs])=>`<span class="qg"
 S.sel = new Set(); S.selC = null;
 // Select mode: S.selC is one list, or 'dayview' for everything on the day page being shown.
 const DAYSEL = 'dayview';
-function onDayPage(it){ if (it.container==='unfiled') return true; const p = parseC(it.container); return (p.type==='day' || p.type==='sec') && p.date===S.date; }
+function onDayPage(it){ if (it.container==='unfiled' || it.container.startsWith('person:')) return true; const p = parseC(it.container); return (p.type==='day' || p.type==='sec') && p.date===S.date; }
 const selecting = it => !it.done && (S.selC===it.container || (S.selC===DAYSEL && S.view==='day' && onDayPage(it)));
 const selEnd = () => { S.selC = null; S.sel = new Set(); };
 const lockedDel = it => !!S.lists.get(parseC(it.container).id)?.mirror; // AnyList copies can't be changed here
@@ -841,6 +887,13 @@ function renderSettings(){
     <div class="row"><button class="btn sec" data-act="inbox">Set inbox address…</button></div>
   </section>
   <section class="section" style="padding:14px">
+    <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('people')}</span><span class="t">People</span></div>
+    <p class="note">Each person gets a column on the day page with <b>Connect to Discuss</b> and <b>Follow-up</b>. What's in them stays until it's done.</p>
+    <div id="people-list">${people().map((x,k)=>`<div class="row" style="gap:6px;margin:6px 0"><input class="pp-name" data-id="${x.id}" value="${esc(x.name)}" style="flex:1;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text)">
+      <button class="iconbtn" data-act="ppup" data-id="${x.id}" aria-label="Move up" ${k?'':'disabled'}>${ic('arrowup')}</button><button class="iconbtn" data-act="ppdel" data-id="${x.id}" aria-label="Remove ${esc(x.name)}">${ic('x')}</button></div>`).join('')}</div>
+    <div class="row"><input id="pp-new" placeholder="Add a person" style="flex:1;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text)" enterkeyhint="done"><button class="btn sec" data-act="ppadd">Add</button></div>
+  </section>
+  <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('link')}</span><span class="t">Link phone and PC</span></div>
     <p class="note">Connect a phone or iPad in one step, with no signing in: show the code on your PC, then scan it from the other device.</p>
     <div class="row"><button class="btn sec" data-act="linkshow">Show code</button><button class="btn sec" data-act="linkscan">Scan code</button></div>
@@ -864,7 +917,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 74)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 75)</p>
   </main>`;
 }
 
@@ -931,6 +984,12 @@ $app.addEventListener('click', async e => {
   else if (a==='import'){ openImport(); }
   else if (a==='inbox'){ editInbox(); }
   else if (a==='linkshow'){ linkShow(); }
+  else if (a==='ppadd'){ const inp = document.getElementById('pp-new'), name = inp.value.trim(); if (!name) return inp.focus();
+    await saveList({id:uid(), kind:'person', name, order:people().length, createdAt:Date.now()}); render(); toast(`Added ${name}`); }
+  else if (a==='ppdel'){ const x = S.lists.get(el.dataset.id); if (!x) return; x.deleted = true; await saveList(x); render();
+    toast(`Removed ${x.name}`, async()=>{ x.deleted = false; await saveList(x); render(); }); }
+  else if (a==='ppup'){ const ps = people(), k = ps.findIndex(x=>x.id===el.dataset.id); if (k<1) return; [ps[k-1], ps[k]] = [ps[k], ps[k-1]];
+    for (const [j,x] of ps.entries()) if (x.order!==j){ x.order = j; await saveList(x); } render(); }
   else if (a==='linkscan'){ linkScan(); }
   else if (a==='theme'){ const t = currentTheme(); const id = el.dataset.id;
     await saveTheme(id==='custom' ? {...t, id, c1:t.c1||getComputedStyle(document.documentElement).getPropertyValue('--c1').trim(), c2:t.c2||getComputedStyle(document.documentElement).getPropertyValue('--c2').trim()} : {...t, id, ...(t.modeSet?{}:{mode:'auto'})}); }
@@ -938,7 +997,10 @@ $app.addEventListener('click', async e => {
   else if (a==='loadnext'){ if (cloudReady() && (await getAccounts()).length) loadNextWeekInteractive(); else openImport(); }
   else if (a==='fridaylater'){ await DB.put('meta',{key:'fridayDismissed',value:weekBounds('next')[0]}); fridayDue=false; render(); }
 });
+$app.addEventListener('change', async e => { const inp = e.target.closest('.pp-name'); if (!inp) return; // rename a person
+  const x = S.lists.get(inp.dataset.id), v = inp.value.trim(); if (!x || !v || v===x.name) return; x.name = v; await saveList(x); toast('Saved'); });
 $app.addEventListener('keydown', async e => {
+  if (e.target.id==='pp-new' && e.key==='Enter' && !e.isComposing){ e.preventDefault(); document.querySelector('[data-act="ppadd"]')?.click(); return; }
   const inp = e.target.closest('[data-addfor]');
   if (inp && e.key==='Enter' && !e.isComposing){
     e.preventDefault();
@@ -1179,7 +1241,7 @@ function openMover(its, copy){
       <span class="d">${dt.toLocaleDateString(undefined,{weekday:'short'})}</span><span class="n">${dt.getDate()}</span>
       <span class="m">${dt.toLocaleDateString(undefined,{month:'short'})}</span><span class="x">${d===t?'Today':''}</span></button>`; };
   const sc = sheet(`<div class="wk-sheet"><h2>${copy?'Copy':'Move'} to</h2><p class="wk-title">${label}</p>
-    <div class="seg wk-tabs"><button data-tab="day">Day</button><button data-tab="proj">Project</button><button data-tab="list">List</button></div>
+    <div class="seg wk-tabs"><button data-tab="day">Day</button><button data-tab="proj">Project</button><button data-tab="list">List</button>${people().length?'<button data-tab="people">People</button>':''}</div>
     <div id="wk-body"></div>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sec" id="wk-cancel">Cancel</button></div></div>`);
   const body = sc.querySelector('#wk-body');
@@ -1195,6 +1257,7 @@ function openMover(its, copy){
     if (tab==='day') body.innerHTML = `<div class="wk-wk">Put it in</div><div class="wk-secs">${secOpts.map(o=>`<button data-sec="${o.key}" class="${o.key===sec?'on':''}">${esc(o.name)}</button>`).join('')}</div>
       <div class="wk-wk">This week</div><div class="wk-days">${rest.map(dayBtn).join('')}</div>
       <div class="wk-wk">Next week</div><div class="wk-days">${next.map(dayBtn).join('')}</div>`;
+    else if (tab==='people') body.innerHTML = people().map(x=>`<div class="wk-wk">${esc(x.name)}</div><div class="wk-grid">${PEOPLE_PARTS.map(q=>`<button data-pp="${personC(x.id,q.key)}">${q.name}</button>`).join('')}</div>`).join('');
     else if (tab==='proj') body.innerHTML = projs.filter(n=>n!==ownProj).length ? `<div class="wk-grid" style="margin-top:12px">${projs.filter(n=>n!==ownProj).map(n=>`<button data-proj="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : '<p class="note">You have no current projects.</p>';
     else { body.innerHTML = `<input class="wk-search" id="wk-q" type="search" placeholder="Find a list" value="${esc(q)}"><div id="wk-lists">${listsHtml()}</div>`;
       sc.querySelector('#wk-q').addEventListener('input', e => { q = e.target.value; sc.querySelector('#wk-lists').innerHTML = listsHtml(); }); }
@@ -1228,6 +1291,7 @@ function openMover(its, copy){
       return finish(dayC(d, sec), `${relDay(d)} · ${SECTIONS.find(x=>x.key===sec).name}`, null, !froms.every(f=>f.date===d)); }
     // A project lives on whatever day it is currently on, so tapping it moves the activity straight in.
     const pb = e.target.closest('[data-proj]'); if (pb){ const ds = projInfo(pb.dataset.proj); if (ds) await finish('sec:'+ds.id, ds.name, null, true); return; }
+    const ppb = e.target.closest('[data-pp]'); if (ppb){ await finish(ppb.dataset.pp, containerName(ppb.dataset.pp), null, true); return; }
     const lb = e.target.closest('[data-list]'); if (lb){ const l = S.lists.get(lb.dataset.list); if (l) await finish('list:'+l.id, l.name, null, true); }
   });
 }
@@ -2784,7 +2848,7 @@ function onWake(){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v74';
+const APP_BUILD = 'nuclear-paperless-v75';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
@@ -2799,7 +2863,7 @@ async function checkForUpdate(){
   } catch {}
 }
 (async () => {
-  try { await DB.open(); await load(); await seed(); }
+  try { await DB.open(); await load(); await seed(); await seedPeople(); }
   catch(e){ memoryOnly(); toast('Storage is unavailable here, so changes will not be saved'); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}

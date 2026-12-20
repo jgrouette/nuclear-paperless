@@ -277,6 +277,7 @@ function where(ctx, c){
   const p = c.split(':');
   if (p[0]==='day') return `${secName(p[2])} · ${dayLabel(ctx,p[1])} (${p[1]})`;
   if (p[0]==='sec'){ const d = ctx.lists.get(p[1]); return d ? `Project "${d.name}" · ${dayLabel(ctx,d.date)} (${d.date})` : 'a deleted project'; }
+  if (p[0]==='person'){ const x = ctx.lists.get(p[1]); return `${x ? x.name : 'A removed person'} · ${PARTS.find(q=>q.key===p[2])?.name || p[2]}`; }
   const l = ctx.lists.get(p[1]); if (!l) return 'a missing list';
   const g = l.groupId && ctx.lists.get(l.groupId); return `List "${l.name}"${g && !g.deleted ? ` (in ${g.name})` : ''}`;
 }
@@ -314,6 +315,11 @@ function pick(arr, name, what, show){
   if (new Set(hit.map(x=>x.name)).size===1) return hit[0];
   fail(`"${name}" matches several ${what}s: ${hit.slice(0,12).map(x=>x.name).join(', ')}. Which one?`);
 }
+// People: each has Connect to Discuss and Follow-up; not tied to a day (stays until done).
+const PARTS = [{key:'connect', name:'Connect to Discuss', re:/^(connect|discuss|connect to discuss|to discuss|agenda)$/}, {key:'follow', name:'Follow-up', re:/^(follow ?-?up|follow|followup|follow-ups?)$/}];
+const peopleOf = ctx => [...ctx.lists.values()].filter(l => !l.deleted && l.kind==='person').sort((a,b)=>(a.order||0)-(b.order||0));
+const findPerson = (ctx, name) => pick(peopleOf(ctx), name, 'person', () => `People: ${peopleOf(ctx).map(x=>x.name).join(', ')}.`);
+const partKey = w => { const q = norm(w||'connect'); const x = PARTS.find(p => p.re.test(q) || norm(p.name)===q); if (!x) fail('part must be Connect to Discuss or Follow-up.'); return x.key; };
 const findList = (ctx, name) => pick(stdLists(ctx), name, 'list', () => `Lists include: ${stdLists(ctx).slice(0,40).map(l=>l.name).join(', ')}.`);
 const findGroup = (ctx, name) => pick(groups(ctx), name, 'list section', () => `Sections: ${groups(ctx).map(g=>g.name).join(', ')}.`);
 // A project lives on one day at a time (it moves to each new day), so by name it means its newest day.
@@ -325,8 +331,9 @@ function secKey(word){ const q = norm(word).replace(/ to do$/,' want to do'); co
 
 // Where something goes: a day section, a project, a list, or Not Yet Filed
 function destination(ctx, a){
-  const n = [a.list, a.project, a.not_yet_filed].filter(Boolean).length;
-  if (n>1) fail('Choose only one place: a list, a project, or Not Yet Filed (with a date and section for a day).');
+  const n = [a.list, a.project, a.not_yet_filed, a.person].filter(Boolean).length;
+  if (n>1) fail('Choose only one place: a list, a project, a person, or Not Yet Filed (with a date and section for a day).');
+  if (a.person){ const x = findPerson(ctx, a.person); return {c:`person:${x.id}:${partKey(a.part)}`}; }
   if (a.not_yet_filed) return {c:'unfiled', forDay: a.date ? resolveDate(ctx, a.date) : null};
   if (a.project){ const p = findProject(ctx, a.project); return {c:'sec:'+p.id}; }
   if (a.list){
@@ -360,6 +367,8 @@ const PLACE = {
   list: S('string','A standing list by name, e.g. Groceries (instead of a day).'),
   project: S('string','A project by name (it lives on its current day).'),
   not_yet_filed: S('boolean','Put it in Not Yet Filed.'),
+  person: S('string','A person by name (from the People columns), e.g. Pat Purdy.'),
+  part: S('string','With person: Connect to Discuss (default) or Follow-up.'),
 };
 const IDS = S('array','Activity ids as shown after # (e.g. "3f9a12bc"). One or many.', {items:{type:'string'}});
 const W = {readOnlyHint:false, destructiveHint:false, openWorldHint:false};
@@ -368,7 +377,7 @@ const CLAUDE_TOOLS = [
     inputSchema:{type:'object', properties:{}}},
   {name:'get_activities', annotations:{readOnlyHint:true}, description:'Read activities (with their #ids) for a day or a range of days, one list/project/section, Not Yet Filed, overdue ones, or a word search. Use the #ids with the other tools to change things.',
     inputSchema:{type:'object', properties:{date:S('string','First day (default today).'), end_date:S('string','Last day for a range (inclusive).'),
-      list:S('string','Optional: a standing list, project, day section (e.g. Personal Must Do) or "Not Yet Filed".'), query:S('string','Optional words to search for (searches everything, all days).'),
+      list:S('string','Optional: a standing list, project, person, day section (e.g. Personal Must Do) or "Not Yet Filed".'), query:S('string','Optional words to search for (searches everything, all days).'),
       overdue:S('boolean','Only activities still open on earlier days.'), include_done:S('boolean','Also show ticked-off activities.')}}},
   {name:'add_activities', annotations:W, description:'Add one or more activities. Default place is Personal Must Do today; a time like "2:30 PM - Call Bob" puts it in time order. Day Plan uses "h:mm AM - Activity / Detail".',
     inputSchema:{type:'object', properties:{items:S('array','The activities to add.', {items:{type:'string'}}), details:S('string','Optional notes under each one.'), ...PLACE}, required:['items']}},
@@ -400,6 +409,7 @@ T.get_lists = ctx => {
   const pr = projects(ctx).filter(p => p.date>=t).sort((a,b)=>a.date.localeCompare(b.date));
   out.push(pr.length ? 'Projects: ' + pr.map(p => `${p.name} (${dayLabel(ctx,p.date)}, ${cnt('sec:'+p.id)} open)`).join(', ') + '.' : 'Projects: none.');
   out.push(`Not Yet Filed: ${cnt('unfiled')} open.`);
+  const pp = peopleOf(ctx); if (pp.length) out.push('People (each has Connect to Discuss and Follow-up; use person + part): ' + pp.map(x => `${x.name} (${PARTS.map(q=>cnt(`person:${x.id}:${q.key}`)).join('/')} open)`).join(', ') + '.');
   const gs = groups(ctx), ls = stdLists(ctx);
   for (const g of [...gs, {id:null, name:'Not in a section'}]){
     const mine = ls.filter(l => g.id ? l.groupId===g.id : !gs.some(x=>x.id===l.groupId)); if (!mine.length && !g.id) continue;
@@ -422,6 +432,9 @@ T.get_activities = (ctx, a) => {
     return hits.length ? `${hits.length} overdue:\n` + show(hits).join('\n') : 'Nothing is overdue.';
   }
   const block = c => { const o = inC(ctx, c), d = done ? inC(ctx, c, true) : []; return [...o, ...d].map(it => line(ctx, it)); };
+  if (a.list && !SECS.some(s=>s.re.test(norm(a.list)) || norm(s.name)===norm(a.list)) && peopleOf(ctx).some(x => norm(x.name)===norm(a.list) || norm(x.name).includes(norm(a.list)))){
+    const x = findPerson(ctx, a.list); return PARTS.map(q => { const rows = block(`person:${x.id}:${q.key}`); return `${x.name} · ${q.name}:${rows.length ? '\n' + rows.join('\n') : ' nothing here.'}`; }).join('\n\n');
+  }
   if (a.list){
     const dst = destination(ctx, {list:a.list, date:a.date});
     if (dst.c.startsWith('day:') && a.end_date){ /* a section over several days: fall through below */ }
