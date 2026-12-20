@@ -610,7 +610,7 @@ function renderDay(){
   const allK = [...SECTIONS.map(x=>dayC(d,x.key)), ...daySections(d).map(x=>'sec:'+x.id), 'unfiled'].map(colKey);
   const allCol0 = allK.every(k=>S.collapsed.has(k)), selecting0 = S.selC===DAYSEL;
   const jump = isToday ? '' : `<button class="pill" data-act="today">Jump to today</button>`;
-  const tools = `<button class="pill" data-act="selstart" data-c="${DAYSEL}">Select</button><button class="pill" data-act="collapseall">${allCol0?'Expand all':'Collapse all'}</button>`;
+  const tools = `<button class="pill" data-act="emailday">Email</button><button class="pill" data-act="selstart" data-c="${DAYSEL}">Select</button><button class="pill" data-act="collapseall">${allCol0?'Expand all':'Collapse all'}</button>`;
   const wide = WIDE.matches;
   let out = wide ? `<header class="top dayhead">
     <button class="iconbtn" data-act="day" data-n="-1" aria-label="Previous day">${ic('left')}</button>
@@ -630,7 +630,7 @@ function renderDay(){
   const unfiled = inC('unfiled',false).length;
   const all = [...SECTIONS.map(x=>dayC(d,x.key)), ...daySections(d).map(x=>'sec:'+x.id), 'unfiled'].map(colKey);
   const allCol = all.every(k=>S.collapsed.has(k));
-  out += S.selC===DAYSEL ? selectBar(DAYSEL) : wide ? '' : `<div class="row" style="gap:8px;margin:2px 2px 10px">${jump}<span style="flex:1"></span>${tools}</div>`;
+  out += S.selC===DAYSEL ? selectBar(DAYSEL) : wide ? '' : `<div class="row" style="gap:6px;margin:2px 2px 10px;flex-wrap:nowrap">${isToday?'':`<button class="pill" data-act="today" style="padding-left:8px;display:inline-flex;align-items:center;gap:2px">${ic('left')}Today</button>`}<span style="flex:1"></span>${tools}</div>`;
   // Four columns on a wide screen: Day Plan | Work | Projects | Personal (one column on a phone, two in between)
   out += `<div class="cols"><div class="col">${renderSection(dayC(d,'plan'), 'Day Plan', 'sun')}</div>`;
   out += `<div class="col">${renderGroup(d, GROUPS[0])}</div><div class="col">${renderProjects(d)}</div>`;
@@ -711,6 +711,42 @@ function fitHalves(pos){
   }
 }
 addEventListener('resize', () => fitHalves(new Map([...document.querySelectorAll('.colscroll[data-k]')].map(x=>[x.dataset.k, x.scrollTop]))));
+/* ---------- Email a list or a day (Jason, update 93) ----------
+   Opens your own mail app with a tidy copy ready to send; you pick who it goes to. Nothing is sent by the app. */
+function itemText(it){
+  if (it.divider) return `\n${it.title.toUpperCase()}`;
+  const out = [`${it.done ? '☑' : '☐'} ${it.title}`];
+  for (const ln of String(it.notes||'').split('\n').map(x=>x.trim()).filter(Boolean)) out.push(`     ${ln}`);
+  for (const l of it.links||[]) out.push(`     ${l.label ? l.label + ': ' : ''}${l.url}`);
+  return out.join('\n');
+}
+function listText(c){
+  const open = inC(c,false), done = inC(c,true), out = open.map(itemText);
+  if (done.length) out.push('', `Done (${done.length})`, ...done.map(itemText));
+  return out.join('\n').replace(/^\n+/,'');
+}
+function dayText(d){
+  const out = [], block = (title, rows) => { if (rows.length) out.push('', title.toUpperCase(), ...rows); };
+  const plan = planGroups(dayC(d,'plan')), planRows = [];
+  for (const [k,name] of PLAN_PARTS) if (plan[k].length) planRows.push(`${planRows.length?'\n':''}${name}`, ...plan[k].map(itemText));
+  block('Day Plan', planRows);
+  for (const g of GROUPS){ const rows = [];
+    for (const x of SECTIONS.filter(x=>x.group===g.key)){ const its = inC(dayC(d,x.key),false); if (its.length) rows.push(`${rows.length?'\n':''}${x.sub}`, ...its.map(itemText)); }
+    block(g.name, rows);
+    if (g.key==='work'){ const pr = []; for (const x of daySections()){ const its = inC('sec:'+x.id,false); if (its.length) pr.push(`${pr.length?'\n':''}${x.name}`, ...its.map(itemText)); } block('Projects', pr); } }
+  const ppl = []; for (const x of people()) for (const q of PEOPLE_PARTS){ const its = inC(personC(x.id,q.key),false); if (its.length) ppl.push(`${ppl.length?'\n':''}${x.name} · ${q.name}`, ...its.map(itemText)); }
+  block('People', ppl);
+  if (d===today()) block('Not Yet Filed', inC('unfiled',false).map(itemText));
+  return out.join('\n').replace(/^\n+/,'') || 'Nothing on this day.';
+}
+async function emailText(subject, body){
+  const url = b => `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(b.replace(/\n/g,'\r\n'))}`;
+  // Some PC mail apps cut off long emails opened this way, so a long one is also copied: paste it in if anything is missing.
+  if (!IS_PHONE && url(body).length > 1900){
+    try { await navigator.clipboard.writeText(body); } catch {}
+    location.href = url(''); toast('Copied: paste it into the email (Ctrl+V)'); return; }
+  location.href = url(body);
+}
 /* ---------- People (Jason, update 75): a column per person with Connect to Discuss and Follow-up.
    They aren't tied to a date, so whatever is in them is there every day until it's done (same as projects carrying over).
    People are kept with your lists (kind 'person'), so every device shows the same people; change them in Settings. */
@@ -978,7 +1014,7 @@ function renderList(){
 }
 // Select activities in a list to move or delete many at once.
 function selectBar(c){
-  if (S.selC !== c) return `<div class="row" style="justify-content:flex-end;margin:4px 2px -2px"><button class="pill" data-act="selstart" data-c="${c}">Select</button></div>`;
+  if (S.selC !== c) return `<div class="row" style="justify-content:flex-end;gap:8px;margin:4px 2px -2px">${c.startsWith('list:')?`<button class="pill" data-act="emaillist" data-c="${c}">Email</button>`:''}<button class="pill" data-act="selstart" data-c="${c}">Select</button></div>`;
   const n = S.sel.size, all = c===DAYSEL ? live().filter(i=>selecting(i)).length : inC(c,false).length;
   return `<div class="selbar"><b style="flex:1">${n} selected</b>
     <button class="pill" data-act="selall">${n===all && all ? 'Select none' : 'Select all'}</button>
@@ -1035,7 +1071,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 92)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 93)</p>
   </main>`;
 }
 
@@ -1082,6 +1118,8 @@ $app.addEventListener('click', async e => {
   else if (a==='export'){ exportBackup(); }
   else if (a==='restore'){ importBackup(); }
   else if (a==='paperless'){ importPaperless(); }
+  else if (a==='emaillist'){ const l = S.lists.get(el.dataset.c.slice(5)); emailText(l ? l.name : 'List', listText(el.dataset.c)); }
+  else if (a==='emailday'){ emailText(`${fmtDay(S.date)}`, dayText(S.date)); }
   else if (a==='selstart'){ S.selC = el.dataset.c; S.sel = new Set(); render(); }
   else if (a==='selend'){ selEnd(); render(); }
   else if (a==='seltoggle'){ const id = el.dataset.id; S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); render(); }
@@ -1754,7 +1792,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 92), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 93), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2504,7 +2542,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 92)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 93)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3006,7 +3044,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v92';
+const APP_BUILD = 'nuclear-paperless-v93';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
