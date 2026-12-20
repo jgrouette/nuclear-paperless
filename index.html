@@ -903,7 +903,7 @@ function planGroups(c){
   const g = Object.fromEntries(PLAN_PARTS.map(x=>[x[0],[]])); let cur = 'coffee';
   for (const it of inC(c,false)){
     const t = isAllDay(it) ? null : parseTime(it.title);
-    let p; if (isAllDay(it)) p = 'coffee'; else if (t){ p = planPartOf(t.mins); cur = p; } else p = g[it.part] ? it.part : g[it.repeat?.part] ? it.repeat.part : cur; // a repeating one defaults to its series' part
+    let p; if (isAllDay(it)) p = g[it.part] ? it.part : 'coffee'; // all-day: AM Coffee unless you've moved it else if (t){ p = planPartOf(t.mins); cur = p; } else p = g[it.part] ? it.part : g[it.repeat?.part] ? it.repeat.part : cur; // a repeating one defaults to its series' part
     g[p].push(it); }
   return g;
 }
@@ -1179,7 +1179,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 101)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 102)</p>
   </main>`;
 }
 
@@ -1907,7 +1907,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 101), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 102), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2663,7 +2663,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 101)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 102)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3165,7 +3165,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v101';
+const APP_BUILD = 'nuclear-paperless-v102';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
