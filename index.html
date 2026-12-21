@@ -633,7 +633,7 @@ const dayTag = d => { const t = d===today() ? 'Today' : d===addDays(today(),1) ?
 function renderDay(){
   const d = S.date, isToday = d===today();
   // Compact top (Jason, update 81): on the PC the date, arrows and buttons share one line; on the phone "Jump to today" sits beside Select.
-  const allK = [...SECTIONS.map(x=>dayC(d,x.key)), ...daySections(d).map(x=>'sec:'+x.id), 'unfiled'].map(colKey);
+  const allK = allColKeys(d);
   const allCol0 = allK.every(k=>S.collapsed.has(k)), selecting0 = S.selC===DAYSEL;
   const jump = isToday ? '' : `<button class="pill" data-act="today">Jump to today</button>`;
   const tools = `<button class="pill" data-act="emailday">Email</button><button class="pill" data-act="selstart" data-c="${DAYSEL}">Select</button><button class="pill" data-act="collapseall">${allCol0?'Expand all':'Collapse all'}</button>`;
@@ -684,6 +684,9 @@ function dayStrip(){
     <div class="dchips"><div class="dtrack">${[-1,0,1].map(k=>`<div class="dweek">${weekDays((S.week||0)+k).map(chip).join('')}</div>`).join('')}</div></div>
     <button class="dchip nav" data-act="stripweek" data-n="1" aria-label="Next week">${ic('right')}</button></div>`;
 }
+// Everything Collapse all folds (Jason, update 107: People too)
+const allColKeys = d => [...SECTIONS.map(x=>dayC(d,x.key)), ...daySections(d).map(x=>'sec:'+x.id), 'unfiled'].map(colKey)
+  .concat(GROUPS.map(g=>'grp:'+g.key), 'grp:projects', 'grp:people', ...people().map(x=>'pp:'+x.id));
 function colKey(c){ const p = c.split(':'); return p[0]==='day' ? 'std:'+p[2] : c; }
 function isCollapsed(c){ return S.collapsed.has(colKey(c)); }
 function saveCollapsed(){ try { localStorage.setItem('np-collapsed', JSON.stringify([...S.collapsed])); } catch {} }
@@ -1201,7 +1204,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 106)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 107)</p>
   </main>`;
 }
 
@@ -1220,8 +1223,10 @@ $app.addEventListener('click', async e => {
   else if (a==='day'){ S.date = addDays(S.date, +el.dataset.n); syncWeek(); render(); if (S.date > addDays(today(),60)) generateRepeats(); }
   else if (a==='today'){ S.date = today(); syncWeek(); render(); }
   else if (a==='collapse'){ if (e.target.closest('[data-act=secmenu]')) return; const k=colKey(el.dataset.c); S.collapsed.has(k)?S.collapsed.delete(k):S.collapsed.add(k); saveCollapsed(); render(); }
-  else if (a==='collapseall'){ const cs = [...SECTIONS.map(x=>dayC(S.date,x.key)), ...daySections(S.date).map(d=>'sec:'+d.id)].map(colKey).concat(GROUPS.map(g=>'grp:'+g.key), 'grp:projects');
-    const allCol = cs.every(k=>S.collapsed.has(k)); cs.forEach(k=> allCol ? S.collapsed.delete(k) : S.collapsed.add(k)); saveCollapsed(); render(); }
+  else if (a==='collapseall'){ const cs = allColKeys(S.date);
+    const allCol = cs.every(k=>S.collapsed.has(k)); cs.forEach(k=> allCol ? S.collapsed.delete(k) : S.collapsed.add(k));
+    if (!allCol) for (const x of people()) S.collapsed.delete('ppo:'+x.id); // phone: each person folds too
+    saveCollapsed(); render(); }
   else if (a==='newdaysec'){ editDaySection(null); }
   else if (a==='secmenu'){ editDaySection(S.lists.get(el.dataset.id)); }
   else if (a==='showdone'){ const c=el.dataset.c; S.showDone.has(c)?S.showDone.delete(c):S.showDone.add(c); render(); }
@@ -1933,7 +1938,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 106), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 107), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2689,7 +2694,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 106)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 107)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3195,7 +3200,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v106';
+const APP_BUILD = 'nuclear-paperless-v107';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
