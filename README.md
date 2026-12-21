@@ -5,6 +5,7 @@ A personal daily planner and checklist app that works offline and installs on yo
 - One page per day: Day Plan, Work, Projects and Personal (Work and Personal each have Must Do, Should Do and Want to Do), with Not Yet Filed underneath. Day Plan is split into AM Coffee, Morning (from 8 AM), Lunch (from 12 PM), Afternoon (from 1 PM) and Evening (from 6 PM); timed entries go in the right part by themselves. Projects and People show the same on every day (they never move); add a project with "+ Add a project" at the bottom of Projects. On the phone, swipe the row of dates to change week. Email button on each day and each list opens your mail app with a tidy copy to send. Each person can have dated meetings (Add meeting, suggested every 2 weeks): build the agenda, Email it to them, then Done moves anything open to the next meeting
 - Drag activities within a list or between lists. Timed activities sort themselves into place.
 - Press and hold an activity, then let go, to move it to any day this week or next (right-click on a computer)
+- Lists page: sections group your lists, and master sections group your sections (like People). Drag lists, sections and master sections up or down to reorder them.
 - Reminders: two quick dings 2 minutes before each timed Day Plan activity, even with the app closed (Settings › Reminders)
 - Checked-off items drop into a Done section and stay saved
 - Every activity can have details underneath: notes, photos and links

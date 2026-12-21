@@ -321,6 +321,17 @@ body.listsmode .content main .section{border:0}
 body.listsmode .content main .section > .sec-head{background:#fff!important;color:#1e3a8a!important;border-bottom:1px solid #e4e4e7}
 body.listsmode .content main .section > .sec-head *{color:#1e3a8a!important}
 body.listsmode .content .pill{background:#fff!important;color:#1e3a8a!important}
+
+/* Master sections on the Lists page (update 113): a navy heading bar like People, holding list sections */
+.nav-master{border:1px solid var(--line);border-radius:var(--radius);margin:10px 0;overflow:hidden;background:var(--card)}
+.mst-h{display:flex;align-items:center;gap:10px;background:var(--hd,#1e3a8a);color:#fff;min-height:44px;padding:0 10px 0 14px;cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.mst-h .t{flex:1;font-weight:700;font-size:16px;color:#fff}.mst-h .n{color:#fff;opacity:.85;font-size:13px}
+.mst-h .ic svg,.mst-h > svg.i{color:#fff}.mst-h .iconbtn{color:#fff;width:30px;height:30px}
+.mst-body{padding:4px 8px 6px}.mst-body .nav-sec[data-group]{margin:8px 0}
+.lst-adds{display:flex;flex-wrap:wrap;gap:0 8px}.lst-adds .nav-item{width:auto;flex:1 1 auto}
+body.listsmode .nav-master{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.28)}
+body.listsmode .mst-h{background:#15296a}
+body.listsmode .mst-body > .mst-add,body.listsmode .mst-body > .mst-add .ic,body.listsmode .lst-adds .nav-item{color:#fff!important}
 </style>
 </head>
 <body>
@@ -616,7 +627,7 @@ function render(){
   let html = '';
   if (S.view==='day'){ if (shownDate && shownDate!==S.date) dayDefaults(); shownDate = S.date; }
   if (S.view==='day') html = renderDay();
-  else if ((S.view==='lists' || S.view==='list') && WIDE.matches) html = `<div class="lists2"><aside class="lpane">${navHtml(false, true)}</aside><div class="ldetail">${S.view==='list' ? renderList() : `<header class="top"><h1>Lists</h1></header><main><p class="note" style="text-align:center;margin-top:40px">Pick a list on the left. Drag a list onto a section to move it there, or drag an activity onto a list.</p></main>`}</div></div>`;
+  else if ((S.view==='lists' || S.view==='list') && WIDE.matches) html = `<div class="lists2"><aside class="lpane">${navHtml(false, true)}</aside><div class="ldetail">${S.view==='list' ? renderList() : `<header class="top"><h1>Lists</h1></header><main><p class="note" style="text-align:center;margin-top:40px">Pick a list on the left. Drag lists, sections and master sections up or down to reorder them, or drag an activity onto a list.</p></main>`}</div></div>`;
   else if (S.view==='lists') html = renderLists();
   else if (S.view==='list') html = renderList();
   else if (S.view==='settings') html = renderSettings();
@@ -1039,6 +1050,11 @@ function daySections(){ return [...S.lists.values()].filter(l=>!l.deleted && l.k
 function sortedLists(){ return [...S.lists.values()].filter(l=>!l.deleted && !l.kind).sort((a,b)=>a.order-b.order); }
 // "From Paperless" always sits last, so sections you make appear with My lists above it.
 function sortedGroups(){ return [...S.lists.values()].filter(l=>!l.deleted && l.kind==='group').sort((a,b)=>(a.name==='From Paperless')-(b.name==='From Paperless') || a.order-b.order); }
+// Master sections (Jason, update 113): a master section holds list sections, the way People holds each person.
+function sortedMasters(){ return [...S.lists.values()].filter(l=>!l.deleted && l.kind==='master').sort((a,b)=>a.order-b.order); }
+const groupMaster = g => { const m = g.masterId && S.lists.get(g.masterId); return m && !m.deleted ? m : null; };
+// What sits at the top of the Lists page, in order: master sections and the sections not in one ("From Paperless" last)
+function topLevel(){ return [...sortedMasters(), ...sortedGroups().filter(g=>!groupMaster(g))].sort((a,b)=>(a.name==='From Paperless')-(b.name==='From Paperless') || a.order-b.order); }
 function syncWeek(){ const mon = d => addDays(d, -((parseYmd(d).getDay()+6)%7)); S.week = Math.round((parseYmd(mon(S.date)) - parseYmd(mon(today())))/604800000); }
 function weekDays(offset){ const t=today(), dow=(parseYmd(t).getDay()+6)%7, mon=addDays(t,-dow+7*offset); return [0,1,2,3,4,5,6].map(k=>addDays(mon,k)); }
 function openCount(date){ return SECTIONS.reduce((n,s)=>n+inC(dayC(date,s.key),false).length,0); } // projects and people show every day, so they aren't counted per day
@@ -1054,6 +1070,8 @@ function pickDate(){
   sc.querySelector('#pd-go').onclick = () => { const v = sc.querySelector('#pd-date').value; if (!v) return;
     S.date = v; S.view = 'day'; syncWeek(); sc.remove(); render(); window.scrollTo(0,0); };
 }
+// Add a section or a master section: at the top and the bottom of the Lists page (Jason, update 113)
+const lstAdds = where => `<div class="lst-adds" data-where="${where}"><button class="nav-item add" data-act="newgroup">${ic('plus')}<span class="t">New section</span></button><button class="nav-item add" data-act="newmaster">${ic('plus')}<span class="t">New master section</span></button></div>`;
 function navHtml(wide, listsOnly){
   const days = weekDays(S.week||0), t = today();
   const wkLabel = !S.week ? 'This week' : S.week===1 ? 'Next week' : S.week===-1 ? 'Last week' : `Week of ${fmtShort(days[0])}`;
@@ -1072,7 +1090,7 @@ function navHtml(wide, listsOnly){
   if (!S.week){ const nx = weekDays(1);
     if (S.nextLoaded === nx[0] || nx.some(d=>openCount(d))) o += `<div class="nav-sec"><div class="nav-h"><span>Next week</span></div>${nx.map(dayBtn).join('')}</div>`; }
   }
-  if (listsOnly) o += `<button class="nav-item add" data-act="newgroup">${ic('plus')}<span class="t">New section (to group your lists)</span></button>`;
+  if (listsOnly) o += lstAdds('top');
   o += `<button class="nav-item ${S.view==='search'?'on':''}" data-act="search">${ic('note')}<span class="t">Search</span></button>`;
   if (!listsOnly){
   o += `<button class="nav-item add" data-act="pickdate">${ic('cal')}<span class="t">Earlier days and other dates…</span></button>`;
@@ -1081,22 +1099,54 @@ function navHtml(wide, listsOnly){
   }
   if (wide) o += `<button class="nav-item ${S.view==='lists'||S.view==='list'?'on':''}" data-act="tab" data-v="lists"><span class="ic">${ic('list')}</span><span class="t">All lists</span></button>`;
   const inListsView = wide && (S.view==='lists' || S.view==='list'); // the lists show in their own panel there
-  for (const g of (inListsView ? [] : sortedGroups())){
+  const groupHtml = g => {
     const ls = sortedLists().filter(l=>l.groupId===g.id);
     const gc = S.collapsed.has('lgrp:'+g.id);
-    o += `<div class="nav-sec ${gc?'closed':''}" data-group="${g.id}"><div class="nav-h"><button class="grp-tog" data-act="toggrp" data-id="${g.id}" aria-expanded="${!gc}">${ic(gc?'chevr':'chev')}<span>${esc(g.name)}</span>${gc?`<span class="n">${ls.length}</span>`:''}</button><button data-act="editgroup" data-id="${g.id}" aria-label="Section settings">${ic('dots')}</button></div>
+    return `<div class="nav-sec ${gc?'closed':''}" data-group="${g.id}"><div class="nav-h"><button class="grp-tog" data-act="toggrp" data-id="${g.id}" aria-expanded="${!gc}">${ic(gc?'chevr':'chev')}<span>${esc(g.name)}</span>${gc?`<span class="n">${ls.length}</span>`:''}</button><button data-act="editgroup" data-id="${g.id}" aria-label="Section settings">${ic('dots')}</button></div>
       ${ls.map(l=>{ const n=inC('list:'+l.id,false).filter(i=>!i.divider).length;
         return `<button class="nav-item ${S.view==='list'&&S.listId===l.id?'on':''}" data-act="openlist" data-id="${l.id}" data-drag-list="${l.id}"><span class="ic">${ic(l.icon)}</span><span class="t">${esc(l.name)}</span><span class="n">${n||''}</span></button>`; }).join('')}
-      <button class="nav-item add" data-act="newlist" data-g="${g.id}">${ic('plus')}<span class="t">New list</span></button></div>`;
-  }
-  if (!inListsView) o += `<button class="nav-item add" data-act="newgroup">${ic('plus')}<span class="t">New section</span></button>`;
+      <button class="nav-item add" data-act="newlist" data-g="${g.id}">${ic('plus')}<span class="t">New list</span></button></div>`; };
+  const masterHtml = m => { const gs = sortedGroups().filter(g=>g.masterId===m.id), mc = S.collapsed.has('lmst:'+m.id);
+    const n = gs.reduce((t,g)=>t+sortedLists().filter(l=>l.groupId===g.id).length, 0);
+    return `<div class="nav-master ${mc?'closed':''}" data-master="${m.id}"><div class="mst-h" data-act="togmst" data-id="${m.id}"><span class="ic">${ic(m.icon||'list')}</span><span class="t">${esc(m.name)}</span><span class="n">${n||''}</span><button class="iconbtn" data-act="editmaster" data-id="${m.id}" aria-label="Master section settings">${ic('dots')}</button>${ic(mc?'chevr':'chev')}</div>
+      ${mc ? '' : `<div class="mst-body">${gs.map(groupHtml).join('')}<button class="nav-item add mst-add" data-act="newgroup" data-m="${m.id}">${ic('plus')}<span class="t">New section</span></button></div>`}</div>`; };
+  if (!inListsView){ for (const x of topLevel()) o += x.kind==='master' ? masterHtml(x) : groupHtml(x); o += lstAdds('bottom'); }
   if (wide) o += `<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:8px"><button class="nav-item ${S.view==='settings'?'on':''}" data-act="tab" data-v="settings"><span class="ic">${ic('gear')}</span><span class="t">Settings</span></button></div>`;
   return o;
 }
-function editGroup(g){
-  const isNew = !g;
+function editMaster(m){
+  const isNew = !m, gs = sortedGroups();
+  const sc = sheet(`<h2>${isNew?'New master section':'Edit master section'}</h2>
+    <p class="note" style="margin:0 0 10px">A master section holds list sections, the way People holds each person.</p>
+    <label class="field"><span>Name</span><input id="m-name" value="${esc(m?m.name:'')}" placeholder="e.g. Home, Work, Family"></label>
+    <div class="field"><span>Sections inside it (tick to move a section here)</span>
+      <div style="max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:8px">${gs.map(g=>{ const gm = groupMaster(g);
+        return `<label class="row" style="gap:10px;padding:7px 10px;border-bottom:1px solid var(--line)"><input type="checkbox" data-g="${g.id}" ${m && g.masterId===m.id?'checked':''} style="width:auto">
+          <span style="flex:1">${esc(g.name)}${gm && (!m || gm.id!==m.id)?`<span class="note" style="display:block;margin:0">now in ${esc(gm.name)}</span>`:''}</span></label>`; }).join('')}</div></div>
+    <div class="row" style="margin-top:16px;justify-content:space-between">
+      ${isNew?'<span></span>':'<button class="btn danger" id="m-del">Delete master section</button>'}
+      <div class="row"><button class="btn sec" id="m-cancel">Cancel</button><button class="btn" id="m-save">Save</button></div></div>`);
+  sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
+  sc.querySelector('#m-cancel').onclick = () => sc.remove();
+  if (!isNew) sc.querySelector('#m-del').onclick = async () => { // its sections stay, on their own
+    for (const g of sortedGroups().filter(g=>g.masterId===m.id)){ delete g.masterId; g.order = topLevel().length; await saveList(g); }
+    m.deleted = true; await saveList(m); sc.remove(); render(); toast('Master section deleted. Its sections are still there'); };
+  sc.querySelector('#m-save').onclick = async () => {
+    const name = sc.querySelector('#m-name').value.trim(); if (!name) return;
+    if (isNew) m = {id:uid(), kind:'master', name, order: topLevel().length, createdAt:Date.now()};
+    else m.name = name;
+    await saveList(m);
+    for (const cb of sc.querySelectorAll('[data-g]')){ const g = S.lists.get(cb.dataset.g); if (!g) continue;
+      if (cb.checked && g.masterId!==m.id){ g.masterId = m.id; g.order = sortedGroups().filter(x=>x.masterId===m.id).length; await saveList(g); }
+      else if (!cb.checked && g.masterId===m.id){ delete g.masterId; g.order = topLevel().length; await saveList(g); } }
+    S.collapsed.delete('lmst:'+m.id); saveCollapsed(); sc.remove(); render(); };
+  setTimeout(()=>sc.querySelector('#m-name').focus(), 50);
+}
+function editGroup(g, masterId){
+  const isNew = !g, ms = sortedMasters(), curM = g ? (groupMaster(g)?.id||'') : (masterId||'');
   const sc = sheet(`<h2>${isNew?'New section':'Edit section'}</h2>
     <label class="field"><span>Name</span><input id="g-name" value="${esc(g?g.name:'')}" placeholder="e.g. Home, Projects, Shopping"></label>
+    ${ms.length ? `<label class="field"><span>Inside master section</span><select id="g-master"><option value="">None (on its own)</option>${ms.map(m=>`<option value="${m.id}" ${curM===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>` : ''}
     <div class="field"><span>Lists in this section (tick to move a list here)</span>
       <input class="ic-search" id="g-find" placeholder="Find a list" autocomplete="off">
       <div id="g-lists" style="max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:8px">${sortedLists().map(l=>{ const lg = S.lists.get(l.groupId);
@@ -1115,8 +1165,11 @@ function editGroup(g){
     sc.querySelectorAll('#g-lists [data-name]').forEach(r => r.style.display = !q || r.dataset.name.includes(q) ? '' : 'none'); });
   sc.querySelector('#g-save').onclick = async () => {
     const name = sc.querySelector('#g-name').value.trim(); if (!name) return;
-    if (isNew){ g = {id:uid(),kind:'group',name,order:sortedGroups().length,createdAt:Date.now()}; await saveList(g); }
-    else { g.name = name; await saveList(g); }
+    const mid = sc.querySelector('#g-master')?.value ?? curM;
+    if (isNew){ g = {id:uid(),kind:'group',name,order: mid ? sortedGroups().filter(x=>x.masterId===mid).length : topLevel().length,createdAt:Date.now()}; }
+    else g.name = name;
+    if (mid) g.masterId = mid; else delete g.masterId;
+    await saveList(g);
     // Ticked lists move here; unticked lists that were here go back to the first other section.
     const other = sortedGroups().find(x=>x.id!==g.id);
     for (const b of sc.querySelectorAll('#g-lists input[data-l]')){ const l = S.lists.get(b.dataset.l); if (!l) continue;
@@ -1231,7 +1284,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 112)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 113)</p>
   </main>`;
 }
 
@@ -1265,7 +1318,10 @@ $app.addEventListener('click', async e => {
     if (!was) toast('Checked off', async()=>{ await toggleDone(it); render(); }); }
   else if (a==='open'){ const it = S.items.get(el.dataset.id); if (it && selecting(it)){ S.sel.has(it.id) ? S.sel.delete(it.id) : S.sel.add(it.id); render(); } else openItem(it); }
   else if (a==='newlist'){ editList(null, el.dataset.g); }
-  else if (a==='newgroup'){ editGroup(null); }
+  else if (a==='newgroup'){ editGroup(null, el.dataset.m); }
+  else if (a==='newmaster'){ editMaster(null); }
+  else if (a==='editmaster'){ e.stopPropagation(); editMaster(S.lists.get(el.dataset.id)); }
+  else if (a==='togmst'){ const k = 'lmst:'+el.dataset.id; S.collapsed.has(k) ? S.collapsed.delete(k) : S.collapsed.add(k); saveCollapsed(); render(); }
   else if (a==='editgroup'){ editGroup(S.lists.get(el.dataset.id)); }
   else if (a==='goday'){ S.date = el.dataset.d; S.view='day'; if (!WIDE.matches) syncWeek(); render(); window.scrollTo(0,0); if (S.date > addDays(today(),60)) generateRepeats(); }
   else if (a==='week'){ S.week = (S.week||0) + +el.dataset.n; render(); }
@@ -1686,10 +1742,10 @@ function openMover(its, copy){
 let ldrag = null, lpress = null;
 $app.addEventListener('pointerdown', e => {
   if (e.button > 0 || drag || ldrag) return;
-  const row = e.target.closest('.nav-item[data-drag-list]'), head = !row && e.target.closest('.nav-sec[data-group] > .nav-h');
-  if (!row && !head) return; if (head && e.target.closest('[data-act=editgroup]')) return;
-  const el = row || head.parentElement;
-  lpress = {el, kind: row ? 'list' : 'group', x0:e.clientX, y0:e.clientY, pid:e.pointerId, touch:e.pointerType!=='mouse', timer:null};
+  const row = e.target.closest('.nav-item[data-drag-list]'), head = !row && e.target.closest('.nav-sec[data-group] > .nav-h'), mh = !row && !head && e.target.closest('.nav-master > .mst-h');
+  if (!row && !head && !mh) return; if (e.target.closest('[data-act=editgroup], [data-act=editmaster]')) return;
+  const el = row || (head || mh).parentElement;
+  lpress = {el, kind: row ? 'list' : head ? 'group' : 'master', x0:e.clientX, y0:e.clientY, pid:e.pointerId, touch:e.pointerType!=='mouse', timer:null};
   if (lpress.touch) lpress.timer = setTimeout(() => { if (lpress && lpress.el===el){ const p = lpress; lpress = null; startListDrag(p); } }, 260);
 });
 window.addEventListener('pointermove', e => {
@@ -1715,11 +1771,15 @@ function listScroll(){ if (!ldrag) return; const y = ldrag.ly, top = 90, bottom 
 function listFrame(){
   const d = ldrag, y = d.ly; d.ghost.style.transform = `translate3d(0,${y-d.dy}px,0)`;
   let rows, parent, before = null;
-  if (d.kind==='group'){
-    rows = [...d.root.querySelectorAll('.nav-sec[data-group]')].filter(x => x!==d.el && x.style.display!=='none'); if (!rows.length) return;
-    parent = rows[0].parentElement;
-    for (const r of rows){ const b = r.getBoundingClientRect(); if (y < b.top + Math.min(b.height, 80)/2){ before = r; break; } }
-    if (!before){ const last = rows[rows.length-1]; before = last.nextElementSibling===d.ph ? d.ph.nextElementSibling : last.nextElementSibling; if (before===d.ph) return; }
+  if (d.kind!=='list'){ // a section (can go into or out of a master section) or a master section (top level only)
+    const top = x => x.parentElement===d.root;
+    rows = d.kind==='group'
+      ? [...d.root.querySelectorAll('.nav-sec[data-group], .nav-master, .mst-add')].filter(x => x!==d.el && !d.el.contains(x))
+      : [...d.root.querySelectorAll(':scope > .nav-sec[data-group], :scope > .nav-master')].filter(x => x!==d.el);
+    for (const r of rows){ const b = r.getBoundingClientRect(); if (!b.height) continue; if (y < b.top + Math.min(b.height, 60)/2){ before = r; break; } }
+    if (!before) before = d.root.querySelector(':scope > .lst-adds[data-where=bottom]') || null;
+    parent = before ? before.parentElement : d.root;
+    if (d.kind==='master' && before && !top(before)) return;
   } else {
     const secs = [...d.root.querySelectorAll('.nav-sec[data-group]:not(.closed)')]; if (!secs.length) return;
     let sec = secs.find(x => { const b = x.getBoundingClientRect(); return y >= b.top && y <= b.bottom; });
@@ -1729,19 +1789,28 @@ function listFrame(){
     if (!before) before = sec.querySelector(':scope > .nav-item.add');
   }
   if (d.ph.nextElementSibling===before && d.ph.parentElement===parent) return;
-  const moving = [...d.root.querySelectorAll(d.kind==='group' ? '.nav-sec[data-group]' : '.nav-item[data-drag-list], .nav-sec[data-group]')].filter(x=>x!==d.el);
+  const moving = [...d.root.querySelectorAll('.nav-item[data-drag-list], .nav-sec[data-group], .nav-master, .lst-adds')].filter(x=>x!==d.el && !d.el.contains(x));
   const was = new Map(moving.map(r=>[r, r.getBoundingClientRect().top]));
-  parent.insertBefore(d.ph, before);
-  for (const r of moving){ const dd = was.get(r) - r.getBoundingClientRect().top; if (!dd) continue;
+  if (before) parent.insertBefore(d.ph, before); else parent.appendChild(d.ph);
+  const delta = new Map(moving.map(r=>[r, was.get(r) - r.getBoundingClientRect().top]));
+  for (const r of moving){ const dd = delta.get(r); if (!dd) continue;
+    if (moving.some(o => o!==r && o.contains(r) && delta.get(o))) continue; // it moves with the box it sits in
     r.style.transition = 'none'; r.style.transform = `translateY(${dd}px)`; r.getBoundingClientRect(); r.style.transition = 'transform .16s ease-out'; r.style.transform = ''; }
 }
 async function endListDrag(){
   const d = ldrag; ldrag = null; cancelAnimationFrame(d.raf);
   const pr = d.ph.getBoundingClientRect(); d.ghost.classList.remove('lift'); d.ghost.style.transition = 'transform .12s ease-out'; d.ghost.style.transform = `translate3d(0,${pr.top}px,0)`;
   await new Promise(ok => setTimeout(ok, 120)); d.ghost.remove();
-  if (d.kind==='group'){
-    const ids = [...d.root.querySelectorAll('.nav-sec[data-group], .placeholder')].filter(x => x!==d.el).map(x => x===d.ph ? d.el.dataset.group : x.dataset.group).filter((v,i,a)=>v && a.indexOf(v)===i);
-    for (let k=0;k<ids.length;k++){ const g = S.lists.get(ids[k]); if (g && g.order!==k){ g.order = k; await saveList(g); } }
+  if (d.kind!=='list'){
+    const rec = S.lists.get(d.kind==='group' ? d.el.dataset.group : d.el.dataset.master), box = d.ph.parentElement;
+    if (rec && box){
+      if (d.kind==='group'){ const m = d.ph.closest('[data-master]'); const was = rec.masterId || null, now = m ? m.dataset.master : null;
+        if (now) rec.masterId = now; else delete rec.masterId;
+        if (was!==now) toast(now ? `${rec.name} is now in ${S.lists.get(now)?.name||'that master section'}` : `${rec.name} is now on its own`); }
+      const ids = [...box.querySelectorAll(':scope > .nav-sec[data-group], :scope > .nav-master, :scope > .placeholder')].filter(x => x!==d.el)
+        .map(x => x===d.ph ? rec.id : (x.dataset.group || x.dataset.master));
+      for (let k=0;k<ids.length;k++){ const x = S.lists.get(ids[k]); if (x && (x.order!==k || x===rec)){ x.order = k; await saveList(x); } }
+    }
   } else {
     const l = S.lists.get(d.el.dataset.dragList), sec = d.ph.closest('[data-group]');
     if (l && sec){ const gid = sec.dataset.group, moved = l.groupId!==gid;
@@ -2056,7 +2125,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 112), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 113), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2812,7 +2881,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 112)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 113)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3315,7 +3384,7 @@ async function mergeGroups(){
     for (const l of [...S.lists.values()].filter(l=>!l.deleted && l.groupId===g.id)){ l.groupId = keep.id; l.order = sortedLists().filter(x=>x.groupId===keep.id).length; await saveList(l); }
     g.deleted = true; await saveList(g); n++;
   }
-  // Jason (update 112): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
+  // Jason (update 113): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
   for (const g of sortedGroups()) if (g.name==='My lists' && !g.syncNamed && sortedLists().some(l=>l.groupId===g.id && l.mirror)){ g.name = "Sync'd Lists"; g.syncNamed = true; await saveList(g); n++; }
   if (n) render();
 }
@@ -3397,7 +3466,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v112';
+const APP_BUILD = 'nuclear-paperless-v113';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
