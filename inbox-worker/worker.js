@@ -592,6 +592,67 @@ async function mcp(req, env){
   const r = await reply(msg); return r ? json(r) : new Response(null, {status:202, headers:CORS});
 }
 
+
+/* ---- Reminders (app update 108): two quick notifications 2 minutes before each timed Day Plan activity ----
+   The app sends its upcoming timed activities (POST /reminders) and each device's push address (POST /pushsub).
+   A Cron Trigger (every minute) sends the reminders as standard Web Push, so they arrive even when the app is closed.
+   The signing keys are made once and kept in this worker's own storage. */
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/') + '==='.slice((s.length+3)%4)), c => c.charCodeAt(0));
+const cat = (...a) => { const o = new Uint8Array(a.reduce((n,x)=>n+x.length,0)); let i = 0; for (const x of a){ o.set(x,i); i += x.length; } return o; };
+const enc = t => new TextEncoder().encode(t);
+async function vapidKeys(env){
+  let v = JSON.parse(await env.INBOX.get('vapid') || 'null');
+  if (!v){ const k = await crypto.subtle.generateKey({name:'ECDSA', namedCurve:'P-256'}, true, ['sign','verify']);
+    v = {priv: await crypto.subtle.exportKey('jwk', k.privateKey), pub: b64u(await crypto.subtle.exportKey('raw', k.publicKey))};
+    await env.INBOX.put('vapid', JSON.stringify(v)); }
+  return v;
+}
+async function hkdf(salt, ikm, info, bytes){
+  const k = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({name:'HKDF', hash:'SHA-256', salt, info}, k, bytes*8));
+}
+async function webPush(env, sub, payload, ttl=120){
+  const v = await vapidKeys(env), url = new URL(sub.endpoint);
+  // VAPID signature
+  const head = b64u(enc(JSON.stringify({typ:'JWT', alg:'ES256'})));
+  const claims = b64u(enc(JSON.stringify({aud:url.origin, exp:Math.floor(Date.now()/1000)+12*3600, sub:'https://jgrouette.github.io/nuclear-paperless/'})));
+  const sk = await crypto.subtle.importKey('jwk', v.priv, {name:'ECDSA', namedCurve:'P-256'}, false, ['sign']);
+  const sig = b64u(await crypto.subtle.sign({name:'ECDSA', hash:'SHA-256'}, sk, enc(head+'.'+claims)));
+  // Encrypt the message for this device (RFC 8291, aes128gcm)
+  const uaPub = unb64u(sub.keys.p256dh), auth = unb64u(sub.keys.auth);
+  const eph = await crypto.subtle.generateKey({name:'ECDH', namedCurve:'P-256'}, true, ['deriveBits']);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', uaPub, {name:'ECDH', namedCurve:'P-256'}, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({name:'ECDH', public:uaKey}, eph.privateKey, 256));
+  const ikm = await hkdf(auth, shared, cat(enc('WebPush: info\0'), uaPub, asPub), 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, enc('Content-Encoding: aes128gcm\0'), 16), nonce = await hkdf(salt, ikm, enc('Content-Encoding: nonce\0'), 12);
+  const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv:nonce}, key, cat(enc(JSON.stringify(payload)), new Uint8Array([2]))));
+  const body = cat(salt, new Uint8Array([0,0,16,0]), new Uint8Array([asPub.length]), asPub, ct);
+  return fetch(sub.endpoint, {method:'POST', body, headers:{'Content-Encoding':'aes128gcm', 'Content-Type':'application/octet-stream', TTL:String(ttl), Urgency:'high',
+    Authorization:`vapid t=${head}.${claims}.${sig}, k=${v.pub}`}});
+}
+async function sendReminders(env){
+  const subs = JSON.parse(await env.INBOX.get('push:subs') || '[]'); if (!subs.length) return;
+  const rem = JSON.parse(await env.INBOX.get('reminders') || '[]'), now = Date.now();
+  const due = rem.filter(r => r.at - 120000 > now - 60000 && r.at - 120000 <= now + 5000); if (!due.length) return;
+  let dead = [];
+  for (const r of due){
+    const tag = 'np-' + r.id + '-' + r.at;
+    if (await env.INBOX.get('rem:' + tag)) continue; // already sent
+    await env.INBOX.put('rem:' + tag, '1', {expirationTtl: 86400});
+    for (let n = 0; n < 2; n++){ // two dings
+      if (n) await new Promise(ok => setTimeout(ok, 1500));
+      for (const s of subs){ if (dead.includes(s.endpoint)) continue;
+        try { const res = await webPush(env, s, {title:'In 2 minutes', body:r.title, tag: tag + '-' + n, ding: n});
+          if (res.status === 404 || res.status === 410) dead.push(s.endpoint); } catch {} }
+    }
+  }
+  if (dead.length) await env.INBOX.put('push:subs', JSON.stringify(subs.filter(s => !dead.includes(s.endpoint))));
+}
+
 export default {
   async fetch(req, env){
     if (req.method === 'OPTIONS') return new Response(null, {headers:CORS});
@@ -662,6 +723,25 @@ export default {
       const v = await env.INBOX.get('photo:'+id, 'arrayBuffer'); if (!v) return json({ok:false}, 404);
       return new Response(v, {headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store', ...CORS}});
     }
+    // ---- Reminders ----
+    if (action === 'vapid' && req.method === 'GET') return json({key:(await vapidKeys(env)).pub});
+    if (action === 'pushsub' && req.method === 'POST'){
+      const {sub, device, off} = await req.json().catch(()=>({}));
+      if (!sub?.endpoint || !/^https:\/\//.test(sub.endpoint) || !sub.keys?.p256dh || !sub.keys?.auth) return json({ok:false, message:'No push address'}, 400);
+      const subs = JSON.parse(await env.INBOX.get('push:subs') || '[]').filter(s => s.endpoint !== sub.endpoint);
+      if (!off) subs.push({endpoint:sub.endpoint, keys:{p256dh:sub.keys.p256dh, auth:sub.keys.auth}, device:String(device||'').slice(0,40), at:Date.now()});
+      await env.INBOX.put('push:subs', JSON.stringify(subs.slice(-10))); return json({ok:true, devices:subs.length});
+    }
+    if (action === 'reminders' && req.method === 'POST'){
+      const list = await req.json().catch(()=>null); if (!Array.isArray(list)) return json({ok:false}, 400);
+      await env.INBOX.put('reminders', JSON.stringify(list.slice(0,200).map(r => ({id:String(r.id).slice(0,60), at:+r.at, title:String(r.title||'').slice(0,200)}))));
+      return json({ok:true});
+    }
+    if (action === 'testpush' && req.method === 'POST'){
+      const subs = JSON.parse(await env.INBOX.get('push:subs') || '[]'); let sent = 0;
+      for (const s of subs){ try { const r = await webPush(env, s, {title:'Nuclear Paperless', body:'Reminders are on. This is how they will sound.', tag:'np-test-'+Date.now()}); if (r.ok) sent++; } catch {} }
+      return json({ok:sent>0, sent, devices:subs.length});
+    }
     if (action === 'snapshot' && req.method === 'POST'){
       const body = await req.text(); if (body.length > 1000000) return json({ok:false, message:'Too large'}, 413);
       await env.INBOX.put('snapshot', body); return json({ok:true});
@@ -707,4 +787,6 @@ export default {
     }
     return json({error:'Not found'}, 404);
   },
+  // Runs every minute once a Cron Trigger is added (Settings › Triggers › Cron Triggers: * * * * *)
+  async scheduled(event, env, ctx){ ctx.waitUntil(sendReminders(env)); },
 };

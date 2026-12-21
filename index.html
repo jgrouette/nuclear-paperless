@@ -339,6 +339,7 @@ const P = {
   gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   chev:'<path d="M6 9l6 6 6-6"/>', chevr:'<path d="M9 6l6 6-6 6"/>',
   dots:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
+  bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   mail:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
   link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   inbox:'<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/>',
@@ -1191,6 +1192,13 @@ function renderSettings(){
     <button class="btn sec" data-act="review">Move unfinished now</button>
   </section>
   <section class="section" style="padding:14px">
+    <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('bell')}</span><span class="t">Reminders</span></div>
+    <p class="note">Two quick dings 2 minutes before each timed activity in your Day Plan, even when the app is closed.</p>
+    <div class="row">${remindOn() ? '<span style="align-self:center">On for this device</span><button class="btn sec" data-act="remindtest">Send a test</button><button class="btn sec" data-act="remindoff">Turn off</button>' : '<button class="btn" data-act="remindon">Turn on reminders</button>'}</div>
+    <label class="field" style="margin-top:10px"><span>Sound while the app is open</span><select id="s-chime">${Object.entries(CHIMES).map(([k,c])=>`<option value="${k}" ${chimeKey()===k?'selected':''}>${c.name}</option>`).join('')}</select></label>
+    <button class="btn sec" data-act="chimeplay">Play it</button>
+  </section>
+  <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('check')}</span><span class="t">Copies</span></div>
     <label class="row" style="gap:10px"><input type="checkbox" id="s-linked" ${localStorage.getItem('np-linked')!=='off'?'checked':''} style="width:auto"><span>Ticking off a copy also ticks off the original (and the other way round)</span></label>
   </section>
@@ -1204,7 +1212,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 107)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 108)</p>
   </main>`;
 }
 
@@ -1223,6 +1231,10 @@ $app.addEventListener('click', async e => {
   else if (a==='day'){ S.date = addDays(S.date, +el.dataset.n); syncWeek(); render(); if (S.date > addDays(today(),60)) generateRepeats(); }
   else if (a==='today'){ S.date = today(); syncWeek(); render(); }
   else if (a==='collapse'){ if (e.target.closest('[data-act=secmenu]')) return; const k=colKey(el.dataset.c); S.collapsed.has(k)?S.collapsed.delete(k):S.collapsed.add(k); saveCollapsed(); render(); }
+  else if (a==='remindon'){ enableReminders(); }
+  else if (a==='remindoff'){ disableReminders(); }
+  else if (a==='remindtest'){ testReminder(); }
+  else if (a==='chimeplay'){ playChime(); }
   else if (a==='collapseall'){ const cs = allColKeys(S.date);
     const allCol = cs.every(k=>S.collapsed.has(k)); cs.forEach(k=> allCol ? S.collapsed.delete(k) : S.collapsed.add(k));
     if (!allCol) for (const x of people()) S.collapsed.delete('ppo:'+x.id); // phone: each person folds too
@@ -1938,7 +1950,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 107), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 108), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2694,7 +2706,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 107)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 108)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -2900,6 +2912,81 @@ async function drainInbox(){
 }
 /* Read-aloud: leave a private copy of the coming week's open activities in the voice inbox */
 function speakable(t){ return String(t||'').replace(/^(\d{1,2}):(\d{2}) (AM|PM) - /, (_,h,m,ap)=>`${h}${m==='00'?'':':'+m} ${ap}, `).replace(/ \/ /g,', '); }
+
+/* ---------- Reminders (Jason, update 108): two dings 2 minutes before each timed Day Plan activity ----------
+   The inbox sends them as notifications (so they arrive with the app closed: the iPhone plays its standard sound).
+   While the app is on screen, it plays the chosen chime instead. */
+const CHIMES = {
+  soft:{name:'Soft chime', notes:[[0,[[880,1],[1760,.2]],1.1,5],[0.32,[[1175,1],[2350,.2]],1.1,5]]},
+  glass:{name:'Glass bell', notes:[[0,[[1568,1],[3920,.3],[5480,.12]],1.2,4],[0.35,[[1568,1],[3920,.3],[5480,.12]],1.2,4]]},
+  marimba:{name:'Marimba', notes:[[0,[[523,1],[2093,.25]],.6,9],[0.22,[[659,1],[2637,.25]],.6,9]]},
+  classic:{name:'Classic ding-ding', notes:[[0,[[1046,1],[2093,.4],[3140,.15]],.9,6],[0.45,[[1046,1],[2093,.4],[3140,.15]],.9,6]]},
+};
+const chimeKey = () => CHIMES[localStorage.getItem('np-chime')] ? localStorage.getItem('np-chime') : 'soft';
+let audioCtx = null;
+function playChime(){
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume?.();
+    const t0 = audioCtx.currentTime + 0.05, out = audioCtx.createGain(); out.gain.value = 0.25; out.connect(audioCtx.destination);
+    for (const [at, partials, dur, decay] of CHIMES[chimeKey()].notes) for (const [f, a] of partials){
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.value = f;
+      g.gain.setValueAtTime(0, t0+at); g.gain.linearRampToValueAtTime(a, t0+at+0.005); g.gain.exponentialRampToValueAtTime(0.0001, t0+at+dur);
+      o.connect(g); g.connect(out); o.start(t0+at); o.stop(t0+at+dur+0.05); }
+  } catch {}
+}
+// iPhone only lets a page play sound after you've touched it once
+addEventListener('pointerdown', () => { if (!audioCtx){ try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } else audioCtx.resume?.(); }, {once:true, capture:true});
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.type==='ding' && !e.data.n) playChime(); });
+const remindOn = () => localStorage.getItem('np-remind')==='on' && 'Notification' in window && Notification.permission==='granted';
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const unb64u = t => Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/') + '==='.slice((t.length+3)%4)), c => c.charCodeAt(0));
+async function subscribePush(base){
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub){ const {key} = await (await fetch(base + '/vapid')).json(); sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:unb64u(key)}); }
+  const r = await fetch(base + '/pushsub', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sub:sub.toJSON(), device: IS_PHONE ? 'Phone' : 'PC'})});
+  if (!r.ok) throw new Error('inbox');
+  localStorage.setItem('np-remind-at', today());
+}
+async function enableReminders(){
+  if (!pushOK()) return toast(IS_PHONE ? 'Open the app from its Home Screen icon to turn on reminders' : 'This browser can\'t show reminders');
+  const base = (await inboxUrl()).replace(/\/+$/,''); if (!base) return toast('Link this device first (Settings › Link phone and PC)');
+  playChime(); // also lets the app play its chime later
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') return toast('Reminders need notifications: allow them in iPhone Settings › Notifications › Nuclear Paperless');
+  try { await subscribePush(base); localStorage.setItem('np-remind','on'); pushSnapshot(); render(); toast('Reminders are on'); }
+  catch { toast('Couldn\'t turn on reminders. Check your connection and try again'); }
+}
+async function disableReminders(){
+  try { const base = (await inboxUrl()).replace(/\/+$/,''); const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (sub){ await fetch(base + '/pushsub', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sub:sub.toJSON(), off:true})}); await sub.unsubscribe(); } } catch {}
+  localStorage.setItem('np-remind','off'); render(); toast('Reminders are off on this device');
+}
+async function testReminder(){
+  try { const base = (await inboxUrl()).replace(/\/+$/,''); const r = await (await fetch(base + '/testpush', {method:'POST'})).json();
+    toast(r.ok ? 'Test sent: it should arrive in a few seconds' : 'The test didn\'t go through. The inbox may need its newest code'); }
+  catch { toast('The test didn\'t go through. Check your connection'); }
+}
+// Keep this device's push address fresh (once a day), and send the upcoming timed activities when they change
+async function refreshPush(){ if (!remindOn() || localStorage.getItem('np-remind-at')===today()) return;
+  try { const base = (await inboxUrl()).replace(/\/+$/,''); if (base) await subscribePush(base); } catch {} }
+let lastRem = '';
+async function pushReminders(base){
+  const list = [];
+  for (const d of [today(), addDays(today(),1)]) for (const it of inC(dayC(d,'plan'), false)){
+    if (isAllDay(it)) continue; const t = parseTime(it.title); if (!t) continue;
+    list.push({id:it.id, at: parseYmd(d).getTime() + t.mins*60000, title: it.title}); }
+  const body = JSON.stringify(list); if (body === lastRem) return;
+  try { const r = await fetch(base + '/reminders', {method:'POST', headers:{'Content-Type':'application/json'}, body}); if (r.ok) lastRem = body; } catch {}
+}
+// One-time offer on the phone
+function offerReminders(){
+  if (!IS_PHONE || !pushOK() || Notification.permission!=='default' || localStorage.getItem('np-remind-asked')) return;
+  localStorage.setItem('np-remind-asked','1');
+  const sc = sheet(`<h2>Reminders</h2><p style="margin:0 0 14px">Get two quick dings 2 minutes before each timed activity in your Day Plan, even when the app is closed?</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn sec" id="rm-no">Not now</button><button class="btn" id="rm-yes">Turn on</button></div>`);
+  sc.querySelector('#rm-no').onclick = () => { sc.remove(); toast('You can turn them on later in Settings'); };
+  sc.querySelector('#rm-yes').onclick = () => { sc.remove(); enableReminders(); };
+}
 let lastSnap = '', lastSnapAt = 0;
 async function pushSnapshot(){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || !navigator.onLine) return;
@@ -2930,6 +3017,7 @@ async function pushSnapshot(){
   const allLists = [...SECTIONS.map(x=>({name:x.name, kind: x.group ? 'section' : 'day'})), {name:'Not Yet Filed', kind:'inbox'},
     ...sortedLists().map(l=>({name:l.name, kind:'list', ...(l.mirror?{readOnly:true}:{})})),
     ...daySections().map(d=>({name:d.name, kind:'project'}))];
+  pushReminders(base);
   const content = JSON.stringify({today:t, tz:Intl.DateTimeFormat().resolvedOptions().timeZone, days, lists, v:2, open, allLists});
   if (content===lastSnap) return; // unchanged: don't rewrite it (each write uses up part of the inbox's daily allowance)
   if (Date.now()-lastSnapAt < 2*60*1000){ clearTimeout(snapTimer); snapTimer = setTimeout(pushSnapshot, 2*60*1000 - (Date.now()-lastSnapAt) + 500); return; } // at most every 2 minutes
@@ -3183,6 +3271,7 @@ async function keepAwake(){
 }
 document.addEventListener('visibilitychange', keepAwake);
 ['click','touchend'].forEach(ev => document.addEventListener(ev, () => { if (!wakeLock) keepAwake(); }, {passive:true})); // some phones only allow it after a tap
+document.addEventListener('change', e => { if (e.target && e.target.id==='s-chime'){ localStorage.setItem('np-chime', e.target.value); playChime(); } });
 document.addEventListener('change', e => { if (e.target && e.target.id==='s-linked') localStorage.setItem('np-linked', e.target.checked ? 'on' : 'off'); });
 document.addEventListener('change', e => { if (e.target && e.target.id==='s-awake'){ localStorage.setItem('np-awake', e.target.checked ? 'on' : 'off'); keepAwake(); } });
 let lastDay = today();
@@ -3200,7 +3289,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v107';
+const APP_BUILD = 'nuclear-paperless-v108';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
@@ -3222,7 +3311,7 @@ async function checkForUpdate(){
   await checkFriday(); render(); keepAwake(); await mergeGroups(); await freshStart(); await autoFinish(); carryOver(false); tidyTeams(); generateRepeats();
   if (cloudReady()){ syncNow(false); autoFriday().then(autoRefreshCalendars); addEventListener('online', ()=>syncNow(false)); }
   inboxUrl().then(u => { S.needLink = IS_PHONE && !u; if (S.needLink) render(); });
-  drainInbox(); syncAnyList(); scheduleSnapshot(); addEventListener('online', ()=>{ drainInbox(); syncAnyList(true); scheduleSnapshot(); });
+  drainInbox(); syncAnyList(); scheduleSnapshot(); refreshPush(); setTimeout(offerReminders, 2500); addEventListener('online', ()=>{ drainInbox(); syncAnyList(true); scheduleSnapshot(); });
   setInterval(()=>{ if (!document.hidden) syncAnyList(); }, 15*60*1000);
   document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) onWake(); });
   addEventListener('pageshow', e => { if (e.persisted) onWake(); });

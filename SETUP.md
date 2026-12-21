@@ -62,6 +62,13 @@ Each day's dinners become one Day Plan activity, such as "Dinner: Tacos, Caesar 
 
 They load with **Load next week now** alongside your other calendars, and refresh on their own every 3 hours while the app is open (Outlook refreshes every 15 minutes). Anyone who has a share link could view that calendar, so keep the link private; it only lives in your Cloudflare secret.
 
+### Reminders (two dings 2 minutes before each timed Day Plan activity)
+1. In Cloudflare, open the worker **nuclear-paperless-inbox** › **Settings** › **Trigger events** (may be called **Triggers**) › **Add** › **Cron Trigger**.
+2. Choose **Every minute** (or type `* * * * *`) and click **Add**.
+3. On your iPhone, open the app from its Home Screen icon and tap **Turn on** when it offers reminders (or Settings › Reminders › Turn on reminders), then **Allow**.
+
+With the app closed, the iPhone plays its standard notification sound twice (web apps can't use their own sound there). With the app open, it plays the chime chosen in Settings › Reminders.
+
 ### Siri shortcut ("Hey Siri, add to Paperless")
 In the Shortcuts app on your iPhone, create a new shortcut named **Add to Paperless** with four actions:
 1. **Dictate Text**
