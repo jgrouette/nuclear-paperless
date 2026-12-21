@@ -18,9 +18,12 @@ which is part of Windows.
 
 ### Or: install as an extension (newer Claude apps)
 
-In Claude: Settings › Desktop app › Extensions › Manage, then drag [`nuclear-paperless.mcpb`](nuclear-paperless.mcpb)
-onto the page, click Install, and paste your inbox address (Claude stores it privately). Use either this or the
-installer, not both.
+1. Download [`nuclear-paperless.mcpb`](nuclear-paperless.mcpb).
+2. Double-click it in your Downloads folder. Claude opens it: click **Install** (or **Replace** when updating).
+   The first time, paste your inbox address (Claude stores it privately).
+3. Quit Claude Desktop fully (right-click its icon by the clock › Quit) and open it again.
+
+To update later, do the same: double-click the new file, then Replace. Use either this or the installer, not both.
 
 ## How it works
 
