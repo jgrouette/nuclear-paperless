@@ -280,6 +280,7 @@ function where(ctx, c){
   if (p[0]==='sec'){ const d = ctx.lists.get(p[1]); return d ? `Project "${d.name}"` : 'a deleted project'; }
   if (p[0]==='mtg'){ const m = ctx.lists.get(p[1]), x = m && ctx.lists.get(m.personId); return `${x ? x.name : 'Someone'} · Meeting ${m ? m.date : ''}`; }
   if (p[0]==='person'){ const x = ctx.lists.get(p[1]); return `${x ? x.name : 'A removed person'} · ${PARTS.find(q=>q.key===p[2])?.name || p[2]}`; }
+  if (p[0]==='other'){ const x = ctx.lists.get(p[1]); return `${x ? x.name : 'A removed person'} (People · Other)`; }
   const l = ctx.lists.get(p[1]); if (!l) return 'a missing list';
   const g = l.groupId && ctx.lists.get(l.groupId); return `List "${l.name}"${g && !g.deleted ? ` (in ${g.name})` : ''}`;
 }
@@ -320,7 +321,10 @@ function pick(arr, name, what, show){
 // People: each has Connect to Discuss and Follow-up; not tied to a day (stays until done).
 const PARTS = [{key:'connect', name:'Connect to Discuss', re:/^(connect|discuss|connect to discuss|to discuss|agenda)$/}, {key:'follow', name:'Follow-up', re:/^(follow ?-?up|follow|followup|follow-ups?)$/}];
 const peopleOf = ctx => [...ctx.lists.values()].filter(l => !l.deleted && l.kind==='person').sort((a,b)=>(a.order||0)-(b.order||0));
-const findPerson = (ctx, name) => pick(peopleOf(ctx), name, 'person', () => `People: ${peopleOf(ctx).map(x=>x.name).join(', ')}.`);
+// Other people (update 114): each has one plain list of activities, no parts.
+const othersOf = ctx => [...ctx.lists.values()].filter(l => !l.deleted && l.kind==='other').sort((a,b)=>(a.order||0)-(b.order||0));
+const allPeople = ctx => [...peopleOf(ctx), ...othersOf(ctx)];
+const findPerson = (ctx, name) => pick(allPeople(ctx), name, 'person', () => `People: ${allPeople(ctx).map(x=>x.name).join(', ')}.`);
 const partKey = w => { const q = norm(w||'connect'); const x = PARTS.find(p => p.re.test(q) || norm(p.name)===q); if (!x) fail('part must be Connect to Discuss or Follow-up.'); return x.key; };
 const findList = (ctx, name) => pick(stdLists(ctx), name, 'list', () => `Lists include: ${stdLists(ctx).slice(0,40).map(l=>l.name).join(', ')}.`);
 const findGroup = (ctx, name) => pick(groups(ctx), name, 'list section', () => `Sections: ${groups(ctx).map(g=>g.name).join(', ')}.`);
@@ -334,7 +338,7 @@ function secKey(word){ const q = norm(word).replace(/ to do$/,' want to do'); co
 function destination(ctx, a){
   const n = [a.list, a.project, a.not_yet_filed, a.person].filter(Boolean).length;
   if (n>1) fail('Choose only one place: a list, a project, a person, or Not Yet Filed (with a date and section for a day).');
-  if (a.person){ const x = findPerson(ctx, a.person); return {c:`person:${x.id}:${partKey(a.part)}`}; }
+  if (a.person){ const x = findPerson(ctx, a.person); if (x.kind==='other') return {c:'other:'+x.id}; return {c:`person:${x.id}:${partKey(a.part)}`}; }
   if (a.not_yet_filed) return {c:'unfiled', forDay: a.date ? resolveDate(ctx, a.date) : null};
   if (a.project){ const p = findProject(ctx, a.project); return {c:'sec:'+p.id}; }
   if (a.list){
@@ -369,7 +373,7 @@ const PLACE = {
   project: S('string','A project by name (it lives on its current day).'),
   not_yet_filed: S('boolean','Put it in Not Yet Filed.'),
   person: S('string','A person by name (from the People columns), e.g. Pat Purdy.'),
-  part: S('string','With person: Connect to Discuss (default) or Follow-up.'),
+  part: S('string','With person: Connect to Discuss (default) or Follow-up. Not used for people under Other.'),
 };
 const IDS = S('array','Activity ids as shown after # (e.g. "3f9a12bc"). One or many.', {items:{type:'string'}});
 const W = {readOnlyHint:false, destructiveHint:false, openWorldHint:false};
@@ -411,6 +415,7 @@ T.get_lists = ctx => {
   out.push(pr.length ? 'Projects (same on every day): ' + pr.map(p => `${p.name} (${cnt('sec:'+p.id)} open)`).join(', ') + '.' : 'Projects: none.');
   out.push(`Not Yet Filed: ${cnt('unfiled')} open.`);
   const pp = peopleOf(ctx); if (pp.length) out.push('People (each has Connect to Discuss and Follow-up; use person + part): ' + pp.map(x => `${x.name} (${PARTS.map(q=>cnt(`person:${x.id}:${q.key}`)).join('/')} open)`).join(', ') + '.');
+  const op = othersOf(ctx); if (op.length) out.push('Other people (one list each; use person, no part): ' + op.map(x => `${x.name} (${cnt('other:'+x.id)} open)`).join(', ') + '.');
   const gs = groups(ctx), ls = stdLists(ctx);
   for (const g of [...gs, {id:null, name:'Not in a section'}]){
     const mine = ls.filter(l => g.id ? l.groupId===g.id : !gs.some(x=>x.id===l.groupId)); if (!mine.length && !g.id) continue;
@@ -433,8 +438,9 @@ T.get_activities = (ctx, a) => {
     return hits.length ? `${hits.length} overdue:\n` + show(hits).join('\n') : 'Nothing is overdue.';
   }
   const block = c => { const o = inC(ctx, c), d = done ? inC(ctx, c, true) : []; return [...o, ...d].map(it => line(ctx, it)); };
-  if (a.list && !SECS.some(s=>s.re.test(norm(a.list)) || norm(s.name)===norm(a.list)) && peopleOf(ctx).some(x => norm(x.name)===norm(a.list) || norm(x.name).includes(norm(a.list)))){
-    const x = findPerson(ctx, a.list); return PARTS.map(q => { const rows = block(`person:${x.id}:${q.key}`); return `${x.name} · ${q.name}:${rows.length ? '\n' + rows.join('\n') : ' nothing here.'}`; }).join('\n\n');
+  if (a.list && !SECS.some(s=>s.re.test(norm(a.list)) || norm(s.name)===norm(a.list)) && allPeople(ctx).some(x => norm(x.name)===norm(a.list) || norm(x.name).includes(norm(a.list)))){
+    const x = findPerson(ctx, a.list); if (x.kind==='other'){ const rows = block('other:'+x.id); return `${x.name}:${rows.length ? '\n' + rows.join('\n') : ' nothing here.'}`; }
+    return PARTS.map(q => { const rows = block(`person:${x.id}:${q.key}`); return `${x.name} · ${q.name}:${rows.length ? '\n' + rows.join('\n') : ' nothing here.'}`; }).join('\n\n');
   }
   if (a.list){
     const dst = destination(ctx, {list:a.list, date:a.date});

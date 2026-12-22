@@ -301,6 +301,7 @@ nav.tabs button.on{color:var(--accent)}
 .sub-head + ul.items > .item:first-child,.sub-head + * > .item:first-child{border-top:0}
 .pparts{padding-left:0}.pparts .sub-head{font-size:11px;padding-left:24px;min-height:28px;padding-top:0}
 .person-sub > .sub-head{font-size:12px}
+.pparts .person-sub > .sub-head{font-size:12px;min-height:32px;text-transform:none;letter-spacing:0}
 .item .check{border:1.5px solid #a1a1aa;border-radius:4px}
 .item.done .check{background:var(--hd);border-color:var(--hd);color:#fff}
 ul.items:empty{min-height:0}ul.items:empty + :is(.add,label.add){border-top:0} /* no gap between a heading and "Add activity" */
@@ -448,6 +449,7 @@ const parseC = c => { const p = c.split(':');
   if (p[0]==='sec'){ const ds = S.lists.get(p[1]); return {type:'sec', id:p[1], date: ds ? ds.date : '', name: ds ? ds.name : 'Section'}; }
   if (p[0]==='person'){ const x = S.lists.get(p[1]); return {type:'person', id:p[1], sub:p[2], name: x ? x.name : 'Person'}; }
   if (p[0]==='mtg'){ const m = S.lists.get(p[1]), x = m && S.lists.get(m.personId); return {type:'mtg', id:p[1], date: m ? m.date : '', name: x ? x.name : 'Person'}; }
+  if (p[0]==='other'){ const x = S.lists.get(p[1]); return {type:'other', id:p[1], name: x ? x.name : 'Person'}; }
   return {type:'list', id:p[1]}; };
 
 /* ---------- Storage (IndexedDB) ---------- */
@@ -585,7 +587,7 @@ async function deleteWithUndo(it, after){
 function containerName(c){
   const p = parseC(c);
   if (p.type==='day'){ const s = SECTIONS.find(x=>x.key===p.sec); return `${s?s.name:p.sec} · ${relDay(p.date)}`; }
-  if (p.type==='sec') return p.name;
+  if (p.type==='sec' || p.type==='other') return p.name;
   if (p.type==='person') return `${p.name} · ${PEOPLE_PARTS.find(x=>x.key===p.sub)?.name || ''}`;
   if (p.type==='mtg') return `${p.name} · Meeting ${p.date ? fmtShort(p.date) : ''}`;
   if (p.type==='unfiled') return 'Not Yet Filed';
@@ -630,6 +632,7 @@ function render(){
   else if ((S.view==='lists' || S.view==='list') && WIDE.matches) html = `<div class="lists2"><aside class="lpane">${navHtml(false, true)}</aside><div class="ldetail">${S.view==='list' ? renderList() : `<header class="top"><h1>Lists</h1></header><main><p class="note" style="text-align:center;margin-top:40px">Pick a list on the left. Drag lists, sections and master sections up or down to reorder them, or drag an activity onto a list.</p></main>`}</div></div>`;
   else if (S.view==='lists') html = renderLists();
   else if (S.view==='list') html = renderList();
+  else if (S.view==='other') html = renderOtherPage();
   else if (S.view==='settings') html = renderSettings();
   else if (S.view==='search') html = renderSearch();
   const wide = WIDE.matches;
@@ -796,6 +799,7 @@ function dayText(d){
     if (g.key==='work'){ const pr = []; for (const x of daySections()){ const its = inC('sec:'+x.id,false); if (its.length) pr.push(`${pr.length?'\n':''}${x.name}`, ...its.map(itemText)); } block('Projects', pr); } }
   const ppl = []; for (const x of people()){ for (const q of PEOPLE_PARTS){ const its = inC(personC(x.id,q.key),false); if (its.length) ppl.push(`${ppl.length?'\n':''}${x.name} · ${q.name}`, ...its.map(itemText)); }
     for (const m of meetings(x)){ const its = inC(mtgC(m.id),false); if (its.length) ppl.push(`${ppl.length?'\n':''}${x.name} · Meeting ${fmtShort(m.date)}`, ...its.map(itemText)); } }
+  if (!WIDE.matches) for (const x of others()){ const its = inC(otherC(x.id),false); if (its.length) ppl.push(`${ppl.length?'\n':''}${x.name}`, ...its.map(itemText)); }
   block('People', ppl);
   if (d===today()) block('Not Yet Filed', inC('unfiled',false).map(itemText));
   return out.join('\n').replace(/^\n+/,'') || 'Nothing on this day.';
@@ -903,14 +907,54 @@ function renderPersonCol(x){
   const gk = 'pp:'+x.id, col = S.collapsed.has(gk);
   return `<section class="section group person" style="--sc:${personColor(x)}"><div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic('people')}</span><span class="t">${esc(x.name)}</span><span class="n">${personOpen(x)}</span>${mb('pp:'+x.id)}${ic(col?'chevr':'chev')}</div>${col?'':personParts(x)}</section>`;
 }
+/* Other (Jason, update 114): more people under the People card, each with one plain list of activities (no Connect to Discuss,
+   Follow-up or meetings). Kept as their own kind ('other'). On the PC they stay off the day page and have a page of their own in the side menu. */
+const others = () => [...S.lists.values()].filter(l=>!l.deleted && l.kind==='other').sort((a,b)=>(a.order||0)-(b.order||0));
+const otherC = id => 'other:'+id;
+const othersOpen = () => others().reduce((t,x)=>t+inC(otherC(x.id),false).length,0);
+function otherRows(){ // each person starts closed; tap a name to open it
+  return others().map(x => { const c = otherC(x.id), k = 'ppo:'+x.id, shut = !S.collapsed.has(k), n = inC(c,false).length;
+    return `<div class="gsub person-sub"><div class="sub-head" data-act="collapse" data-c="${k}">${esc(x.name)}<span class="n">${n||''}</span>${mb('c:'+c)}<button class="iconbtn" style="width:24px;height:24px" data-act="otheredit" data-id="${x.id}" aria-label="Options for ${esc(x.name)}">${ic('dots')}</button>${ic(shut?'chevr':'chev')}</div>${shut?'':itemsBlock(c)}</div>`; }).join('')
+    + `<button class="add addproj" data-act="otheradd">${ic('plus')}<span>Add a person</span></button>`;
+}
+function renderOtherPage(){
+  return `<header class="top"><span style="width:38px"></span><h1>People: Other</h1><span style="width:38px"></span></header>
+    <main><section class="section group people" style="--sc:#6366f1"><div class="sec-head"><span class="ic">${ic('people')}</span><span class="t">Other</span><span class="n">${othersOpen()}</span></div>${otherRows()}</section></main>`;
+}
+function editOther(x){
+  const isNew = !x;
+  const sc = sheet(`<h2>${isNew?'Add a person to Other':'Edit person'}</h2>
+    <label class="field"><span>Name</span><input id="o-name" value="${esc(x?x.name:'')}" autocomplete="off" enterkeyhint="done"></label>
+    <div class="row" style="margin-top:16px;justify-content:space-between">${isNew?'<span></span>':'<div class="row"><button class="btn danger" id="o-del">Remove</button><button class="btn sec" id="o-up">Move up</button></div>'}
+      <div class="row"><button class="btn sec" id="o-cancel">Cancel</button><button class="btn" id="o-save">${isNew?'Add':'Save'}</button></div></div>`);
+  sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
+  sc.querySelector('#o-cancel').onclick = () => sc.remove();
+  sc.querySelector('#o-save').onclick = async () => {
+    const name = sc.querySelector('#o-name').value.trim(); if (!name) return;
+    if (isNew){ x = {id:uid(), kind:'other', name, order:others().reduce((m,o)=>Math.max(m,(o.order||0)+1),0), createdAt:Date.now()}; S.collapsed.add('ppo:'+x.id); saveCollapsed(); } // opens ready for the first activity
+    else x.name = name;
+    await saveList(x); sc.remove(); render(); };
+  if (!isNew){
+    sc.querySelector('#o-up').onclick = async () => { const os = others(), k = os.findIndex(o=>o.id===x.id); sc.remove(); if (k<1) return;
+      [os[k-1], os[k]] = [os[k], os[k-1]]; for (const [j,o] of os.entries()) if (o.order!==j){ o.order = j; await saveList(o); } render(); };
+    sc.querySelector('#o-del').onclick = async () => { const c = otherC(x.id), its = inC(c,false); // open activities are kept
+      for (const it of its){ it.container = 'unfiled'; it.order = nextOrder('unfiled'); await saveItem(it); }
+      x.deleted = true; await saveList(x); sc.remove(); render();
+      toast(its.length ? `Removed ${x.name}; ${its.length} open item(s) moved to Not Yet Filed` : `Removed ${x.name}`, async()=>{ x.deleted = false; await saveList(x); for (const it of its){ it.container = c; await saveItem(it); } render(); }); };
+  }
+  enterSaves(sc, '#o-name', '#o-save');
+  setTimeout(()=>sc.querySelector('#o-name').focus(), 50);
+}
 // Phone (and narrower screens): one People card, each person inside it
 function renderPeople(){
-  const ps = people(); if (!ps.length) return '';
-  const gk = 'grp:people', col = S.collapsed.has(gk), n = ps.reduce((t,x)=>t+personOpen(x),0);
+  const ps = people(), other = !WIDE.matches; if (!ps.length && !other) return ''; // Other: phone only
+  const gk = 'grp:people', col = S.collapsed.has(gk), n = ps.reduce((t,x)=>t+personOpen(x),0) + (other ? othersOpen() : 0);
   let out = `<section class="section group people" style="--sc:#6366f1"><div class="sec-head" data-act="collapse" data-c="${gk}"><span class="ic">${ic('people')}</span><span class="t">People</span><span class="n">${n}</span>${mb('grp:people')}${ic(col?'chevr':'chev')}</div>`;
   // On the phone each person starts closed (just names and counts); tap a name to open it.
   if (!col) for (const x of ps){ const k = 'ppo:'+x.id, pc = !S.collapsed.has(k), m = personOpen(x);
     out += `<div class="gsub person-sub" style="--pc:${personColor(x)}"><div class="sub-head" data-act="collapse" data-c="${k}"><span class="sd"></span>${esc(x.name)}<span class="n">${m||''}</span>${mb('pp:'+x.id)}${ic(pc?'chevr':'chev')}</div>${pc?'':`<div class="pparts">${personParts(x)}</div>`}</div>`; }
+  if (!col && other){ const shut = !S.collapsed.has('ppo:other');
+    out += `<div class="gsub person-sub"><div class="sub-head" data-act="collapse" data-c="ppo:other">Other<span class="n">${othersOpen()||''}</span>${ic(shut?'chevr':'chev')}</div>${shut?'':`<div class="pparts">${otherRows()}</div>`}</div>`; }
   return out + '</section>';
 }
 const PERSON_COLORS = ['#6366f1','#0d9488','#db2777','#ea580c','#2563eb','#65a30d','#9333ea','#0891b2'];
@@ -987,7 +1031,7 @@ function emailFor(k){
     return [`${name} · ${fmtDay(parseC(c).date)}`, its.map(itemText).join('\n') || 'Nothing planned.']; }
   if (kind==='pp'){ const x = S.lists.get(rest[0]); return x ? [`${x.name}: open items`, personText(x), x.email] : null; }
   if (k==='grp:projects'){ const rows = []; for (const x of daySections()){ const its = inC('sec:'+x.id,false); rows.push(`${rows.length?'\n':''}${x.name.toUpperCase()}`, ...(its.length ? its.map(itemText) : ['(nothing open)'])); } return ['Projects', rows.join('\n') || 'No projects.']; }
-  if (k==='grp:people'){ const rows = []; for (const x of people()){ const t = personText(x); if (t!=='Nothing open.') rows.push(`${rows.length?'\n\n':''}== ${x.name} ==`, t); } return ['People: open items', rows.join('\n') || 'Nothing open.']; }
+  if (k==='grp:people'){ const rows = []; for (const x of people()){ const t = personText(x); if (t!=='Nothing open.') rows.push(`${rows.length?'\n\n':''}== ${x.name} ==`, t); } for (const x of others()){ const its = inC(otherC(x.id),false); if (its.length) rows.push(`${rows.length?'\n\n':''}== ${x.name} ==`, its.map(itemText).join('\n')); } return ['People: open items', rows.join('\n') || 'Nothing open.']; }
   if (kind==='grp'){ const g = GROUPS.find(x=>x.key===rest[0]); if (!g) return null; const rows = [];
     for (const x of SECTIONS.filter(x=>x.group===g.key)){ const its = inC(dayC(d,x.key),false); if (its.length) rows.push(`${rows.length?'\n':''}${x.sub.toUpperCase()}`, ...its.map(itemText)); }
     return [`${g.name} · ${fmtDay(d)}`, rows.join('\n') || 'Nothing open.']; }
@@ -1016,7 +1060,7 @@ const quickHtml = id => `<div class="qs">${QUICK.map(([g,bs])=>`<span class="qg"
 S.sel = new Set(); S.selC = null;
 // Select mode: S.selC is one list, or 'dayview' for everything on the day page being shown.
 const DAYSEL = 'dayview';
-function onDayPage(it){ if (it.container==='unfiled' || it.container.startsWith('person:') || it.container.startsWith('mtg:')) return true; const p = parseC(it.container); return p.type==='sec' || (p.type==='day' && p.date===S.date); }
+function onDayPage(it){ if (it.container==='unfiled' || it.container.startsWith('person:') || it.container.startsWith('mtg:')) return true; if (it.container.startsWith('other:')) return !WIDE.matches; const p = parseC(it.container); return p.type==='sec' || (p.type==='day' && p.date===S.date); }
 const selecting = it => !it.done && (S.selC===it.container || (S.selC===DAYSEL && S.view==='day' && onDayPage(it)));
 const selEnd = () => { S.selC = null; S.sel = new Set(); };
 const lockedDel = it => !!S.lists.get(parseC(it.container).id)?.mirror; // AnyList copies can't be changed here
@@ -1097,7 +1141,7 @@ function navHtml(wide, listsOnly){
   const nu = inC('unfiled',false).length;
   o += `<div class="nav-sec"><button class="nav-item" data-act="goday" data-d="${t}"><span class="ic" style="color:var(--accent)">${ic('inbox')}</span><span class="t">Not Yet Filed</span><span class="n" style="color:var(--accent);font-weight:700">${nu||''}</span></button></div>`;
   }
-  if (wide) o += `<button class="nav-item ${S.view==='lists'||S.view==='list'?'on':''}" data-act="tab" data-v="lists"><span class="ic">${ic('list')}</span><span class="t">All lists</span></button>`;
+  if (wide) o += `<button class="nav-item ${S.view==='lists'||S.view==='list'?'on':''}" data-act="tab" data-v="lists"><span class="ic">${ic('list')}</span><span class="t">All lists</span></button><button class="nav-item ${S.view==='other'?'on':''}" data-act="tab" data-v="other"><span class="ic">${ic('people')}</span><span class="t">People: Other</span><span class="n">${othersOpen()||''}</span></button>`;
   const inListsView = wide && (S.view==='lists' || S.view==='list'); // the lists show in their own panel there
   const groupHtml = g => {
     const ls = sortedLists().filter(l=>l.groupId===g.id);
@@ -1248,7 +1292,7 @@ function renderSettings(){
   </section>
   <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('people')}</span><span class="t">People</span></div>
-    <p class="note">Each person gets a column on the day page with <b>Connect to Discuss</b> and <b>Follow-up</b>. What's in them stays until it's done.</p>
+    <p class="note">Each person gets a column on the day page with <b>Connect to Discuss</b> and <b>Follow-up</b>. What's in them stays until it's done. People under <b>Other</b> are added in the People card on your phone, or under People: Other in the side menu on your PC.</p>
     <div id="people-list">${people().map((x,k)=>`<div class="row" style="gap:6px;margin:6px 0"><input class="pp-name" data-id="${x.id}" value="${esc(x.name)}" style="flex:1;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text)">
       <button class="iconbtn" data-act="ppup" data-id="${x.id}" aria-label="Move up" ${k?'':'disabled'}>${ic('arrowup')}</button><button class="iconbtn" data-act="ppdel" data-id="${x.id}" aria-label="Remove ${esc(x.name)}">${ic('x')}</button></div>`).join('')}</div>
     <div class="row"><input id="pp-new" placeholder="Add a person" style="flex:1;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text)" enterkeyhint="done"><button class="btn sec" data-act="ppadd">Add</button></div>
@@ -1284,7 +1328,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 113)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 114)</p>
   </main>`;
 }
 
@@ -1309,7 +1353,7 @@ $app.addEventListener('click', async e => {
   else if (a==='chimeplay'){ playChime(); }
   else if (a==='collapseall'){ const cs = allColKeys(S.date);
     const allCol = cs.every(k=>S.collapsed.has(k)); cs.forEach(k=> allCol ? S.collapsed.delete(k) : S.collapsed.add(k));
-    if (!allCol) for (const x of people()) S.collapsed.delete('ppo:'+x.id); // phone: each person folds too
+    if (!allCol) for (const x of [...people(), ...others(), {id:'other'}]) S.collapsed.delete('ppo:'+x.id); // phone: each person folds too
     saveCollapsed(); render(); }
   else if (a==='newdaysec'){ editDaySection(null); }
   else if (a==='secmenu'){ editDaySection(S.lists.get(el.dataset.id)); }
@@ -1328,7 +1372,7 @@ $app.addEventListener('click', async e => {
   else if (a==='pickdate'){ pickDate(); }
   else if (a==='search'){ S.view='search'; render(); setTimeout(()=>document.getElementById('q')?.focus(),30); }
   else if (a==='goitem'){ const it = S.items.get(el.dataset.id); if (!it) return; const pc = parseC(it.container);
-    if (pc.type==='list'){ S.listId = pc.id; S.view='list'; } else { S.date = pc.date || today(); S.view='day'; syncWeek(); }
+    if (pc.type==='list'){ S.listId = pc.id; S.view='list'; } else if (pc.type==='other' && WIDE.matches){ S.collapsed.add('ppo:'+pc.id); S.view='other'; } else { S.date = pc.date || today(); S.view='day'; syncWeek(); }
     render(); setTimeout(()=>{ const li = document.querySelector(`.item[data-id="${it.id}"]`); if (li){ li.scrollIntoView({block:'center'}); li.classList.add('flash'); } else openItem(it); }, 30); }
   else if (a==='qs' && el.dataset.to==='more'){ openMover([S.items.get(el.dataset.id)]); }
   else if (a==='qs'){ const it = S.items.get(el.dataset.id); if (!it) return; const to = el.dataset.to, prev = it.container;
@@ -1340,6 +1384,8 @@ $app.addEventListener('click', async e => {
   else if (a==='export'){ exportBackup(); }
   else if (a==='restore'){ importBackup(); }
   else if (a==='paperless'){ importPaperless(); }
+  else if (a==='otheradd'){ editOther(null); }
+  else if (a==='otheredit'){ const x = S.lists.get(el.dataset.id); if (x) editOther(x); }
   else if (a==='mtgadd'){ const x = S.lists.get(el.dataset.id); if (x) editMeeting(x, null); }
   else if (a==='mtgedit'){ const m = S.lists.get(el.dataset.id), x = m && S.lists.get(m.personId); if (x) editMeeting(x, m); }
   else if (a==='mtgdone'){ const m = S.lists.get(el.dataset.id); if (m) meetingDone(m); }
@@ -1566,7 +1612,9 @@ function glide(ul, change){ // move the gap, then animate the activities from wh
 // Where an activity dropped on a folded heading goes
 function headDrop(k){
   const p = k.split(':'), d = S.date || today();
-  if (p[0]==='day' || p[0]==='sec' || p[0]==='mtg' || p[0]==='list' || k==='unfiled') return {c:k};
+  if (p[0]==='day' || p[0]==='sec' || p[0]==='mtg' || p[0]==='list' || p[0]==='other' || k==='unfiled') return {c:k};
+  if (k==='ppo:other') return null; // the Other heading: pick a person inside it
+  if (p[0]==='ppo' && S.lists.get(p[1])?.kind==='other') return {c:otherC(p[1])};
   if (p[0]==='person') return {c:k};
   if (p[0]==='plp') return {c:dayC(d,'plan'), part:p[1]};
   if (p[0]==='plpo') return {c:dayC(p[2]||d,'plan'), part:p[1]};
@@ -1680,7 +1728,7 @@ function openMover(its, copy){
       <span class="d">${dt.toLocaleDateString(undefined,{weekday:'short'})}</span><span class="n">${dt.getDate()}</span>
       <span class="m">${dt.toLocaleDateString(undefined,{month:'short'})}</span><span class="x">${d===t?'Today':''}</span></button>`; };
   const sc = sheet(`<div class="wk-sheet"><h2>${copy?'Copy':'Move'} to</h2><p class="wk-title">${label}</p>
-    <div class="seg wk-tabs"><button data-tab="day">Day</button><button data-tab="proj">Project</button><button data-tab="list">List</button>${people().length?'<button data-tab="people">People</button>':''}</div>
+    <div class="seg wk-tabs"><button data-tab="day">Day</button><button data-tab="proj">Project</button><button data-tab="list">List</button>${people().length || others().length?'<button data-tab="people">People</button>':''}</div>
     <div id="wk-body"></div>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sec" id="wk-cancel">Cancel</button></div></div>`);
   const body = sc.querySelector('#wk-body');
@@ -1696,7 +1744,8 @@ function openMover(its, copy){
     if (tab==='day') body.innerHTML = `<div class="wk-wk">Put it in</div><div class="wk-secs">${secOpts.map(o=>`<button data-sec="${o.key}" class="${o.key===sec?'on':''}">${esc(o.name)}</button>`).join('')}</div>
       <div class="wk-wk">This week</div><div class="wk-days">${rest.map(dayBtn).join('')}</div>
       <div class="wk-wk">Next week</div><div class="wk-days">${next.map(dayBtn).join('')}</div>`;
-    else if (tab==='people') body.innerHTML = people().map(x=>`<div class="wk-wk">${esc(x.name)}</div><div class="wk-grid">${PEOPLE_PARTS.map(q=>`<button data-pp="${personC(x.id,q.key)}">${q.name}</button>`).join('')}${meetings(x).map(m=>`<button data-pp="${mtgC(m.id)}">Meeting ${esc(fmtShort(m.date))}</button>`).join('')}</div>`).join('');
+    else if (tab==='people') body.innerHTML = people().map(x=>`<div class="wk-wk">${esc(x.name)}</div><div class="wk-grid">${PEOPLE_PARTS.map(q=>`<button data-pp="${personC(x.id,q.key)}">${q.name}</button>`).join('')}${meetings(x).map(m=>`<button data-pp="${mtgC(m.id)}">Meeting ${esc(fmtShort(m.date))}</button>`).join('')}</div>`).join('')
+      + (others().length ? `<div class="wk-wk">Other</div><div class="wk-grid">${others().map(x=>`<button data-pp="${otherC(x.id)}">${esc(x.name)}</button>`).join('')}</div>` : '');
     else if (tab==='proj') body.innerHTML = projs.filter(n=>n!==ownProj).length ? `<div class="wk-grid" style="margin-top:12px">${projs.filter(n=>n!==ownProj).map(n=>`<button data-proj="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : '<p class="note">You have no current projects.</p>';
     else { body.innerHTML = `<input class="wk-search" id="wk-q" type="search" placeholder="Find a list" value="${esc(q)}"><div id="wk-lists">${listsHtml()}</div>`;
       sc.querySelector('#wk-q').addEventListener('input', e => { q = e.target.value; sc.querySelector('#wk-lists').innerHTML = listsHtml(); }); }
@@ -3466,7 +3515,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v113';
+const APP_BUILD = 'nuclear-paperless-v114';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
