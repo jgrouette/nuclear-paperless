@@ -348,6 +348,8 @@ body.listsmode .mst-body > .mst-add,body.listsmode .mst-body > .mst-add .ic,body
 body.listsmode .nav-sec[data-group] .nav-item:not(.on):hover{background:rgba(30,58,138,.07)}
 .nav-item .check.selbox.on svg{color:#fff}
 body.listsmode .nav-sec.mst-direct{padding-top:6px}
+.pl-ms{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}.pl-ms button{display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:8px;background:var(--hd,#1e3a8a);color:#fff;font-weight:700;font-size:16px;text-align:left}.pl-ms svg.i{color:#fff}
+.wk-grid button:disabled{opacity:.5}
 .ghost .n.into{color:#c2410c!important;font-weight:700;font-size:14px}
 body.listsmode .mst-h.drop-on{background:#fff!important;outline:3px solid #f97316;outline-offset:-3px}
 body.listsmode .mst-h.drop-on :is(.t,.n,svg){color:#1e3a8a!important}
@@ -1140,24 +1142,52 @@ function listsBar(){
   if (S.selC !== LISTSEL) return `<div class="row listtools"><button class="pill" data-act="selstart" data-c="${LISTSEL}">Select</button></div>`;
   return `<div class="selbar"><b style="flex:1">${S.sel.size} selected</b><button class="btn" data-act="lselmove" ${S.sel.size?'':'disabled'}>Move to…</button><button class="btn sec" data-act="selend">Done</button></div>`;
 }
-function moveLists(){
-  const ls = sortedLists().filter(l=>S.sel.has(l.id)); if (!ls.length) return;
-  const btns = (gs, inner) => gs.length ? `<div class="wk-grid ${inner?'wk-in':''}">${gs.map(g=>`<button data-g="${g.id}">${esc(g.name)}</button>`).join('')}</div>` : '';
-  const own = sortedGroups().filter(g=>!groupMaster(g));
-  const sc = sheet(`<h2>Move to</h2><p class="wk-title">${ls.length===1 ? esc(ls[0].name) : `${ls.length} lists`}</p>
-    ${sortedMasters().map(x=>{ const gs = sortedGroups().filter(g=>g.masterId===x.id); return `<div class="wk-mst">${esc(x.name)}</div>${btns([{id:x.id, name:`Straight in ${x.name}`}, ...gs], true)}`; }).join('')}
-    ${own.length ? `<div class="wk-wk">Sections</div>${btns(own, false)}` : ''}
-    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sec" id="ml-cancel">Cancel</button></div>`);
-  sc.addEventListener('click', async e => {
-    if (e.target===sc || e.target.closest('#ml-cancel')) return sc.remove();
-    const b = e.target.closest('[data-g]'), g = b && S.lists.get(b.dataset.g); if (!g) return;
-    const todo = ls.filter(l=>l.groupId!==g.id); if (!todo.length) return toast('Already there');
-    sc.remove(); const prev = todo.map(l=>[l, l.groupId, l.order]);
+function moveLists(){ const ls = sortedLists().filter(l=>S.sel.has(l.id)); if (ls.length) pickPlace(ls); }
+// Where should these lists go? First the master section, then the section under it (Jason, update 125).
+// Used by Select › Move to… and when a list is dropped on a master section (which skips the first step).
+function pickPlace(ls, startId){
+  let mid = startId || null; const opened = Date.now();
+  const sc = sheet('<div id="pl-body"></div>'), body = sc.querySelector('#pl-body');
+  const label = `<p class="wk-title">${ls.length===1 ? esc(ls[0].name) : `${ls.length} lists`}</p>`;
+  const here = id => ls.every(l=>l.groupId===id);
+  const btn = g => `<button data-g="${g.id}" ${here(g.id)?'disabled':''}>${esc(g.name)}${here(g.id)?' (here now)':''}</button>`;
+  const foot = back => `<div class="row" style="justify-content:space-between;margin-top:16px">${back?'<button class="btn sec" id="pl-back">Back</button>':'<span></span>'}<button class="btn sec" id="pl-cancel">Cancel</button></div>`;
+  const paint = () => {
+    const x = mid && S.lists.get(mid);
+    if (x){ const gs = sortedGroups().filter(g=>g.masterId===x.id);
+      body.innerHTML = `<h2>Which section?</h2>${label}<div class="wk-mst">${esc(x.name)}</div>
+        <div class="wk-grid">${gs.map(btn).join('')}${btn({id:x.id, name:'No section'})}<button data-new>+ New section</button></div>${foot(true)}`; }
+    else { const ms = sortedMasters(), own = sortedGroups().filter(g=>!groupMaster(g));
+      body.innerHTML = `<h2>${ms.length?'Which master section?':'Move to'}</h2>${label}
+        ${ms.length ? `<div class="pl-ms">${ms.map(g=>`<button data-m="${g.id}"><span>${esc(g.name)}</span>${ic('chevr')}</button>`).join('')}</div>` : ''}
+        ${own.length ? `<div class="wk-wk">Sections not in a master section</div><div class="wk-grid">${own.map(btn).join('')}</div>` : ''}${foot(false)}`; }
+  };
+  const go = async g => {
+    sc.remove(); const todo = ls.filter(l=>l.groupId!==g.id), prev = todo.map(l=>[l, l.groupId, l.order]);
     let k = sortedLists().filter(l=>l.groupId===g.id).reduce((t,l)=>Math.max(t,(l.order||0)+1), 0);
     for (const l of todo){ l.groupId = g.id; l.order = k++; await saveList(l); }
-    selEnd(); render();
-    toast(`Moved ${todo.length===1 ? todo[0].name : todo.length+' lists'} to ${g.name}`, async()=>{ for (const [l,gid,o] of prev){ l.groupId = gid; l.order = o; await saveList(l); } render(); });
+    const top = g.kind==='group' && groupMaster(g);
+    if (S.selC===LISTSEL) selEnd(); render();
+    toast(`Moved ${todo.length===1 ? todo[0].name : todo.length+' lists'} to ${top ? top.name+' › ' : ''}${g.name}`, async()=>{ for (const [l,gid,o] of prev){ l.groupId = gid; l.order = o; await saveList(l); } render(); });
+  };
+  const makeNew = () => {
+    body.innerHTML = `<h2>New section</h2>${label}<label class="field"><span>Name</span><input id="pl-name" placeholder="e.g. Home, Projects" autocomplete="off" enterkeyhint="done"></label>
+      <div class="row" style="justify-content:space-between;margin-top:16px"><button class="btn sec" id="pl-nback">Back</button><button class="btn" id="pl-add">Add and move here</button></div>`;
+    enterSaves(sc, '#pl-name', '#pl-add'); setTimeout(()=>sc.querySelector('#pl-name')?.focus(), 50);
+  };
+  let busy = false;
+  sc.addEventListener('click', async e => {
+    if (busy || Date.now() - opened < 350) return; // the tap that ended the drag
+    if (e.target===sc || e.target.closest('#pl-cancel')) return sc.remove();
+    if (e.target.closest('#pl-back')){ mid = null; return paint(); }
+    if (e.target.closest('#pl-nback')) return paint();
+    if (e.target.closest('[data-new]')) return makeNew();
+    if (e.target.closest('#pl-add')){ const name = sc.querySelector('#pl-name').value.trim(); if (!name) return; busy = true;
+      const g = {id:uid(), kind:'group', name, masterId:mid, order:sortedGroups().filter(x=>x.masterId===mid).length, createdAt:Date.now()}; await saveList(g); return go(g); }
+    const mb = e.target.closest('[data-m]'); if (mb){ mid = mb.dataset.m; return paint(); }
+    const b = e.target.closest('[data-g]'), g = b && !b.disabled && S.lists.get(b.dataset.g); if (g){ busy = true; await go(g); }
   });
+  paint();
 }
 const selEnd = () => { S.selC = null; S.sel = new Set(); };
 const lockedDel = it => !!S.lists.get(parseC(it.container).id)?.mirror; // AnyList copies can't be changed here
@@ -1429,7 +1459,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 124)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 125)</p>
   </main>`;
 }
 
@@ -1954,7 +1984,7 @@ function listFrame(){
     const hit = y < bar ? null : [...d.root.querySelectorAll('.nav-master > .mst-h, .nav-sec.closed[data-group] > .nav-h')].find(x => { const b = x.getBoundingClientRect(); return b.height && y >= b.top && y <= b.bottom; });
     const id = hit && (hit.parentElement.dataset.master || hit.parentElement.dataset.group);
     d.root.querySelectorAll('.drop-on').forEach(x => { if (x!==hit) x.classList.remove('drop-on'); });
-    d.into = id && id!==own ? id : null; d.ph.style.opacity = d.into ? 0 : '';
+    d.into = id && (id!==own || hit.parentElement.dataset.master) ? id : null; d.ph.style.opacity = d.into ? 0 : '';
     const tag = d.ghost.querySelector('.n'); if (tag){ d.n0 ??= tag.textContent; tag.textContent = d.into ? `→ ${S.lists.get(d.into)?.name||''}` : d.n0; tag.classList.toggle('into', !!d.into); } // the list you're holding says where it will land
     if (d.into){ hit.classList.add('drop-on'); return; }
     const secs = [...d.root.querySelectorAll('.nav-sec[data-group]:not(.closed)')]; if (!secs.length) return;
@@ -1977,6 +2007,7 @@ async function endListDrag(){
   const d = ldrag; ldrag = null; cancelAnimationFrame(d.raf);
   if (d.kind==='list' && d.into){ // dropped on a heading: goes to the end of that section or master section
     d.ghost.remove(); const l = S.lists.get(d.el.dataset.dragList), to = S.lists.get(d.into);
+    if (l && to && to.kind==='master'){ render(); setTimeout(()=>{ eatClick = false; }, 0); return pickPlace([l], to.id); } // then choose the section under it
     if (l && to){ const was = l.groupId, wo = l.order;
       l.order = sortedLists().filter(x=>x.groupId===to.id).reduce((t,x)=>Math.max(t,(x.order||0)+1), 0); l.groupId = to.id; await saveList(l);
       toast(`${l.name} is now in ${to.name}`, async()=>{ l.groupId = was; l.order = wo; await saveList(l); render(); }); }
@@ -2239,7 +2270,7 @@ function editList(l, groupId){
   const gid = l ? l.groupId : (groupId || sortedGroups()[0]?.id);
   const sc = sheet(`<h2>${isNew?'New list':'Edit list'}</h2>
     <label class="field"><span>Name</span><input id="l-name" value="${esc(l?l.name:'')}" placeholder="e.g. Groceries"></label>
-    <label class="field"><span>Section</span><select id="l-group">${sortedGroups().map(g=>`<option value="${g.id}" ${g.id===gid?'selected':''}>${esc(g.name)}</option>`).join('')}${sortedMasters().length?`<optgroup label="Straight in a master section">${sortedMasters().map(g=>`<option value="${g.id}" ${g.id===gid?'selected':''}>${esc(g.name)}</option>`).join('')}</optgroup>`:''}</select></label>
+    <label class="field"><span>Section</span><select id="l-group">${(o => sortedMasters().map(x=>`<optgroup label="${esc(x.name)}">${sortedGroups().filter(g=>g.masterId===x.id).map(o).join('')}${o({id:x.id, name:`${x.name} (no section)`})}</optgroup>`).join('') + sortedGroups().filter(g=>!groupMaster(g)).map(o).join(''))(g=>`<option value="${g.id}" ${g.id===gid?'selected':''}>${esc(g.name)}</option>`)}</select></label>
     ${iconPickerHtml(icon)}
     <div class="row" style="margin-top:16px;justify-content:space-between">
       ${isNew?'<span></span>':'<button class="btn danger" id="l-del">Delete list</button>'}
@@ -3650,7 +3681,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v124';
+const APP_BUILD = 'nuclear-paperless-v125';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
