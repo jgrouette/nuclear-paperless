@@ -83,7 +83,7 @@ aside.side{display:none}
 .addproj{width:100%;border-top:1px solid var(--line);color:var(--muted);text-align:left}
 .sub-head .iconbtn{margin-left:2px}.sub-head .iconbtn svg.i{width:16px;height:16px}
 .gsub{border-top:1px solid var(--line)}
-.gsub[data-proj] > .sub-head{touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none}
+.gsub:is([data-proj],[data-ls]) > .sub-head{touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none}
 .nav-item[data-drag-list],.nav-sec[data-group] > .nav-h{touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .sub-head{display:flex;align-items:center;gap:8px;padding:10px 14px 6px;font-size:16px;font-weight:700;color:color-mix(in srgb,var(--pc) 55%,var(--muted));user-select:none;cursor:pointer}
 .sub-head .sd{width:8px;height:8px;border-radius:50%;background:var(--pc)}
@@ -1068,7 +1068,7 @@ function listBlock(c){
   const rows = sid => `<ul class="items" data-c="${c}" data-lsec="${sid}">${inLsec(c,sid).map(itemHtml).join('')}</ul>
       <label class="add">${ic('plus')}<input data-addfor="${c}${sid?'#'+sid:''}" placeholder="Add activity" enterkeyhint="done" autocomplete="off"></label>`;
   return rows('') + secs.map(x => { const k = `lsec:${l.id}:${x.id}`, shut = S.collapsed.has(k), n = inLsec(c,x.id).filter(i=>!i.divider).length;
-      return `<div class="gsub"><div class="sub-head" data-act="collapse" data-c="${k}">${esc(x.name)}<span class="n">${n||''}</span>${mb(k)}<button class="iconbtn" style="width:24px;height:24px" data-act="lsecedit" data-id="${l.id}" data-s="${x.id}" aria-label="Options for ${esc(x.name)}">${ic('dots')}</button>${ic(shut?'chevr':'chev')}</div>${shut?'':rows(x.id)}</div>`; }).join('')
+      return `<div class="gsub" data-ls="${x.id}"><div class="sub-head" data-act="collapse" data-c="${k}">${esc(x.name)}<span class="n">${n||''}</span>${mb(k)}<button class="iconbtn" style="width:24px;height:24px" data-act="lsecedit" data-id="${l.id}" data-s="${x.id}" aria-label="Options for ${esc(x.name)}">${ic('dots')}</button>${ic(shut?'chevr':'chev')}</div>${shut?'':rows(x.id)}</div>`; }).join('')
     + `<button class="add addproj" data-act="lsecadd" data-id="${l.id}">${ic('plus')}<span>Add a section</span></button>`
     + (done.length ? `<button class="done-toggle" data-act="showdone" data-c="${c}">${ic(sd?'chev':'chevr')} Done (${done.length})</button>${sd?`<ul class="items done-list">${done.map(itemHtml).join('')}</ul>`:''}` : '');
 }
@@ -1076,7 +1076,7 @@ function editListSec(l, x){
   const isNew = !x;
   const sc = sheet(`<h2>${isNew?'Add a section':'Edit section'}</h2>
     <label class="field"><span>Name</span><input id="ls-name" value="${esc(x?x.name:'')}" placeholder="e.g. January" autocomplete="off" enterkeyhint="done"></label>
-    ${isNew?'<p class="note">To add several at once, put commas between them: January, February, March</p>':'<div class="row" style="gap:8px"><button class="btn sec" id="ls-up">Move up</button><button class="btn sec" id="ls-down">Move down</button></div>'}
+    ${isNew?'<p class="note">To add several at once, put commas between them: January, February, March</p>':'<p class="note">To reorder sections, drag a heading up or down in the list.</p>'}
     <div class="row" style="margin-top:16px;justify-content:space-between">${isNew?'<span></span>':'<button class="btn danger" id="ls-del">Remove</button>'}
       <div class="row"><button class="btn sec" id="ls-cancel">Cancel</button><button class="btn" id="ls-save">${isNew?'Add':'Save'}</button></div></div>`);
   const put = async secs => { l.secs = secs; await saveList(l); render(); };
@@ -1087,8 +1087,6 @@ function editListSec(l, x){
     l = S.lists.get(l.id); sc.remove();
     await put(isNew ? [...secsOf(l), ...v.split(',').map(t=>t.trim()).filter(Boolean).map(name=>({id:uid(), name}))] : secsOf(l).map(o=>o.id===x.id ? {...o, name:v} : o)); };
   if (!isNew){
-    const move = by => async () => { l = S.lists.get(l.id); const a = [...secsOf(l)], k = a.findIndex(o=>o.id===x.id), j = k+by; if (k<0 || j<0 || j>=a.length) return; [a[k], a[j]] = [a[j], a[k]]; await put(a); };
-    sc.querySelector('#ls-up').onclick = move(-1); sc.querySelector('#ls-down').onclick = move(1);
     sc.querySelector('#ls-del').onclick = async () => { l = S.lists.get(l.id); const n = inLsec('list:'+l.id, x.id).length, k = secsOf(l).findIndex(o=>o.id===x.id); sc.remove();
       await put(secsOf(l).filter(o=>o.id!==x.id)); // its activities stay, at the top of the list
       toast(n ? `Removed ${x.name}; its ${n} activit${n>1?'ies are':'y is'} at the top of the list` : `Removed ${x.name}`, async()=>{ l = S.lists.get(l.id); const a = [...secsOf(l)]; a.splice(k,0,x); await put(a); }); };
@@ -1387,7 +1385,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 120)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 121)</p>
   </main>`;
 }
 
@@ -1527,7 +1525,7 @@ $app.addEventListener('keydown', async e => {
 let pdrag = null, ppress = null;
 $app.addEventListener('pointerdown', e => {
   if (e.button > 0 || drag) return;
-  const head = e.target.closest('.gsub[data-proj] > .sub-head'); if (!head || e.target.closest('button')) return;
+  const head = e.target.closest('.gsub:is([data-proj],[data-ls]) > .sub-head'); if (!head || e.target.closest('button')) return;
   const g = head.parentElement;
   ppress = {g, head, x0:e.clientX, y0:e.clientY, pid:e.pointerId, touch:e.pointerType!=='mouse', timer:null};
   if (ppress.touch) ppress.timer = setTimeout(() => { if (ppress && ppress.g===g){ const p = ppress; ppress = null; startProjDrag(p); } }, 260);
@@ -1549,7 +1547,7 @@ function projMove(y){ if (!pdrag) return; pdrag.ly = y; if (Math.abs(y-pdrag.y0)
   if (!pdrag.raf) pdrag.raf = requestAnimationFrame(() => { if (pdrag){ pdrag.raf = 0; projFrame(); } }); }
 function projFrame(){
   const d = pdrag, y = d.ly; d.ghost.style.transform = `translate3d(0,${y-d.dy}px,0)`;
-  const rows = [...d.card.querySelectorAll(':scope > .gsub[data-proj]')].filter(x => x!==d.g);
+  const rows = [...d.card.querySelectorAll(':scope > .gsub:is([data-proj],[data-ls])')].filter(x => x!==d.g);
   let before = null; for (const r of rows){ const b = r.getBoundingClientRect(); if (y < b.top + Math.min(b.height, 60)/2){ before = r; break; } }
   if (before ? d.ph.nextElementSibling===before : d.ph.nextElementSibling===d.card.querySelector('.addproj')) return;
   const was = new Map(rows.map(r=>[r, r.getBoundingClientRect().top]));
@@ -1562,6 +1560,10 @@ async function endProjDrag(){
   const pr = d.ph.getBoundingClientRect(); d.ghost.classList.remove('lift'); d.ghost.style.transition = 'transform .12s ease-out'; d.ghost.style.transform = `translate3d(0,${pr.top}px,0)`;
   await new Promise(ok => setTimeout(ok, 120)); d.ghost.remove();
   d.ph.replaceWith(d.g); d.g.style.display = '';
+  if (d.g.dataset.ls){ // a section inside a list (Jason, update 121)
+    const l = S.lists.get(S.listId), want = [...d.card.querySelectorAll(':scope > .gsub[data-ls]')].map(x => x.dataset.ls), a = secsOf(l);
+    const nu = [...want.map(id=>a.find(o=>o.id===id)).filter(Boolean), ...a.filter(o=>!want.includes(o.id))];
+    if (nu.some((o,k)=>o!==a[k])){ l.secs = nu; await saveList(l); } }
   const ids = [...d.card.querySelectorAll(':scope > .gsub[data-proj]')].map(x => x.dataset.proj);
   for (let k=0; k<ids.length; k++){ const x = S.lists.get(ids[k]); if (x && x.order!==k){ x.order = k; await saveList(x); } }
   render(); setTimeout(()=>{ eatClick = false; }, 0);
@@ -3588,7 +3590,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v120';
+const APP_BUILD = 'nuclear-paperless-v121';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
