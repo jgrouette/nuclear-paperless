@@ -355,6 +355,7 @@ body.listsmode .nav-sec.mst-direct{padding-top:6px}
 .wk-fold{display:flex;align-items:center;gap:8px;width:100%;text-align:left;margin-top:6px;border-radius:8px;font-weight:700}.wk-fold span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wk-fold i{font-style:normal;font-weight:600;font-size:13px;opacity:.8}.wk-fold svg.i{width:18px;height:18px;flex:none}
 .wk-fold.mst{background:var(--hd,#1e3a8a);color:#fff;padding:12px;font-size:16px}.wk-fold.sec{background:var(--hd-soft);color:var(--hd-text);border:1px solid var(--hd-edge);padding:10px 12px;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
 .wk-in{margin-left:10px}.wk-l{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 10px;border-bottom:1px solid var(--line);font-size:15px;font-weight:600;color:var(--text)}.wk-l span{flex:1}.wk-l svg.i{width:18px;height:18px;flex:none;color:var(--hd-text)}.wk-ss{margin:6px 0 8px 28px}
+.wk-l:disabled{opacity:.5}.wk-l.wk-new,.wk-l.wk-new svg.i{color:var(--muted)}
 .pastepill{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.listtools .iconbtn{color:#fff;flex:none}
 .ghost .n.into{color:#c2410c!important;font-weight:700;font-size:14px}
 body.listsmode .mst-h.drop-on{background:#fff!important;outline:3px solid #f97316;outline-offset:-3px}
@@ -1525,7 +1526,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 131)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 132)</p>
   </main>`;
 }
 
@@ -1949,16 +1950,19 @@ function openMover(its, copy){
   const listsHtml = () => {
     const ql = q.trim().toLowerCase(), ok = l => !ql || l.name.toLowerCase().includes(ql);
     // Every list, in the same order as the Lists page: master section › section › list (Jason, update 117)
-    const lsOf = gid => sortedLists().filter(l => l.groupId===gid && !l.mirror && ok(l) && (secsOf(l).length || !froms.every(f=>f.type==='list' && f.id===l.id)));
+    const lsOf = gid => sortedLists().filter(l => l.groupId===gid && !l.mirror && ok(l));
+    const here = l => !secsOf(l).length && froms.every(f=>f.type==='list' && f.id===l.id);
     // Everything starts folded: tap a master section, then a section, then the list (Jason, update 131). A search opens whatever matches.
     const isOpen = k => ql || opened3.includes(k);
     const fold = (k, cls, name, n) => `<button class="wk-fold ${cls} ${isOpen(k)?'open':''}" data-tog="${k}" aria-expanded="${!!isOpen(k)}"><span>${esc(name)}</span><i>${n}</i>${ic(isOpen(k)?'chev':'chevr')}</button>`;
-    const rows = ls => `<div class="wk-ls">${ls.map(l => { const ss = secsOf(l), k = 'l:'+l.id; if (!ss.length) return `<button class="wk-l" data-list="${l.id}">${ic(l.icon)}<span>${esc(l.name)}</span></button>`;
+    const rows = ls => `<div class="wk-ls">${ls.map(l => { const ss = secsOf(l), k = 'l:'+l.id; if (!ss.length) return `<button class="wk-l" data-list="${l.id}" ${here(l)?'disabled':''}>${ic(l.icon)}<span>${esc(l.name)}${here(l)?' (here now)':''}</span></button>`;
       return `<button class="wk-l" data-tog="${k}" aria-expanded="${!!isOpen(k)}">${ic(l.icon)}<span>${esc(l.name)}</span>${ic(isOpen(k)?'chev':'chevr')}</button>${isOpen(k) ? `<div class="wk-grid wk-ss">${ss.map(x=>`<button data-list="${l.id}" data-lsec="${x.id}">${esc(x.name)}</button>`).join('')}<button data-list="${l.id}">No section</button></div>` : ''}`; }).join('')}</div>`;
-    const grp = (g, inner) => { const ls = lsOf(g.id), k = 'g:'+g.id; return ls.length ? `<div class="${inner?'wk-in':''}">${fold(k, 'sec', g.name, ls.length)}${isOpen(k) ? rows(ls) : ''}</div>` : ''; };
-    let out = topLevel().map(x => { if (x.kind!=='master') return grp(x, false);
-      const gs = sortedGroups().filter(g=>g.masterId===x.id && lsOf(g.id).length), own = lsOf(x.id), k = 'm:'+x.id, n = own.length + gs.reduce((t,g)=>t+lsOf(g.id).length, 0);
-      return n ? fold(k, 'mst', x.name, n) + (isOpen(k) ? (own.length ? `<div class="wk-in">${rows(own)}</div>` : '') + gs.map(g=>grp(g, true)).join('') : '') : ''; }).join('');
+    // Every master section and section shows, even with no lists in it (Jason, update 132); + New list makes one there and moves into it
+    const newL = g => ql ? '' : `<button class="wk-l wk-new" data-newl="${g.id}">${ic('plus')}<span>New list</span></button>`;
+    const grp = (g, inner) => { const ls = lsOf(g.id), k = 'g:'+g.id; return ls.length || !ql ? `<div class="${inner?'wk-in':''}">${fold(k, 'sec', g.name, ls.length||'')}${isOpen(k) ? rows(ls) + newL(g) : ''}</div>` : ''; };
+    let out = topLevel().sort((a,b)=>(b.kind==='master')-(a.kind==='master')).map(x => { if (x.kind!=='master') return grp(x, false); // master sections first
+      const gs = sortedGroups().filter(g=>g.masterId===x.id && (!ql || lsOf(g.id).length)), own = lsOf(x.id), k = 'm:'+x.id, n = own.length + gs.reduce((t,g)=>t+lsOf(g.id).length, 0);
+      return n || !ql ? fold(k, 'mst', x.name, n||'') + (isOpen(k) ? (own.length ? `<div class="wk-in">${rows(own)}</div>` : '') + gs.map(g=>grp(g, true)).join('') + (gs.length ? '' : `<div class="wk-in">${newL(x)}</div>`) : '') : ''; }).join('');
     const loose = sortedLists().filter(l => !S.lists.get(l.groupId) && !l.mirror && ok(l));
     if (loose.length) out += fold('g:other', 'sec', 'Other lists', loose.length) + (isOpen('g:other') ? rows(loose) : '');
     return out || '<p class="note">No lists match.</p>';
@@ -1994,6 +1998,12 @@ function openMover(its, copy){
   sc.addEventListener('click', async e => {
     if (Date.now() - opened < 400) return; // the tap that ended the hold
     if (e.target===sc || e.target.closest('#wk-cancel')) return close();
+    const nb = e.target.closest('[data-newl]'); if (nb){ const g = S.lists.get(nb.dataset.newl); if (!g) return;
+      body.innerHTML = `<label class="field" style="margin-top:12px"><span>New list in ${esc(g.name)}</span><input id="wk-nn" placeholder="Name of the list" autocomplete="off" enterkeyhint="done"></label><div class="row" style="justify-content:flex-end;gap:8px"><button class="btn sec" id="wk-nback">Back</button><button class="btn" id="wk-nadd">Add and ${copy?'copy':'move'} here</button></div>`;
+      body.querySelector('#wk-nback').onclick = ev => { ev.stopPropagation(); paint(); };
+      body.querySelector('#wk-nadd').onclick = async ev => { ev.stopPropagation(); const name = body.querySelector('#wk-nn').value.trim(); if (!name) return body.querySelector('#wk-nn').focus(); ev.target.disabled = true;
+        const nl = {id:uid(), name, icon:'list', groupId:g.id, order:sortedLists().filter(x=>x.groupId===g.id).reduce((t,x)=>Math.max(t,(x.order||0)+1), 0), createdAt:Date.now()}; await saveList(nl); await finish('list:'+nl.id, name, null, true, ''); };
+      enterSaves(sc, '#wk-nn', '#wk-nadd'); setTimeout(()=>body.querySelector('#wk-nn')?.focus(), 50); return; }
     const tg = e.target.closest('[data-tog]'); if (tg){ const k = tg.dataset.tog, lv = {m:0, g:1, l:2}[k[0]], was = opened3.includes(k); // one open at a time at each level
       const top = lv===1 && !tg.closest('.wk-in'); opened3 = top ? [] : opened3.filter(o => ({m:0, g:1, l:2})[o[0]] < lv); if (!was) opened3.push(k);
       const box = sc.querySelector('#wk-lists'); box.innerHTML = listsHtml(); box.querySelector(`[data-tog="${CSS.escape(k)}"]`)?.scrollIntoView({block:'nearest'}); return; }
@@ -3762,7 +3772,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v131';
+const APP_BUILD = 'nuclear-paperless-v132';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
