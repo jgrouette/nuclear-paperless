@@ -814,8 +814,8 @@ function itemText(it){
 }
 function listText(c){
   const open = c==='unfiled' ? nyfFor(S.date||today()) : inC(c,false), done = c==='unfiled' ? nyfFor(S.date||today(), true) : inC(c,true), secs = secsOf(listOf(c));
-  const out = (secs.length ? inLsec(c,'') : open).map(itemText);
-  for (const x of secs){ const its = inLsec(c,x.id); if (its.length) out.push('', x.name.toUpperCase(), ...its.map(itemText)); }
+  const out = secs.length ? [] : open.map(itemText);
+  for (const x of secs.length ? [...secs, NOSEC] : []){ const its = inLsec(c,x.id); if (its.length) out.push('', x.name.toUpperCase(), ...its.map(itemText)); }
   if (done.length) out.push('', `Done (${done.length})`, ...done.map(itemText));
   return out.join('\n').replace(/^\n+/,'');
 }
@@ -1061,7 +1061,7 @@ function emailFor(k){
     const day = p.type==='day' ? ` · ${fmtDay(p.date)}` : '';
     const nm = p.type==='day' ? (SECTIONS.find(x=>x.key===p.sec)?.name || p.sec) : containerName(c);
     return [nm + day, listText(c) || 'Nothing here yet.', p.type==='person' ? S.lists.get(p.id)?.email : null]; }
-  if (kind==='lsec'){ const l = S.lists.get(rest[0]), x = secsOf(l).find(o=>o.id===rest[1]); return x ? [`${l.name}: ${x.name}`, inLsec('list:'+l.id, x.id).map(itemText).join('\n') || 'Nothing here yet.'] : null; }
+  if (kind==='lsec'){ const l = S.lists.get(rest[0]), x = [...secsOf(l), NOSEC].find(o=>o.id===rest[1]); return x ? [`${l.name}: ${x.name}`, inLsec('list:'+l.id, x.id).map(itemText).join('\n') || 'Nothing here yet.'] : null; }
   if (kind==='plp'){ const [pk, ...cc] = rest, c = cc.join(':'), its = planGroups(c)[pk] || [], name = PLAN_PARTS.find(x=>x[0]===pk)?.[1] || '';
     return [`${name} · ${fmtDay(parseC(c).date)}`, its.map(itemText).join('\n') || 'Nothing planned.']; }
   if (kind==='pp'){ const x = S.lists.get(rest[0]); return x ? [`${x.name}: open items`, personText(x), x.email] : null; }
@@ -1074,18 +1074,33 @@ function emailFor(k){
 }
 /* Sections inside a list (Jason, update 120), e.g. months in Season tasks: capital headings like the rest of the app.
    The list keeps its sections (l.secs, in order) and each activity remembers its own (it.lsec). An activity with no section,
-   or whose section was removed, shows at the top of the list. */
+   or whose section was removed, shows under No section at the bottom (update 126). */
 const listOf = c => c.startsWith('list:') ? S.lists.get(c.slice(5)) : null;
 const secsOf = l => (l && !l.mirror && l.secs) || [];
 const lsecOf = it => secsOf(listOf(it.container)).some(x=>x.id===it.lsec) ? it.lsec : '';
 const inLsec = (c, sid) => inC(c,false).filter(i=>lsecOf(i)===sid);
 const addExtra = (c, part) => !part ? {} : c.startsWith('list:') ? {lsec:part} : {part};
+const NOSEC = {id:'', name:'No section'}; // the last heading in a list that has sections
+// + Activity at the top of a list: type it and pick the section
+function addToList(l){
+  const secs = secsOf(l), c = 'list:'+l.id; let sid = secs.some(x=>x.id===addToList.last) ? addToList.last : '';
+  const sc = sheet(`<h2>Add activity</h2><label class="field"><span>Activity</span><input id="al-t" autocomplete="off" enterkeyhint="done"></label>
+    ${secs.length ? `<div class="wk-wk">Section</div><div class="wk-secs">${[...secs, NOSEC].map(x=>`<button data-s="${x.id}" class="${x.id===sid?'on':''}">${esc(x.name)}</button>`).join('')}</div>` : ''}
+    <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn sec" id="al-cancel">Cancel</button><button class="btn" id="al-add">Add</button></div>`);
+  sc.addEventListener('click', e => { if (e.target===sc || e.target.closest('#al-cancel')) return sc.remove();
+    const b = e.target.closest('[data-s]'); if (b){ sid = b.dataset.s; sc.querySelectorAll('[data-s]').forEach(x=>x.classList.toggle('on', x===b)); } });
+  sc.querySelector('#al-add').onclick = async () => { const t = sc.querySelector('#al-t').value.trim(); if (!t) return sc.querySelector('#al-t').focus();
+    sc.remove(); addToList.last = sid; await addItem(c, t, sid ? {lsec:sid} : {}); S.collapsed.delete(`lsec:${l.id}:${sid}`); saveCollapsed(); render();
+    toast(secs.length ? `Added to ${sid ? secs.find(x=>x.id===sid).name : 'No section'}` : 'Added'); };
+  enterSaves(sc, '#al-t', '#al-add'); setTimeout(()=>sc.querySelector('#al-t').focus(),50);
+}
 function listBlock(c){
   const l = listOf(c), secs = secsOf(l), done = inC(c,true), sd = S.showDone.has(c);
   const rows = sid => `<ul class="items" data-c="${c}" data-lsec="${sid}">${inLsec(c,sid).map(itemHtml).join('')}</ul>
       <label class="add">${ic('plus')}<input data-addfor="${c}${sid?'#'+sid:''}" placeholder="Add activity" enterkeyhint="done" autocomplete="off"></label>`;
-  return rows('') + secs.map(x => { const k = `lsec:${l.id}:${x.id}`, shut = S.collapsed.has(k), n = inLsec(c,x.id).filter(i=>!i.divider).length;
-      return `<div class="gsub" data-ls="${x.id}"><div class="sub-head" data-act="collapse" data-c="${k}">${esc(x.name)}<span class="n">${n||''}</span>${mb(k)}<button class="iconbtn" style="width:24px;height:24px" data-act="lsecedit" data-id="${l.id}" data-s="${x.id}" aria-label="Options for ${esc(x.name)}">${ic('dots')}</button>${ic(shut?'chevr':'chev')}</div>${shut?'':rows(x.id)}</div>`; }).join('')
+  const block = x => { const k = `lsec:${l.id}:${x.id}`, shut = S.collapsed.has(k), n = inLsec(c,x.id).filter(i=>!i.divider).length;
+      return `<div class="gsub" ${x.id?`data-ls="${x.id}"`:''}><div class="sub-head" data-act="collapse" data-c="${k}">${esc(x.name)}<span class="n">${n||''}</span>${mb(k)}${x.id?`<button class="iconbtn" style="width:24px;height:24px" data-act="lsecedit" data-id="${l.id}" data-s="${x.id}" aria-label="Options for ${esc(x.name)}">${ic('dots')}</button>`:''}${ic(shut?'chevr':'chev')}</div>${shut?'':rows(x.id)}</div>`; };
+  return (secs.length ? [...secs, NOSEC].map(block).join('') : rows(''))
     + `<button class="add addproj" data-act="lsecadd" data-id="${l.id}">${ic('plus')}<span>Add a section</span></button>`
     + (done.length ? `<button class="done-toggle" data-act="showdone" data-c="${c}">${ic(sd?'chev':'chevr')} Done (${done.length})</button>${sd?`<ul class="items done-list">${done.map(itemHtml).join('')}</ul>`:''}` : '');
 }
@@ -1105,8 +1120,8 @@ function editListSec(l, x){
     await put(isNew ? [...secsOf(l), ...v.split(',').map(t=>t.trim()).filter(Boolean).map(name=>({id:uid(), name}))] : secsOf(l).map(o=>o.id===x.id ? {...o, name:v} : o)); };
   if (!isNew){
     sc.querySelector('#ls-del').onclick = async () => { l = S.lists.get(l.id); const n = inLsec('list:'+l.id, x.id).length, k = secsOf(l).findIndex(o=>o.id===x.id); sc.remove();
-      await put(secsOf(l).filter(o=>o.id!==x.id)); // its activities stay, at the top of the list
-      toast(n ? `Removed ${x.name}; its ${n} activit${n>1?'ies are':'y is'} at the top of the list` : `Removed ${x.name}`, async()=>{ l = S.lists.get(l.id); const a = [...secsOf(l)]; a.splice(k,0,x); await put(a); }); };
+      await put(secsOf(l).filter(o=>o.id!==x.id)); // its activities stay, under No section
+      toast(n ? `Removed ${x.name}; its ${n} activit${n>1?'ies are':'y is'} under No section` : `Removed ${x.name}`, async()=>{ l = S.lists.get(l.id); const a = [...secsOf(l)]; a.splice(k,0,x); await put(a); }); };
   }
   enterSaves(sc, '#ls-name', '#ls-save');
   if (isNew) setTimeout(()=>sc.querySelector('#ls-name').focus(),50);
@@ -1395,7 +1410,7 @@ function renderList(){
 }
 // Select activities in a list to move or delete many at once.
 function selectBar(c){
-  if (S.selC !== c) return `<div class="row listtools"><button class="pill" data-act="selstart" data-c="${c}">Select</button></div>`;
+  if (S.selC !== c) return `<div class="row listtools"><button class="pill" data-act="listadd" data-id="${c.slice(5)}">+ Activity</button><button class="pill" data-act="lsecadd" data-id="${c.slice(5)}">+ Section</button><span style="flex:1"></span><button class="pill" data-act="selstart" data-c="${c}">Select</button></div>`;
   const n = S.sel.size, all = c===DAYSEL ? live().filter(i=>selecting(i)).length : inC(c,false).length;
   return `<div class="selbar"><b style="flex:1">${n} selected</b>
     <button class="pill" data-act="selall">${n===all && all ? 'Select none' : 'Select all'}</button>
@@ -1459,7 +1474,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 125)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 126)</p>
   </main>`;
 }
 
@@ -1503,7 +1518,7 @@ $app.addEventListener('click', async e => {
   else if (a==='pickdate'){ pickDate(); }
   else if (a==='search'){ S.view='search'; render(); setTimeout(()=>document.getElementById('q')?.focus(),30); }
   else if (a==='goitem'){ const it = S.items.get(el.dataset.id); if (!it) return; const pc = parseC(it.container);
-    if (pc.type==='list'){ S.listId = pc.id; S.view='list'; S.collapsed.delete(`lsec:${pc.id}:${it.lsec}`); } else if (pc.type==='other' && WIDE.matches){ S.collapsed.add('ppo:'+pc.id); S.view='other'; } else { S.date = pc.date || today(); S.view='day'; syncWeek(); }
+    if (pc.type==='list'){ S.listId = pc.id; S.view='list'; S.collapsed.delete(`lsec:${pc.id}:${lsecOf(it)}`); } else if (pc.type==='other' && WIDE.matches){ S.collapsed.add('ppo:'+pc.id); S.view='other'; } else { S.date = pc.date || today(); S.view='day'; syncWeek(); }
     render(); setTimeout(()=>{ const li = document.querySelector(`.item[data-id="${it.id}"]`); if (li){ li.scrollIntoView({block:'center'}); li.classList.add('flash'); } else openItem(it); }, 30); }
   else if (a==='qs' && el.dataset.to==='more'){ openMover([S.items.get(el.dataset.id)]); }
   else if (a==='qs'){ const it = S.items.get(el.dataset.id); if (!it) return; const to = el.dataset.to, prev = it.container;
@@ -1516,6 +1531,7 @@ $app.addEventListener('click', async e => {
   else if (a==='restore'){ importBackup(); }
   else if (a==='paperless'){ importPaperless(); }
   else if (a==='lselmove'){ moveLists(); }
+  else if (a==='listadd'){ const l = S.lists.get(el.dataset.id); if (l) addToList(l); }
   else if (a==='lsecadd'){ const l = S.lists.get(el.dataset.id); if (l) editListSec(l, null); }
   else if (a==='lsecedit'){ const l = S.lists.get(el.dataset.id), x = secsOf(l).find(o=>o.id===el.dataset.s); if (x) editListSec(l, x); }
   else if (a==='otheradd'){ editOther(null); }
@@ -1779,11 +1795,13 @@ function dragFrame(e){
   // A folded section or part: drop straight onto its heading (Jason, update 111: no need to open it first)
   const fh = under.closest('.sec-head[data-c], .sub-head[data-c]'), box = fh && fh.closest('.gsub, .section');
   const fc = fh && box && !box.querySelector('ul.items[data-c]') && headDrop(fh.dataset.c);
-  if (fc){ document.querySelectorAll('.drop-on').forEach(x=>{ if (x!==fh) x.classList.remove('drop-on'); }); fh.classList.add('drop-on'); drag.toC = fc; drag.ph.style.display = 'none'; return; }
+  if (fc){ document.querySelectorAll('.drop-on').forEach(x=>{ if (x!==fh) x.classList.remove('drop-on'); }); fh.classList.add('drop-on'); drag.toC = fc; drag.ph.style.display = ''; drag.ph.style.opacity = 0; return; } // the gap keeps its space, so the heading doesn't slide away from under your finger
   drag.toC = null; document.querySelectorAll('.sub-head.drop-on, .sec-head.drop-on').forEach(x=>x.classList.remove('drop-on'));
-  drag.ph.style.display = '';
+  drag.ph.style.display = ''; drag.ph.style.opacity = '';
   let ul = under.closest('ul.items[data-c]');
-  if (!ul){ const sec = under.closest('.gsub, .section'); if (sec) ul = sec.querySelector('ul.items[data-c]'); }
+  if (!ul){ const sec = under.closest('.gsub, .section'); if (sec){ ul = sec.querySelector('ul.items[data-c]');
+    if (ul && ul.dataset.lsec!=null){ const far = x => { const b = x.getBoundingClientRect(); return e.clientY < b.top ? b.top-e.clientY : Math.max(0, e.clientY-b.bottom); }; // list with sections: the nearest one
+      ul = [...sec.querySelectorAll('ul.items[data-lsec]')].reduce((a,b) => far(b) < far(a) ? b : a); } } }
   if (!ul) return;
   const rows = [...ul.querySelectorAll(':scope > .item:not(.dragging)')];
   let before = null;
@@ -1795,7 +1813,7 @@ function dragFrame(e){
 async function endDrag(e){
   if (!drag || (e && e.pointerId!==drag.pid)) return;
   const d = drag; drag = null; cancelAnimationFrame(d.raf);
-  if (d.moved && !d.toDay && !d.toList && d.ph.isConnected && d.ph.style.display!=='none'){ // settle into the gap
+  if (d.moved && !d.toDay && !d.toList && !d.toC && d.ph.isConnected && d.ph.style.display!=='none'){ // settle into the gap
     const pr = d.ph.getBoundingClientRect(); d.ghost.classList.remove('lift'); d.ghost.style.transition = 'transform .12s ease-out'; d.ghost.style.transform = `translate3d(0,${pr.top}px,0)`;
     await new Promise(ok => setTimeout(ok, 120)); }
   d.ghost.remove(); document.querySelectorAll('.drop-on').forEach(x=>x.classList.remove('drop-on'));
@@ -1808,8 +1826,8 @@ async function endDrag(e){
       else { if (to==='unfiled') it.forDay = d.toDay; await moveItem(it, to, inC(to,false).length); render(); toast(`Moved to ${to==='unfiled' ? 'Not Yet Filed' : containerName(to)}`, async()=>{ delete it.forDay; await moveItem(it, prev, null); render(); }); }
       return; } }
   if (d.toC){ const it = S.items.get(d.id), prev = it.container, prevPart = it.part, prevSec = it.lsec, {c, part, lsec} = d.toC;
-    if (part) it.part = part; if (lsec) it.lsec = lsec; await moveItem(it, c, 0); render();
-    toast(`Moved to ${lsec ? secsOf(listOf(c)).find(x=>x.id===lsec)?.name : containerName(c)}`, async()=>{ it.part = prevPart; it.lsec = prevSec; await moveItem(it, prev, null); render(); }); return; }
+    if (part) it.part = part; if (lsec!=null) it.lsec = lsec; await moveItem(it, c, 0); render();
+    toast(`Moved to ${lsec!=null ? [...secsOf(listOf(c)), NOSEC].find(x=>x.id===lsec)?.name : containerName(c)}`, async()=>{ it.part = prevPart; it.lsec = prevSec; await moveItem(it, prev, null); render(); }); return; }
   if (d.toList){ const it = S.items.get(d.id), prev = it.container, l = S.lists.get(d.toList);
     if (l && !l.mirror && prev !== 'list:'+l.id){
       if (d.copy){ const c = await copyItem(it, 'list:'+l.id); render(); toast(`Copied to ${l.name}`, async()=>{ await softDelete(c); render(); }); return; }
@@ -3681,7 +3699,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v125';
+const APP_BUILD = 'nuclear-paperless-v126';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
