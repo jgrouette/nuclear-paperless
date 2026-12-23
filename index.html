@@ -340,6 +340,8 @@ body.listsmode .mst-body > .mst-add,body.listsmode .mst-body > .mst-add .ic,body
 
 /* Phone: Email, Select and Collapse all stay put under the dates while you scroll (Jason, update 119) */
 .daytools{position:sticky;top:calc(var(--safe-t) + 58px + var(--dsh, 85px));z-index:4;background:var(--bg);margin-left:-8px!important;margin-right:-8px!important;padding:4px 10px 8px}
+/* Inside a list: Select stays put under the title while you scroll (Jason, update 122) */
+.listtools{position:sticky;top:calc(var(--hdr, calc(var(--safe-t) + 52px)) - 1px);z-index:4;background:var(--bg);justify-content:flex-end;gap:8px;margin:0 -2px;padding:4px 4px 8px}
 </style>
 </head>
 <body>
@@ -669,7 +671,7 @@ function render(){
   if (colPos.size || $app.querySelector('.colscroll')) fitHalves(colPos);
   for (const [c,v] of Object.entries(drafts)){ const el = $app.querySelector(`[data-addfor="${c}"]`); if (el) el.value = v; }
   if (keepFocus){ const el = $app.querySelector(`[data-addfor="${keepFocus}"]`); if (el) el.focus({preventScroll:true}); }
-  if (S.selC){ const hd = $app.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight+'px'); } // select bar sits just under the header
+  if (S.selC || S.view==='list'){ const hd = $app.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight+'px'); } // select bar sits just under the header
   hydratePhotos($app);
   const accEl = document.getElementById('accounts'); if (accEl) renderAccountsInto(accEl);
 }
@@ -785,6 +787,7 @@ function fitHalves(pos){
     if (pos?.has(cs.dataset.k)) cs.scrollTop = pos.get(cs.dataset.k);
   }
 }
+addEventListener('resize', () => { const hd = S.view==='list' && $app.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight+'px'); });
 addEventListener('resize', () => fitHalves(new Map([...document.querySelectorAll('.colscroll[data-k]')].map(x=>[x.dataset.k, x.scrollTop]))));
 /* ---------- Email a list or a day (Jason, update 93) ----------
    Opens your own mail app with a tidy copy ready to send; you pick who it goes to. Nothing is sent by the app. */
@@ -1321,7 +1324,7 @@ function renderList(){
 }
 // Select activities in a list to move or delete many at once.
 function selectBar(c){
-  if (S.selC !== c) return `<div class="row" style="justify-content:flex-end;gap:8px;margin:4px 2px -2px"><button class="pill" data-act="selstart" data-c="${c}">Select</button></div>`;
+  if (S.selC !== c) return `<div class="row listtools"><button class="pill" data-act="selstart" data-c="${c}">Select</button></div>`;
   const n = S.sel.size, all = c===DAYSEL ? live().filter(i=>selecting(i)).length : inC(c,false).length;
   return `<div class="selbar"><b style="flex:1">${n} selected</b>
     <button class="pill" data-act="selall">${n===all && all ? 'Select none' : 'Select all'}</button>
@@ -1385,7 +1388,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 121)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 122)</p>
   </main>`;
 }
 
@@ -3590,7 +3593,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v121';
+const APP_BUILD = 'nuclear-paperless-v122';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
