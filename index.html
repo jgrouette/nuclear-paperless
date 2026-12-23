@@ -347,6 +347,10 @@ body.listsmode .mst-body > .mst-add,body.listsmode .mst-body > .mst-add .ic,body
 .nav-item .check.selbox.on{background:var(--hd,#1e3a8a);border-color:var(--hd,#1e3a8a)}
 body.listsmode .nav-sec[data-group] .nav-item:not(.on):hover{background:rgba(30,58,138,.07)}
 .nav-item .check.selbox.on svg{color:#fff}
+body.listsmode .nav-sec.mst-direct{padding-top:6px}
+.ghost .n.into{color:#c2410c!important;font-weight:700;font-size:14px}
+body.listsmode .mst-h.drop-on{background:#fff!important;outline:3px solid #f97316;outline-offset:-3px}
+body.listsmode .mst-h.drop-on :is(.t,.n,svg){color:#1e3a8a!important}
 </style>
 </head>
 <body>
@@ -1141,7 +1145,7 @@ function moveLists(){
   const btns = (gs, inner) => gs.length ? `<div class="wk-grid ${inner?'wk-in':''}">${gs.map(g=>`<button data-g="${g.id}">${esc(g.name)}</button>`).join('')}</div>` : '';
   const own = sortedGroups().filter(g=>!groupMaster(g));
   const sc = sheet(`<h2>Move to</h2><p class="wk-title">${ls.length===1 ? esc(ls[0].name) : `${ls.length} lists`}</p>
-    ${sortedMasters().map(x=>{ const gs = sortedGroups().filter(g=>g.masterId===x.id); return gs.length ? `<div class="wk-mst">${esc(x.name)}</div>${btns(gs, true)}` : ''; }).join('')}
+    ${sortedMasters().map(x=>{ const gs = sortedGroups().filter(g=>g.masterId===x.id); return `<div class="wk-mst">${esc(x.name)}</div>${btns([{id:x.id, name:`Straight in ${x.name}`}, ...gs], true)}`; }).join('')}
     ${own.length ? `<div class="wk-wk">Sections</div>${btns(own, false)}` : ''}
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sec" id="ml-cancel">Cancel</button></div>`);
   sc.addEventListener('click', async e => {
@@ -1236,18 +1240,20 @@ function navHtml(wide, listsOnly){
   }
   if (wide) o += `<button class="nav-item ${S.view==='lists'||S.view==='list'?'on':''}" data-act="tab" data-v="lists"><span class="ic">${ic('list')}</span><span class="t">All lists</span></button><button class="nav-item ${S.view==='other'?'on':''}" data-act="tab" data-v="other"><span class="ic">${ic('people')}</span><span class="t">People: Other</span><span class="n">${othersOpen()||''}</span></button>`;
   const inListsView = wide && (S.view==='lists' || S.view==='list'); // the lists show in their own panel there
+  const listRow = l=>{ const n=inC('list:'+l.id,false).filter(i=>!i.divider).length;
+        if (listsOnly && S.selC===LISTSEL) return `<button class="nav-item" data-act="seltoggle" data-id="${l.id}" aria-pressed="${S.sel.has(l.id)}"><span class="check selbox ${S.sel.has(l.id)?'on':''}">${S.sel.has(l.id)?ic('check'):''}</span><span class="ic">${ic(l.icon)}</span><span class="t">${esc(l.name)}</span><span class="n">${n||''}</span></button>`;
+        return `<button class="nav-item ${S.view==='list'&&S.listId===l.id?'on':''}" data-act="openlist" data-id="${l.id}" data-drag-list="${l.id}"><span class="ic">${ic(l.icon)}</span><span class="t">${esc(l.name)}</span><span class="n">${n||''}</span></button>`; };
   const groupHtml = g => {
     const ls = sortedLists().filter(l=>l.groupId===g.id);
     const gc = S.collapsed.has('lgrp:'+g.id);
     return `<div class="nav-sec ${gc?'closed':''}" data-group="${g.id}"><div class="nav-h"><button class="grp-tog" data-act="toggrp" data-id="${g.id}" aria-expanded="${!gc}">${ic(gc?'chevr':'chev')}<span>${esc(g.name)}</span>${gc?`<span class="n">${ls.length}</span>`:''}</button><button data-act="editgroup" data-id="${g.id}" aria-label="Section settings">${ic('dots')}</button></div>
-      ${ls.map(l=>{ const n=inC('list:'+l.id,false).filter(i=>!i.divider).length;
-        if (listsOnly && S.selC===LISTSEL) return `<button class="nav-item" data-act="seltoggle" data-id="${l.id}" aria-pressed="${S.sel.has(l.id)}"><span class="check selbox ${S.sel.has(l.id)?'on':''}">${S.sel.has(l.id)?ic('check'):''}</span><span class="ic">${ic(l.icon)}</span><span class="t">${esc(l.name)}</span><span class="n">${n||''}</span></button>`;
-        return `<button class="nav-item ${S.view==='list'&&S.listId===l.id?'on':''}" data-act="openlist" data-id="${l.id}" data-drag-list="${l.id}"><span class="ic">${ic(l.icon)}</span><span class="t">${esc(l.name)}</span><span class="n">${n||''}</span></button>`; }).join('')}
+      ${ls.map(listRow).join('')}
       <button class="nav-item add" data-act="newlist" data-g="${g.id}">${ic('plus')}<span class="t">New list</span></button></div>`; };
   const masterHtml = m => { const gs = sortedGroups().filter(g=>g.masterId===m.id), mc = S.collapsed.has('lmst:'+m.id);
-    const n = gs.reduce((t,g)=>t+sortedLists().filter(l=>l.groupId===g.id).length, 0);
+    const own = sortedLists().filter(l=>l.groupId===m.id); // lists sitting straight in the master section (Jason, update 124)
+    const n = gs.reduce((t,g)=>t+sortedLists().filter(l=>l.groupId===g.id).length, own.length);
     return `<div class="nav-master ${mc?'closed':''}" data-master="${m.id}"><div class="mst-h" data-act="togmst" data-id="${m.id}"><span class="ic">${ic(m.icon||'list')}</span><span class="t">${esc(m.name)}</span><span class="n">${n||''}</span><button class="iconbtn" data-act="editmaster" data-id="${m.id}" aria-label="Master section settings">${ic('dots')}</button>${ic(mc?'chevr':'chev')}</div>
-      ${mc ? '' : `<div class="mst-body">${gs.map(groupHtml).join('')}<button class="nav-item add mst-add" data-act="newgroup" data-m="${m.id}">${ic('plus')}<span class="t">New section</span></button></div>`}</div>`; };
+      ${mc ? '' : `<div class="mst-body">${own.length ? `<div class="nav-sec mst-direct" data-group="${m.id}">${own.map(listRow).join('')}<button class="nav-item add" data-act="newlist" data-g="${m.id}">${ic('plus')}<span class="t">New list</span></button></div>` : ''}${gs.map(groupHtml).join('')}<button class="nav-item add mst-add" data-act="newgroup" data-m="${m.id}">${ic('plus')}<span class="t">New section</span></button></div>`}</div>`; };
   if (!inListsView){ for (const x of topLevel()) o += x.kind==='master' ? masterHtml(x) : groupHtml(x); o += lstAdds('bottom'); }
   if (wide) o += `<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:8px"><button class="nav-item ${S.view==='settings'?'on':''}" data-act="tab" data-v="settings"><span class="ic">${ic('gear')}</span><span class="t">Settings</span></button></div>`;
   return o;
@@ -1268,7 +1274,8 @@ function editMaster(m){
   sc.querySelector('#m-cancel').onclick = () => sc.remove();
   if (!isNew) sc.querySelector('#m-del').onclick = async () => { // its sections stay, on their own
     for (const g of sortedGroups().filter(g=>g.masterId===m.id)){ delete g.masterId; g.order = topLevel().length; await saveList(g); }
-    m.deleted = true; await saveList(m); sc.remove(); render(); toast('Master section deleted. Its sections are still there'); };
+    const home = sortedGroups()[0]; for (const l of sortedLists().filter(l=>l.groupId===m.id)){ l.groupId = home?.id; l.order = sortedLists().filter(x=>x.groupId===home?.id).length; await saveList(l); }
+    m.deleted = true; await saveList(m); sc.remove(); render(); toast('Master section deleted. Its sections and lists are still there'); };
   sc.querySelector('#m-save').onclick = async () => {
     const name = sc.querySelector('#m-name').value.trim(); if (!name) return;
     if (isNew) m = {id:uid(), kind:'master', name, order: topLevel().length, createdAt:Date.now()};
@@ -1422,7 +1429,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 123)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 124)</p>
   </main>`;
 }
 
@@ -1844,7 +1851,7 @@ function openMover(its, copy){
     const secBtns = (ls, inner) => ls.filter(l=>secsOf(l).length).map(l=>`<div class="wk-wk ${inner?'wk-in':''}">${esc(l.name)}: sections</div><div class="wk-grid ${inner?'wk-in':''}">${secsOf(l).map(x=>`<button data-list="${l.id}" data-lsec="${x.id}">${esc(x.name)}</button>`).join('')}</div>`).join('');
     const grp = (g, inner) => { const ls = lsOf(g.id); return ls.length ? `<div class="wk-wk ${inner?'wk-in':''}">${esc(g.name)}</div><div class="wk-grid ${inner?'wk-in':''}">${ls.map(l=>`<button data-list="${l.id}">${esc(l.name)}</button>`).join('')}</div>${secBtns(ls, inner)}` : ''; };
     let out = topLevel().map(x => { if (x.kind!=='master') return grp(x, false);
-      const inner = sortedGroups().filter(g=>g.masterId===x.id).map(g=>grp(g, true)).join('');
+      const inner = grp({id:x.id, name:'Not in a section'}, true) + sortedGroups().filter(g=>g.masterId===x.id).map(g=>grp(g, true)).join('');
       return inner ? `<div class="wk-mst">${esc(x.name)}</div>${inner}` : ''; }).join('');
     const loose = sortedLists().filter(l => !S.lists.get(l.groupId) && !l.mirror && ok(l));
     if (loose.length) out += `<div class="wk-wk">Other lists</div><div class="wk-grid">${loose.map(l=>`<button data-list="${l.id}">${esc(l.name)}</button>`).join('')}</div>`;
@@ -1923,7 +1930,8 @@ function startListDrag(p){
   ldrag = {...p, ghost, ph, dy:p.y0-r.top, ly:p.y0, raf:0, root:p.el.closest('.listsview, .lpane, .side') || document};
   eatClick = true; navigator.vibrate?.(15); listScroll();
 }
-function listScroll(){ if (!ldrag) return; const y = ldrag.ly, top = 90, bottom = innerHeight-110; let v = 0;
+const barBottom = d => (d.root.querySelector?.('.listtools, .selbar')?.getBoundingClientRect().bottom) || 0; // the frozen Select row
+function listScroll(){ if (!ldrag) return; const y = ldrag.ly, top = Math.max(90, Math.min(barBottom(ldrag), 160) + 24), bottom = innerHeight-110; let v = 0;
   if (y < top) v = -Math.ceil(Math.min(1,(top-y)/top)*14); else if (y > bottom) v = Math.ceil(Math.min(1,(y-bottom)/110)*14);
   const sc = ldrag.el.closest('.lpane, .side'); const box = sc && sc.scrollHeight > sc.clientHeight ? sc : null;
   if (v){ if (box){ const b = box.scrollTop; box.scrollTop += v; if (box.scrollTop!==b) listFrame(); } else { const b = scrollY; scrollBy(0, v); if (scrollY!==b) listFrame(); } }
@@ -1934,16 +1942,24 @@ function listFrame(){
   if (d.kind!=='list'){ // a section (can go into or out of a master section) or a master section (top level only)
     const top = x => x.parentElement===d.root;
     rows = d.kind==='group'
-      ? [...d.root.querySelectorAll('.nav-sec[data-group], .nav-master, .mst-add')].filter(x => x!==d.el && !d.el.contains(x))
+      ? [...d.root.querySelectorAll('.nav-sec[data-group]:not(.mst-direct), .nav-master, .mst-add')].filter(x => x!==d.el && !d.el.contains(x))
       : [...d.root.querySelectorAll(':scope > .nav-sec[data-group], :scope > .nav-master')].filter(x => x!==d.el);
     for (const r of rows){ const b = r.getBoundingClientRect(); if (!b.height) continue; if (y < b.top + Math.min(b.height, 60)/2){ before = r; break; } }
     if (!before) before = d.root.querySelector(':scope > .lst-adds[data-where=bottom]') || null;
     parent = before ? before.parentElement : d.root;
     if (d.kind==='master' && before && !top(before)) return;
   } else {
+    // Over a master section's heading, or a folded section's: drop straight onto it
+    const bar = barBottom(d), own = S.lists.get(d.el.dataset.dragList)?.groupId;
+    const hit = y < bar ? null : [...d.root.querySelectorAll('.nav-master > .mst-h, .nav-sec.closed[data-group] > .nav-h')].find(x => { const b = x.getBoundingClientRect(); return b.height && y >= b.top && y <= b.bottom; });
+    const id = hit && (hit.parentElement.dataset.master || hit.parentElement.dataset.group);
+    d.root.querySelectorAll('.drop-on').forEach(x => { if (x!==hit) x.classList.remove('drop-on'); });
+    d.into = id && id!==own ? id : null; d.ph.style.opacity = d.into ? 0 : '';
+    const tag = d.ghost.querySelector('.n'); if (tag){ d.n0 ??= tag.textContent; tag.textContent = d.into ? `→ ${S.lists.get(d.into)?.name||''}` : d.n0; tag.classList.toggle('into', !!d.into); } // the list you're holding says where it will land
+    if (d.into){ hit.classList.add('drop-on'); return; }
     const secs = [...d.root.querySelectorAll('.nav-sec[data-group]:not(.closed)')]; if (!secs.length) return;
     let sec = secs.find(x => { const b = x.getBoundingClientRect(); return y >= b.top && y <= b.bottom; });
-    if (!sec) sec = y < secs[0].getBoundingClientRect().top ? secs[0] : secs[secs.length-1];
+    if (!sec){ const far = x => { const b = x.getBoundingClientRect(); return y < b.top ? b.top-y : y-b.bottom; }; sec = secs.reduce((a,b) => far(b) < far(a) ? b : a); } // between two sections: the nearest one
     rows = [...sec.querySelectorAll(':scope > .nav-item[data-drag-list]')].filter(x => x!==d.el); parent = sec;
     for (const r of rows){ const b = r.getBoundingClientRect(); if (y < b.top + b.height/2){ before = r; break; } }
     if (!before) before = sec.querySelector(':scope > .nav-item.add');
@@ -1959,6 +1975,12 @@ function listFrame(){
 }
 async function endListDrag(){
   const d = ldrag; ldrag = null; cancelAnimationFrame(d.raf);
+  if (d.kind==='list' && d.into){ // dropped on a heading: goes to the end of that section or master section
+    d.ghost.remove(); const l = S.lists.get(d.el.dataset.dragList), to = S.lists.get(d.into);
+    if (l && to){ const was = l.groupId, wo = l.order;
+      l.order = sortedLists().filter(x=>x.groupId===to.id).reduce((t,x)=>Math.max(t,(x.order||0)+1), 0); l.groupId = to.id; await saveList(l);
+      toast(`${l.name} is now in ${to.name}`, async()=>{ l.groupId = was; l.order = wo; await saveList(l); render(); }); }
+    render(); setTimeout(()=>{ eatClick = false; }, 0); return; }
   const pr = d.ph.getBoundingClientRect(); d.ghost.classList.remove('lift'); d.ghost.style.transition = 'transform .12s ease-out'; d.ghost.style.transform = `translate3d(0,${pr.top}px,0)`;
   await new Promise(ok => setTimeout(ok, 120)); d.ghost.remove();
   if (d.kind!=='list'){
@@ -1967,7 +1989,7 @@ async function endListDrag(){
       if (d.kind==='group'){ const m = d.ph.closest('[data-master]'); const was = rec.masterId || null, now = m ? m.dataset.master : null;
         if (now) rec.masterId = now; else delete rec.masterId;
         if (was!==now) toast(now ? `${rec.name} is now in ${S.lists.get(now)?.name||'that master section'}` : `${rec.name} is now on its own`); }
-      const ids = [...box.querySelectorAll(':scope > .nav-sec[data-group], :scope > .nav-master, :scope > .placeholder')].filter(x => x!==d.el)
+      const ids = [...box.querySelectorAll(':scope > .nav-sec[data-group]:not(.mst-direct), :scope > .nav-master, :scope > .placeholder')].filter(x => x!==d.el)
         .map(x => x===d.ph ? rec.id : (x.dataset.group || x.dataset.master));
       for (let k=0;k<ids.length;k++){ const x = S.lists.get(ids[k]); if (x && (x.order!==k || x===rec)){ x.order = k; await saveList(x); } }
     }
@@ -2217,7 +2239,7 @@ function editList(l, groupId){
   const gid = l ? l.groupId : (groupId || sortedGroups()[0]?.id);
   const sc = sheet(`<h2>${isNew?'New list':'Edit list'}</h2>
     <label class="field"><span>Name</span><input id="l-name" value="${esc(l?l.name:'')}" placeholder="e.g. Groceries"></label>
-    <label class="field"><span>Section</span><select id="l-group">${sortedGroups().map(g=>`<option value="${g.id}" ${g.id===gid?'selected':''}>${esc(g.name)}</option>`).join('')}</select></label>
+    <label class="field"><span>Section</span><select id="l-group">${sortedGroups().map(g=>`<option value="${g.id}" ${g.id===gid?'selected':''}>${esc(g.name)}</option>`).join('')}${sortedMasters().length?`<optgroup label="Straight in a master section">${sortedMasters().map(g=>`<option value="${g.id}" ${g.id===gid?'selected':''}>${esc(g.name)}</option>`).join('')}</optgroup>`:''}</select></label>
     ${iconPickerHtml(icon)}
     <div class="row" style="margin-top:16px;justify-content:space-between">
       ${isNew?'<span></span>':'<button class="btn danger" id="l-del">Delete list</button>'}
@@ -3628,7 +3650,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v123';
+const APP_BUILD = 'nuclear-paperless-v124';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
