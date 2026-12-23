@@ -796,7 +796,9 @@ function itemText(it){
   return out.join('\n');
 }
 function listText(c){
-  const open = c==='unfiled' ? nyfFor(S.date||today()) : inC(c,false), done = c==='unfiled' ? nyfFor(S.date||today(), true) : inC(c,true), out = open.map(itemText);
+  const open = c==='unfiled' ? nyfFor(S.date||today()) : inC(c,false), done = c==='unfiled' ? nyfFor(S.date||today(), true) : inC(c,true), secs = secsOf(listOf(c));
+  const out = (secs.length ? inLsec(c,'') : open).map(itemText);
+  for (const x of secs){ const its = inLsec(c,x.id); if (its.length) out.push('', x.name.toUpperCase(), ...its.map(itemText)); }
   if (done.length) out.push('', `Done (${done.length})`, ...done.map(itemText));
   return out.join('\n').replace(/^\n+/,'');
 }
@@ -1042,6 +1044,7 @@ function emailFor(k){
     const day = p.type==='day' ? ` · ${fmtDay(p.date)}` : '';
     const nm = p.type==='day' ? (SECTIONS.find(x=>x.key===p.sec)?.name || p.sec) : containerName(c);
     return [nm + day, listText(c) || 'Nothing here yet.', p.type==='person' ? S.lists.get(p.id)?.email : null]; }
+  if (kind==='lsec'){ const l = S.lists.get(rest[0]), x = secsOf(l).find(o=>o.id===rest[1]); return x ? [`${l.name}: ${x.name}`, inLsec('list:'+l.id, x.id).map(itemText).join('\n') || 'Nothing here yet.'] : null; }
   if (kind==='plp'){ const [pk, ...cc] = rest, c = cc.join(':'), its = planGroups(c)[pk] || [], name = PLAN_PARTS.find(x=>x[0]===pk)?.[1] || '';
     return [`${name} · ${fmtDay(parseC(c).date)}`, its.map(itemText).join('\n') || 'Nothing planned.']; }
   if (kind==='pp'){ const x = S.lists.get(rest[0]); return x ? [`${x.name}: open items`, personText(x), x.email] : null; }
@@ -1052,6 +1055,47 @@ function emailFor(k){
     return [`${g.name} · ${fmtDay(d)}`, rows.join('\n') || 'Nothing open.']; }
   return null;
 }
+/* Sections inside a list (Jason, update 120), e.g. months in Season tasks: capital headings like the rest of the app.
+   The list keeps its sections (l.secs, in order) and each activity remembers its own (it.lsec). An activity with no section,
+   or whose section was removed, shows at the top of the list. */
+const listOf = c => c.startsWith('list:') ? S.lists.get(c.slice(5)) : null;
+const secsOf = l => (l && !l.mirror && l.secs) || [];
+const lsecOf = it => secsOf(listOf(it.container)).some(x=>x.id===it.lsec) ? it.lsec : '';
+const inLsec = (c, sid) => inC(c,false).filter(i=>lsecOf(i)===sid);
+const addExtra = (c, part) => !part ? {} : c.startsWith('list:') ? {lsec:part} : {part};
+function listBlock(c){
+  const l = listOf(c), secs = secsOf(l), done = inC(c,true), sd = S.showDone.has(c);
+  const rows = sid => `<ul class="items" data-c="${c}" data-lsec="${sid}">${inLsec(c,sid).map(itemHtml).join('')}</ul>
+      <label class="add">${ic('plus')}<input data-addfor="${c}${sid?'#'+sid:''}" placeholder="Add activity" enterkeyhint="done" autocomplete="off"></label>`;
+  return rows('') + secs.map(x => { const k = `lsec:${l.id}:${x.id}`, shut = S.collapsed.has(k), n = inLsec(c,x.id).filter(i=>!i.divider).length;
+      return `<div class="gsub"><div class="sub-head" data-act="collapse" data-c="${k}">${esc(x.name)}<span class="n">${n||''}</span>${mb(k)}<button class="iconbtn" style="width:24px;height:24px" data-act="lsecedit" data-id="${l.id}" data-s="${x.id}" aria-label="Options for ${esc(x.name)}">${ic('dots')}</button>${ic(shut?'chevr':'chev')}</div>${shut?'':rows(x.id)}</div>`; }).join('')
+    + `<button class="add addproj" data-act="lsecadd" data-id="${l.id}">${ic('plus')}<span>Add a section</span></button>`
+    + (done.length ? `<button class="done-toggle" data-act="showdone" data-c="${c}">${ic(sd?'chev':'chevr')} Done (${done.length})</button>${sd?`<ul class="items done-list">${done.map(itemHtml).join('')}</ul>`:''}` : '');
+}
+function editListSec(l, x){
+  const isNew = !x;
+  const sc = sheet(`<h2>${isNew?'Add a section':'Edit section'}</h2>
+    <label class="field"><span>Name</span><input id="ls-name" value="${esc(x?x.name:'')}" placeholder="e.g. January" autocomplete="off" enterkeyhint="done"></label>
+    ${isNew?'<p class="note">To add several at once, put commas between them: January, February, March</p>':'<div class="row" style="gap:8px"><button class="btn sec" id="ls-up">Move up</button><button class="btn sec" id="ls-down">Move down</button></div>'}
+    <div class="row" style="margin-top:16px;justify-content:space-between">${isNew?'<span></span>':'<button class="btn danger" id="ls-del">Remove</button>'}
+      <div class="row"><button class="btn sec" id="ls-cancel">Cancel</button><button class="btn" id="ls-save">${isNew?'Add':'Save'}</button></div></div>`);
+  const put = async secs => { l.secs = secs; await saveList(l); render(); };
+  sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
+  sc.querySelector('#ls-cancel').onclick = () => sc.remove();
+  sc.querySelector('#ls-save').onclick = async () => {
+    const v = sc.querySelector('#ls-name').value.trim(); if (!v) return;
+    l = S.lists.get(l.id); sc.remove();
+    await put(isNew ? [...secsOf(l), ...v.split(',').map(t=>t.trim()).filter(Boolean).map(name=>({id:uid(), name}))] : secsOf(l).map(o=>o.id===x.id ? {...o, name:v} : o)); };
+  if (!isNew){
+    const move = by => async () => { l = S.lists.get(l.id); const a = [...secsOf(l)], k = a.findIndex(o=>o.id===x.id), j = k+by; if (k<0 || j<0 || j>=a.length) return; [a[k], a[j]] = [a[j], a[k]]; await put(a); };
+    sc.querySelector('#ls-up').onclick = move(-1); sc.querySelector('#ls-down').onclick = move(1);
+    sc.querySelector('#ls-del').onclick = async () => { l = S.lists.get(l.id); const n = inLsec('list:'+l.id, x.id).length, k = secsOf(l).findIndex(o=>o.id===x.id); sc.remove();
+      await put(secsOf(l).filter(o=>o.id!==x.id)); // its activities stay, at the top of the list
+      toast(n ? `Removed ${x.name}; its ${n} activit${n>1?'ies are':'y is'} at the top of the list` : `Removed ${x.name}`, async()=>{ l = S.lists.get(l.id); const a = [...secsOf(l)]; a.splice(k,0,x); await put(a); }); };
+  }
+  enterSaves(sc, '#ls-name', '#ls-save');
+  if (isNew) setTimeout(()=>sc.querySelector('#ls-name').focus(),50);
+}
 function renderSection(c, name, icon, extra){
   const act = c==='unfiled' ? nyfFor(S.date||today()) : inC(c,false), done = c==='unfiled' ? nyfFor(S.date||today(), true) : inC(c,true), col = isCollapsed(c);
   let out = `<section class="section" style="--sc:${secColor(c)}">
@@ -1060,7 +1104,7 @@ function renderSection(c, name, icon, extra){
       <span class="n">${act.filter(i=>!i.divider).length}${done.length?` · ${done.length} done`:''}</span>
       ${extra||''}${mb('c:'+c)}${ic(col?'chevr':'chev')}
     </div>`;
-  if (!col) out += isPlanC(c) ? planParts(c) : itemsBlock(c);
+  if (!col) out += isPlanC(c) ? planParts(c) : listOf(c) && !listOf(c).mirror ? listBlock(c) : itemsBlock(c);
   return out + '</section>';
 }
 
@@ -1343,7 +1387,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 119)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 120)</p>
   </main>`;
 }
 
@@ -1387,7 +1431,7 @@ $app.addEventListener('click', async e => {
   else if (a==='pickdate'){ pickDate(); }
   else if (a==='search'){ S.view='search'; render(); setTimeout(()=>document.getElementById('q')?.focus(),30); }
   else if (a==='goitem'){ const it = S.items.get(el.dataset.id); if (!it) return; const pc = parseC(it.container);
-    if (pc.type==='list'){ S.listId = pc.id; S.view='list'; } else if (pc.type==='other' && WIDE.matches){ S.collapsed.add('ppo:'+pc.id); S.view='other'; } else { S.date = pc.date || today(); S.view='day'; syncWeek(); }
+    if (pc.type==='list'){ S.listId = pc.id; S.view='list'; S.collapsed.delete(`lsec:${pc.id}:${it.lsec}`); } else if (pc.type==='other' && WIDE.matches){ S.collapsed.add('ppo:'+pc.id); S.view='other'; } else { S.date = pc.date || today(); S.view='day'; syncWeek(); }
     render(); setTimeout(()=>{ const li = document.querySelector(`.item[data-id="${it.id}"]`); if (li){ li.scrollIntoView({block:'center'}); li.classList.add('flash'); } else openItem(it); }, 30); }
   else if (a==='qs' && el.dataset.to==='more'){ openMover([S.items.get(el.dataset.id)]); }
   else if (a==='qs'){ const it = S.items.get(el.dataset.id); if (!it) return; const to = el.dataset.to, prev = it.container;
@@ -1399,6 +1443,8 @@ $app.addEventListener('click', async e => {
   else if (a==='export'){ exportBackup(); }
   else if (a==='restore'){ importBackup(); }
   else if (a==='paperless'){ importPaperless(); }
+  else if (a==='lsecadd'){ const l = S.lists.get(el.dataset.id); if (l) editListSec(l, null); }
+  else if (a==='lsecedit'){ const l = S.lists.get(el.dataset.id), x = secsOf(l).find(o=>o.id===el.dataset.s); if (x) editListSec(l, x); }
   else if (a==='otheradd'){ editOther(null); }
   else if (a==='otheredit'){ const x = S.lists.get(el.dataset.id); if (x) editOther(x); }
   else if (a==='mtgadd'){ const x = S.lists.get(el.dataset.id); if (x) editMeeting(x, null); }
@@ -1465,7 +1511,7 @@ $app.addEventListener('touchcancel', () => { if (stripSw){ stripSw.tr.style.tran
 $app.addEventListener('focusout', async e => {
   const inp = e.target.closest && e.target.closest('[data-addfor]'); if (!inp || !IS_PHONE) return;
   const v = inp.value.trim(); if (!v || !inp.isConnected) return;
-  inp.value=''; const [ac, ap] = inp.dataset.addfor.split('#'); await addItem(ac, v, ap ? {part:ap} : {}); render();
+  inp.value=''; const [ac, ap] = inp.dataset.addfor.split('#'); await addItem(ac, v, addExtra(ac, ap)); render();
 });
 $app.addEventListener('keydown', async e => {
   if (e.target.id==='pp-new' && e.key==='Enter' && !e.isComposing){ e.preventDefault(); document.querySelector('[data-act="ppadd"]')?.click(); return; }
@@ -1473,7 +1519,7 @@ $app.addEventListener('keydown', async e => {
   if (inp && e.key==='Enter' && !e.isComposing){
     e.preventDefault();
     const v = inp.value.trim(); if (!v) return;
-    inp.value=''; const [ac, ap] = inp.dataset.addfor.split('#'); await addItem(ac, v, ap ? {part:ap} : {}); render();
+    inp.value=''; const [ac, ap] = inp.dataset.addfor.split('#'); await addItem(ac, v, addExtra(ac, ap)); render();
   }
 });
 
@@ -1630,6 +1676,7 @@ function headDrop(k){
   if (p[0]==='day' || p[0]==='sec' || p[0]==='mtg' || p[0]==='list' || p[0]==='other' || k==='unfiled') return {c:k};
   if (k==='ppo:other') return null; // the Other heading: pick a person inside it
   if (p[0]==='ppo' && S.lists.get(p[1])?.kind==='other') return {c:otherC(p[1])};
+  if (p[0]==='lsec') return {c:'list:'+p[1], lsec:p[2]};
   if (p[0]==='person') return {c:k};
   if (p[0]==='plp') return {c:dayC(d,'plan'), part:p[1]};
   if (p[0]==='plpo') return {c:dayC(p[2]||d,'plan'), part:p[1]};
@@ -1683,9 +1730,9 @@ async function endDrag(e){
       if (d.copy){ const c = await copyItem(it, to, to==='unfiled' ? d.toDay : null); render(); toast(`Copied to ${to==='unfiled' ? 'Not Yet Filed' : containerName(to)}`, async()=>{ await softDelete(c); render(); }); }
       else { if (to==='unfiled') it.forDay = d.toDay; await moveItem(it, to, inC(to,false).length); render(); toast(`Moved to ${to==='unfiled' ? 'Not Yet Filed' : containerName(to)}`, async()=>{ delete it.forDay; await moveItem(it, prev, null); render(); }); }
       return; } }
-  if (d.toC){ const it = S.items.get(d.id), prev = it.container, prevPart = it.part, {c, part} = d.toC;
-    if (part) it.part = part; await moveItem(it, c, 0); render();
-    toast(`Moved to ${containerName(c)}`, async()=>{ it.part = prevPart; await moveItem(it, prev, null); render(); }); return; }
+  if (d.toC){ const it = S.items.get(d.id), prev = it.container, prevPart = it.part, prevSec = it.lsec, {c, part, lsec} = d.toC;
+    if (part) it.part = part; if (lsec) it.lsec = lsec; await moveItem(it, c, 0); render();
+    toast(`Moved to ${lsec ? secsOf(listOf(c)).find(x=>x.id===lsec)?.name : containerName(c)}`, async()=>{ it.part = prevPart; it.lsec = prevSec; await moveItem(it, prev, null); render(); }); return; }
   if (d.toList){ const it = S.items.get(d.id), prev = it.container, l = S.lists.get(d.toList);
     if (l && !l.mirror && prev !== 'list:'+l.id){
       if (d.copy){ const c = await copyItem(it, 'list:'+l.id); render(); toast(`Copied to ${l.name}`, async()=>{ await softDelete(c); render(); }); return; }
@@ -1705,6 +1752,9 @@ async function endDrag(e){
         const pin = !isAllDay(x) && !parseTime(x.title) && part && x.part!==part;
         if (x.order!==k || x===it || pin){ x.order = k; if (pin || x===it) x.part = part; await saveItem(x); } }
       if (fromC !== c){ const left = inC(fromC,false); for (let k=0;k<left.length;k++) if (left[k].order!==k){ left[k].order = k; await saveItem(left[k]); } } }
+    else if (ul.dataset.lsec!=null){ // a list with sections: goes in this section, just before the activity below the gap
+      const rs = rows(ul), nx = rs[rs.indexOf(d.ph)+1], c = ul.dataset.c, all = inC(c,false).filter(i=>i.id!==it.id);
+      it.lsec = ul.dataset.lsec; await moveItem(it, c, nx ? all.findIndex(i=>i.id===nx.dataset.id) : all.length); }
     else await moveItem(it, ul.dataset.c, rows(ul).indexOf(d.ph));
   }
   render();
@@ -1750,8 +1800,9 @@ function openMover(its, copy){
   const listsHtml = () => {
     const ql = q.trim().toLowerCase(), ok = l => !ql || l.name.toLowerCase().includes(ql);
     // Every list, in the same order as the Lists page: master section › section › list (Jason, update 117)
-    const lsOf = gid => sortedLists().filter(l => l.groupId===gid && !l.mirror && ok(l) && !froms.every(f=>f.type==='list' && f.id===l.id));
-    const grp = (g, inner) => { const ls = lsOf(g.id); return ls.length ? `<div class="wk-wk ${inner?'wk-in':''}">${esc(g.name)}</div><div class="wk-grid ${inner?'wk-in':''}">${ls.map(l=>`<button data-list="${l.id}">${esc(l.name)}</button>`).join('')}</div>` : ''; };
+    const lsOf = gid => sortedLists().filter(l => l.groupId===gid && !l.mirror && ok(l) && (secsOf(l).length || !froms.every(f=>f.type==='list' && f.id===l.id)));
+    const secBtns = (ls, inner) => ls.filter(l=>secsOf(l).length).map(l=>`<div class="wk-wk ${inner?'wk-in':''}">${esc(l.name)}: sections</div><div class="wk-grid ${inner?'wk-in':''}">${secsOf(l).map(x=>`<button data-list="${l.id}" data-lsec="${x.id}">${esc(x.name)}</button>`).join('')}</div>`).join('');
+    const grp = (g, inner) => { const ls = lsOf(g.id); return ls.length ? `<div class="wk-wk ${inner?'wk-in':''}">${esc(g.name)}</div><div class="wk-grid ${inner?'wk-in':''}">${ls.map(l=>`<button data-list="${l.id}">${esc(l.name)}</button>`).join('')}</div>${secBtns(ls, inner)}` : ''; };
     let out = topLevel().map(x => { if (x.kind!=='master') return grp(x, false);
       const inner = sortedGroups().filter(g=>g.masterId===x.id).map(g=>grp(g, true)).join('');
       return inner ? `<div class="wk-mst">${esc(x.name)}</div>${inner}` : ''; }).join('');
@@ -1773,19 +1824,19 @@ function openMover(its, copy){
   };
   paint();
   const close = () => sc.remove(), opened = Date.now();
-  const finish = async (dest, where, forDay, calMoved) => {
+  const finish = async (dest, where, forDay, calMoved, lsec) => {
     const D = typeof dest==='function' ? dest : () => dest; // one place for all, or each its own (same section)
-    const todo = its.filter(i => i.container!==D(i)); if (!todo.length) return toast('It is already there');
+    const todo = its.filter(i => i.container!==D(i) || (lsec!=null && lsecOf(i)!==lsec)); if (!todo.length) return toast('It is already there');
     close();
-    if (copy){ const made = []; for (const i of todo) made.push(await copyItem(i, D(i), forDay)); selEnd(); render();
+    if (copy){ const made = []; for (const i of todo){ const m = await copyItem(i, D(i), forDay); if (lsec){ m.lsec = lsec; await saveItem(m); } made.push(m); } selEnd(); render();
       return toast(`Copied to ${where}`, async()=>{ for (const c of made) await softDelete(c); render(); }); }
-    const prev = todo.map(i=>({i, c:i.container, k:inC(i.container,false).findIndex(x=>x.id===i.id), e:i.userEdited, f:i.forDay}));
+    const prev = todo.map(i=>({i, c:i.container, k:inC(i.container,false).findIndex(x=>x.id===i.id), e:i.userEdited, f:i.forDay, s:i.lsec}));
     const ks = new Map();
-    for (const i of todo){ if (i.calKey && calMoved) i.userEdited = true; if (forDay) i.forDay = forDay; else delete i.forDay;
+    for (const i of todo){ if (i.calKey && calMoved) i.userEdited = true; if (forDay) i.forDay = forDay; else delete i.forDay; if (lsec!=null) i.lsec = lsec;
       const to = D(i); if (!ks.has(to)) ks.set(to, inC(to,false).length);
       await moveItem(i, to, todo.length>1 ? ks.get(to) : null); ks.set(to, ks.get(to)+1); await saveItem(i); }
     selEnd(); render();
-    toast(`Moved ${todo.length>1 ? todo.length+' ' : ''}to ${where}`, async () => { for (const p of prev){ p.i.userEdited = p.e; if (p.f) p.i.forDay = p.f; else delete p.i.forDay; await moveItem(p.i, p.c, Math.max(0,p.k)); await saveItem(p.i); } render(); });
+    toast(`Moved ${todo.length>1 ? todo.length+' ' : ''}to ${where}`, async () => { for (const p of prev){ p.i.userEdited = p.e; p.i.lsec = p.s; if (p.f) p.i.forDay = p.f; else delete p.i.forDay; await moveItem(p.i, p.c, Math.max(0,p.k)); await saveItem(p.i); } render(); });
   };
   sc.addEventListener('click', async e => {
     if (Date.now() - opened < 400) return; // the tap that ended the hold
@@ -1800,7 +1851,7 @@ function openMover(its, copy){
     // A project lives on whatever day it is currently on, so tapping it moves the activity straight in.
     const pb = e.target.closest('[data-proj]'); if (pb){ const ds = projInfo(pb.dataset.proj); if (ds) await finish('sec:'+ds.id, ds.name, null, true); return; }
     const ppb = e.target.closest('[data-pp]'); if (ppb){ await finish(ppb.dataset.pp, containerName(ppb.dataset.pp), null, true); return; }
-    const lb = e.target.closest('[data-list]'); if (lb){ const l = S.lists.get(lb.dataset.list); if (l) await finish('list:'+l.id, l.name, null, true); }
+    const lb = e.target.closest('[data-list]'); if (lb){ const l = S.lists.get(lb.dataset.list); const x = secsOf(l).find(o=>o.id===lb.dataset.lsec); if (l) await finish('list:'+l.id, x ? `${l.name}, ${x.name}` : l.name, null, true, x ? x.id : ''); }
   });
 }
 
@@ -3537,7 +3588,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v119';
+const APP_BUILD = 'nuclear-paperless-v120';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
