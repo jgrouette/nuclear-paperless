@@ -350,6 +350,8 @@ body.listsmode .nav-sec[data-group] .nav-item:not(.on):hover{background:rgba(30,
 body.listsmode .nav-sec.mst-direct{padding-top:6px}
 .pl-ms{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}.pl-ms button{display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:8px;background:var(--hd,#1e3a8a);color:#fff;font-weight:700;font-size:16px;text-align:left}.pl-ms svg.i{color:#fff}
 .wk-grid button:disabled{opacity:.5}
+.selbar.lselbar{gap:6px;padding:8px}.selbar.lselbar b{font-size:14px;white-space:nowrap}.selbar.lselbar .btn{padding:7px 9px}
+.pastepill{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.listtools .iconbtn{color:#fff;flex:none}
 .ghost .n.into{color:#c2410c!important;font-weight:700;font-size:14px}
 body.listsmode .mst-h.drop-on{background:#fff!important;outline:3px solid #f97316;outline-offset:-3px}
 body.listsmode .mst-h.drop-on :is(.t,.n,svg){color:#1e3a8a!important}
@@ -1155,13 +1157,47 @@ const selecting = it => !it.done && (S.selC===it.container || (S.selC===DAYSEL &
 // Select on the Lists page (Jason, update 123): tick whole lists and move them to another section together
 const LISTSEL = 'listspage';
 function listsBar(){
-  if (S.selC !== LISTSEL) return `<div class="row listtools"><button class="pill" data-act="selstart" data-c="${LISTSEL}">Select</button></div>`;
-  return `<div class="selbar"><b style="flex:1">${S.sel.size} selected</b><button class="btn" data-act="lselmove" ${S.sel.size?'':'disabled'}>Move to…</button><button class="btn sec" data-act="selend">Done</button></div>`;
+  const cp = copiedList();
+  if (S.selC !== LISTSEL) return `<div class="row listtools">${cp?`<button class="pill pastepill" data-act="listpaste">Paste “${esc(cp.name)}”</button><button class="iconbtn" data-act="listpasteoff" aria-label="Forget the copied list">${ic('x')}</button>`:''}<span style="flex:1"></span><button class="pill" data-act="selstart" data-c="${LISTSEL}">Select</button></div>`;
+  return `<div class="selbar lselbar"><b style="flex:1">${S.sel.size} selected</b><button class="btn" data-act="lselmove" ${S.sel.size?'':'disabled'}>Move to…</button><button class="btn sec" data-act="lselcopy" ${S.sel.size===1?'':'disabled'}>Copy</button><button class="btn sec" data-act="selend">Done</button></div>`;
+}
+/* Copy and paste a list (Jason, update 128): Copy remembers the list on this device and puts its text on the clipboard for other apps;
+   Paste on the Lists page makes a separate new list with everything in it. */
+function copiedList(){ let id = null; try { id = localStorage.getItem('np-copied-list'); } catch {} const l = id && S.lists.get(id); return l && !l.deleted && !l.kind ? l : null; }
+function setCopied(id){ try { id ? localStorage.setItem('np-copied-list', id) : localStorage.removeItem('np-copied-list'); } catch {} }
+function copyList(l){
+  setCopied(l.id); try { navigator.clipboard?.writeText(`${l.name}\n\n${mailPlain(listText('list:'+l.id))}`)?.catch(()=>{}); } catch {}
+  if (S.selC===LISTSEL) selEnd(); render(); toast(`Copied “${l.name}”`, pasteList, 'Paste');
+}
+function pasteList(){
+  const l = copiedList(); if (!l) return toast('Copy a list first');
+  document.querySelector('.toast')?.remove();
+  const all = live().filter(i=>i.container==='list:'+l.id), done = all.filter(i=>i.done).length;
+  const sc = sheet(`<h2>Paste list</h2><label class="field"><span>Name of the new list</span><input id="pa-name" value="${esc(l.name)} copy" autocomplete="off" enterkeyhint="done"></label>
+    ${done ? `<label class="row" style="gap:10px;margin:4px 0 8px;flex-wrap:nowrap"><input type="checkbox" id="pa-fresh" style="width:auto"><span>Untick the ${done} finished activit${done>1?'ies':'y'}, to start fresh</span></label>` : ''}
+    <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn sec" id="pa-cancel">Cancel</button><button class="btn" id="pa-next">Choose where</button></div>`);
+  sc.addEventListener('click', e => { if (e.target===sc || e.target.closest('#pa-cancel')) sc.remove(); });
+  sc.querySelector('#pa-next').onclick = () => { const name = sc.querySelector('#pa-name').value.trim(); if (!name) return;
+    const fresh = !!sc.querySelector('#pa-fresh')?.checked; sc.remove(); pickPlace([{name}], null, g => makeListCopy(l, name, fresh, g)); };
+  enterSaves(sc, '#pa-name', '#pa-next'); setTimeout(()=>sc.querySelector('#pa-name').select(), 50);
+}
+async function makeListCopy(l, name, fresh, g){
+  const ids = new Map(secsOf(l).map(x=>[x.id, uid()])), t = Date.now();
+  const nl = {id:uid(), name, icon:l.icon, groupId:g.id, createdAt:t, order:sortedLists().filter(x=>x.groupId===g.id).reduce((n,x)=>Math.max(n,(x.order||0)+1), 0), ...(ids.size ? {secs:secsOf(l).map(x=>({id:ids.get(x.id), name:x.name}))} : {})};
+  const its = live().filter(i=>i.container==='list:'+l.id).sort((a,b)=>a.order-b.order), made = [];
+  for (const i of its){
+    const photos = []; for (const id of i.photos||[]){ const ph = await DB.get('photos', id); if (ph){ const nid = uid(); await DB.put('photos', {id:nid, blob:ph.blob}); photos.push(nid); } else photos.push(id); } // its own photos, so changing one list never touches the other
+    const keep = i.done && !fresh, sid = ids.get(i.lsec);
+    made.push({id:uid(), container:'list:'+nl.id, title:i.title, notes:i.notes||'', photos, links:(i.links||[]).map(x=>({...x})), order:i.order, done:keep, doneAt:keep ? i.doneAt : null, createdAt:t, ...(i.divider?{divider:true}:{}), ...(sid?{lsec:sid}:{})});
+  }
+  await saveList(nl); for (const c of made) await saveItem(c);
+  setCopied(null); S.listId = nl.id; S.view = 'list'; render(); window.scrollTo(0,0);
+  toast(`Pasted “${name}” into ${g.name}`, async()=>{ for (const c of made) await softDelete(c); nl.deleted = true; await saveList(nl); setCopied(l.id); S.view = 'lists'; render(); });
 }
 function moveLists(){ const ls = sortedLists().filter(l=>S.sel.has(l.id)); if (ls.length) pickPlace(ls); }
 // Where should these lists go? First the master section, then the section under it (Jason, update 125).
 // Used by Select › Move to… and when a list is dropped on a master section (which skips the first step).
-function pickPlace(ls, startId){
+function pickPlace(ls, startId, onPick){ // onPick: something else to do with the chosen place (pasting a list)
   let mid = startId || null; const opened = Date.now();
   const sc = sheet('<div id="pl-body"></div>'), body = sc.querySelector('#pl-body');
   const label = `<p class="wk-title">${ls.length===1 ? esc(ls[0].name) : `${ls.length} lists`}</p>`;
@@ -1174,12 +1210,12 @@ function pickPlace(ls, startId){
       body.innerHTML = `<h2>Which section?</h2>${label}<div class="wk-mst">${esc(x.name)}</div>
         <div class="wk-grid">${gs.map(btn).join('')}${btn({id:x.id, name:'No section'})}<button data-new>+ New section</button></div>${foot(true)}`; }
     else { const ms = sortedMasters(), own = sortedGroups().filter(g=>!groupMaster(g));
-      body.innerHTML = `<h2>${ms.length?'Which master section?':'Move to'}</h2>${label}
+      body.innerHTML = `<h2>${ms.length?'Which master section?':onPick?'Which section?':'Move to'}</h2>${label}
         ${ms.length ? `<div class="pl-ms">${ms.map(g=>`<button data-m="${g.id}"><span>${esc(g.name)}</span>${ic('chevr')}</button>`).join('')}</div>` : ''}
         ${own.length ? `<div class="wk-wk">Sections not in a master section</div><div class="wk-grid">${own.map(btn).join('')}</div>` : ''}${foot(false)}`; }
   };
   const go = async g => {
-    sc.remove(); const todo = ls.filter(l=>l.groupId!==g.id), prev = todo.map(l=>[l, l.groupId, l.order]);
+    sc.remove(); if (onPick) return onPick(g); const todo = ls.filter(l=>l.groupId!==g.id), prev = todo.map(l=>[l, l.groupId, l.order]);
     let k = sortedLists().filter(l=>l.groupId===g.id).reduce((t,l)=>Math.max(t,(l.order||0)+1), 0);
     for (const l of todo){ l.groupId = g.id; l.order = k++; await saveList(l); }
     const top = g.kind==='group' && groupMaster(g);
@@ -1475,7 +1511,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 127)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 128)</p>
   </main>`;
 }
 
@@ -1532,6 +1568,9 @@ $app.addEventListener('click', async e => {
   else if (a==='restore'){ importBackup(); }
   else if (a==='paperless'){ importPaperless(); }
   else if (a==='lselmove'){ moveLists(); }
+  else if (a==='lselcopy'){ const l = S.lists.get([...S.sel][0]); if (l) copyList(l); }
+  else if (a==='listpaste'){ pasteList(); }
+  else if (a==='listpasteoff'){ setCopied(null); render(); }
   else if (a==='listadd'){ const l = S.lists.get(el.dataset.id); if (l) addToList(l); }
   else if (a==='lsecadd'){ const l = S.lists.get(el.dataset.id); if (l) editListSec(l, null); }
   else if (a==='lsecedit'){ const l = S.lists.get(el.dataset.id), x = secsOf(l).find(o=>o.id===el.dataset.s); if (x) editListSec(l, x); }
@@ -2291,12 +2330,14 @@ function editList(l, groupId){
     <label class="field"><span>Name</span><input id="l-name" value="${esc(l?l.name:'')}" placeholder="e.g. Groceries"></label>
     <label class="field"><span>Section</span><select id="l-group">${(o => sortedMasters().map(x=>`<optgroup label="${esc(x.name)}">${sortedGroups().filter(g=>g.masterId===x.id).map(o).join('')}${o({id:x.id, name:`${x.name} (no section)`})}</optgroup>`).join('') + sortedGroups().filter(g=>!groupMaster(g)).map(o).join(''))(g=>`<option value="${g.id}" ${g.id===gid?'selected':''}>${esc(g.name)}</option>`)}</select></label>
     ${iconPickerHtml(icon)}
+    ${isNew?'':'<button class="btn sec" id="l-copy" style="width:100%;margin-top:12px">Copy this list</button>'}
     <div class="row" style="margin-top:16px;justify-content:space-between">
       ${isNew?'<span></span>':'<button class="btn danger" id="l-del">Delete list</button>'}
       <div class="row"><button class="btn sec" id="l-cancel">Cancel</button><button class="btn" id="l-save">Save</button></div></div>`);
   wireIconPicker(sc, () => icon, v => { icon = v; });
   sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
   sc.querySelector('#l-cancel').onclick = () => sc.remove();
+  if (!isNew) sc.querySelector('#l-copy').onclick = () => { sc.remove(); copyList(l); };
   if (!isNew) sc.querySelector('#l-del').onclick = async () => {
     l.deleted = true; await saveList(l); sc.remove(); S.view='lists'; render();
     toast(`Deleted "${l.name}"`, async()=>{ l.deleted = false; await saveList(l); render(); }); };
@@ -2497,9 +2538,9 @@ applyTheme();
 
 /* ---------- Toast ---------- */
 let toastTimer;
-function toast(msg, undo){
+function toast(msg, undo, label='Undo'){
   document.querySelector('.toast')?.remove(); clearTimeout(toastTimer);
-  const t = h(`<div class="toast"><span>${esc(msg)}</span>${undo?'<button>Undo</button>':''}</div>`);
+  const t = h(`<div class="toast"><span>${esc(msg)}</span>${undo?`<button>${esc(label)}</button>`:''}</div>`);
   if (undo) t.querySelector('button').onclick = () => { t.remove(); undo(); };
   document.body.appendChild(t); toastTimer = setTimeout(()=>t.remove(), 4000);
 }
@@ -3700,7 +3741,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v127';
+const APP_BUILD = 'nuclear-paperless-v128';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();

@@ -7,6 +7,7 @@ A personal daily planner and checklist app that works offline and installs on yo
 - Press and hold an activity, then let go, to move it to any day this week or next (right-click on a computer)
 - Lists page: sections group your lists, and master sections group your sections (like People). Drag lists, sections and master sections up or down to reorder them. Drop a list on a master section's heading and pick the section under it, or drop it right on a section. Select ticks several lists to move them to another section together.
 - Sections inside a list: open a list and tap "+ Section" at the top (e.g. January, February in a seasonal list). "+ Activity" beside it adds an activity to the section you pick; activities in no section sit at the bottom. Tap a heading to fold it; drag a heading to reorder sections; its three dots rename or remove it. Drag activities between sections, or use Select, Move to…, List
+- Copy and paste a list: Copy this list (three dots inside a list, or Select on the Lists page), then Paste at the top of the Lists page. The new list is separate and keeps the sections, notes, photos and links; the text also goes on the clipboard for other apps
 - Reminders: two quick dings 2 minutes before each timed Day Plan activity, even with the app closed (Settings › Reminders)
 - Checked-off items drop into a Done section and stay saved
 - Every activity can have details underneath: notes, photos and links
