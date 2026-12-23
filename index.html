@@ -323,7 +323,7 @@ body.listsmode .content main .section > .sec-head{background:#fff!important;colo
 body.listsmode .content main .section > .sec-head *{color:#1e3a8a!important}
 body.listsmode .content .pill{background:#fff!important;color:#1e3a8a!important}
 
-/* Master sections on the Lists page (update 118): a navy heading bar like People, holding list sections */
+/* Master sections on the Lists page (update 119): a navy heading bar like People, holding list sections */
 .nav-master{border:1px solid var(--line);border-radius:var(--radius);margin:10px 0;overflow:hidden;background:var(--card)}
 .mst-h{display:flex;align-items:center;gap:10px;background:var(--hd,#1e3a8a);color:#fff;min-height:44px;padding:0 10px 0 14px;cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .mst-h .t{flex:1;font-weight:700;font-size:16px;color:#fff}.mst-h .n{color:#fff;opacity:.85;font-size:13px}
@@ -334,9 +334,12 @@ body.listsmode .nav-master{background:rgba(255,255,255,.07);border-color:rgba(25
 body.listsmode .mst-h{background:#15296a}
 body.listsmode .mst-body > .mst-add,body.listsmode .mst-body > .mst-add .ic,body.listsmode .lst-adds .nav-item{color:#fff!important}
 
-/* Move sheet, List tab (update 118): master section › section › list */
+/* Move sheet, List tab (update 119): master section › section › list */
 .wk-mst{margin:16px 0 4px;padding:8px 12px;border-radius:6px;background:var(--hd,#1e3a8a);color:#fff;font-weight:700;font-size:15px}
 .wk-wk.wk-in{margin-left:10px}.wk-grid.wk-in{margin-left:10px}
+
+/* Phone: Email, Select and Collapse all stay put under the dates while you scroll (Jason, update 119) */
+.daytools{position:sticky;top:calc(var(--safe-t) + 58px + var(--dsh, 85px));z-index:4;background:var(--bg);margin-left:-8px!important;margin-right:-8px!important;padding:4px 10px 8px}
 </style>
 </head>
 <body>
@@ -661,6 +664,7 @@ function render(){
     return best || {y:scrollY}; })();
   render.view = S.view+':'+S.date+':'+S.listId;
   $app.innerHTML = html;
+  { const ds = $app.querySelector('.daystrip'); if (ds) document.documentElement.style.setProperty('--dsh', ds.offsetHeight+'px'); }
   if (anchor){ if (anchor.c){ const e = $app.querySelector(`.${anchor.cls}[data-c="${CSS.escape(anchor.c)}"]`); if (e) window.scrollBy(0, e.getBoundingClientRect().top - anchor.t); } else window.scrollTo(0, anchor.y); }
   if (colPos.size || $app.querySelector('.colscroll')) fitHalves(colPos);
   for (const [c,v] of Object.entries(drafts)){ const el = $app.querySelector(`[data-addfor="${c}"]`); if (el) el.value = v; }
@@ -698,7 +702,7 @@ function renderDay(){
   const unfiled = nyfFor(d).length;
   const all = [...SECTIONS.map(x=>dayC(d,x.key)), ...daySections(d).map(x=>'sec:'+x.id), 'unfiled'].map(colKey);
   const allCol = all.every(k=>S.collapsed.has(k));
-  out += S.selC===DAYSEL ? selectBar(DAYSEL) : wide ? '' : `<div class="row" style="gap:6px;margin:2px 2px 10px;flex-wrap:nowrap">${isToday?'':`<button class="pill" data-act="today" style="padding-left:8px;display:inline-flex;align-items:center;gap:2px">${ic('left')}Today</button>`}<span style="flex:1"></span>${tools}</div>`;
+  out += S.selC===DAYSEL ? (wide ? selectBar(DAYSEL) : `<div class="daytools">${selectBar(DAYSEL)}</div>`) : wide ? '' : `<div class="row daytools" style="gap:6px;margin:2px 2px 10px;flex-wrap:nowrap">${isToday?'':`<button class="pill" data-act="today" style="padding-left:8px;display:inline-flex;align-items:center;gap:2px">${ic('left')}Today</button>`}<span style="flex:1"></span>${tools}</div>`;
   // Four columns on a wide screen: Day Plan | Work | Projects | Personal (one column on a phone, two in between)
   out += `<div class="cols"><div class="col">${renderSection(dayC(d,'plan'), 'Day Plan', 'sun')}</div>`;
   out += `<div class="col">${renderGroup(d, GROUPS[0])}</div><div class="col">${renderProjects(d)}</div>`;
@@ -1339,7 +1343,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 118)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 119)</p>
   </main>`;
 }
 
@@ -2190,7 +2194,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 118), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 119), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2948,7 +2952,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 118)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 119)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3451,7 +3455,7 @@ async function mergeGroups(){
     for (const l of [...S.lists.values()].filter(l=>!l.deleted && l.groupId===g.id)){ l.groupId = keep.id; l.order = sortedLists().filter(x=>x.groupId===keep.id).length; await saveList(l); }
     g.deleted = true; await saveList(g); n++;
   }
-  // Jason (update 118): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
+  // Jason (update 119): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
   for (const g of sortedGroups()) if (g.name==='My lists' && !g.syncNamed && sortedLists().some(l=>l.groupId===g.id && l.mirror)){ g.name = "Sync'd Lists"; g.syncNamed = true; await saveList(g); n++; }
   if (n) render();
 }
@@ -3533,7 +3537,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v118';
+const APP_BUILD = 'nuclear-paperless-v119';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
