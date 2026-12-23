@@ -342,6 +342,11 @@ body.listsmode .mst-body > .mst-add,body.listsmode .mst-body > .mst-add .ic,body
 .daytools{position:sticky;top:calc(var(--safe-t) + 58px + var(--dsh, 85px));z-index:4;background:var(--bg);margin-left:-8px!important;margin-right:-8px!important;padding:4px 10px 8px}
 /* Inside a list: Select stays put under the title while you scroll (Jason, update 122) */
 .listtools{position:sticky;top:calc(var(--hdr, calc(var(--safe-t) + 52px)) - 1px);z-index:4;background:var(--bg);justify-content:flex-end;gap:8px;margin:0 -2px;padding:4px 4px 8px}
+.lpane .listtools,.lpane .selbar{top:-14px}
+.nav-item .check.selbox{display:grid;place-items:center;flex:none;width:22px;height:22px;border:1.5px solid #a1a1aa;border-radius:4px}
+.nav-item .check.selbox.on{background:var(--hd,#1e3a8a);border-color:var(--hd,#1e3a8a)}
+body.listsmode .nav-sec[data-group] .nav-item:not(.on):hover{background:rgba(30,58,138,.07)}
+.nav-item .check.selbox.on svg{color:#fff}
 </style>
 </head>
 <body>
@@ -640,6 +645,7 @@ function dayDefaults(){
 }
 function render(){
   let html = '';
+  if (S.selC===LISTSEL && S.view!=='lists' && !(S.view==='list' && WIDE.matches)) selEnd(); // leaving the Lists page ends Select
   if (S.view==='day'){ if (shownDate && shownDate!==S.date) dayDefaults(); shownDate = S.date; }
   if (S.view==='day') html = renderDay();
   else if ((S.view==='lists' || S.view==='list') && WIDE.matches) html = `<div class="lists2"><aside class="lpane">${navHtml(false, true)}</aside><div class="ldetail">${S.view==='list' ? renderList() : `<header class="top"><h1>Lists</h1></header><main><p class="note" style="text-align:center;margin-top:40px">Pick a list on the left. Drag lists, sections and master sections up or down to reorder them, or drag an activity onto a list.</p></main>`}</div></div>`;
@@ -665,13 +671,15 @@ function render(){
     for (const e of hd){ const t = e.getBoundingClientRect().top; if (t <= mid && (!best || t > best.t)) best = {c:e.dataset.c, cls:e.classList.contains('sec-head')?'sec-head':'sub-head', t}; }
     return best || {y:scrollY}; })();
   render.view = S.view+':'+S.date+':'+S.listId;
+  const lpTop = $app.querySelector('.lpane')?.scrollTop; // PC: the lists panel keeps its place
   $app.innerHTML = html;
+  if (lpTop){ const lp = $app.querySelector('.lpane'); if (lp) lp.scrollTop = lpTop; }
   { const ds = $app.querySelector('.daystrip'); if (ds) document.documentElement.style.setProperty('--dsh', ds.offsetHeight+'px'); }
   if (anchor){ if (anchor.c){ const e = $app.querySelector(`.${anchor.cls}[data-c="${CSS.escape(anchor.c)}"]`); if (e) window.scrollBy(0, e.getBoundingClientRect().top - anchor.t); } else window.scrollTo(0, anchor.y); }
   if (colPos.size || $app.querySelector('.colscroll')) fitHalves(colPos);
   for (const [c,v] of Object.entries(drafts)){ const el = $app.querySelector(`[data-addfor="${c}"]`); if (el) el.value = v; }
   if (keepFocus){ const el = $app.querySelector(`[data-addfor="${keepFocus}"]`); if (el) el.focus({preventScroll:true}); }
-  if (S.selC || S.view==='list'){ const hd = $app.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight+'px'); } // select bar sits just under the header
+  if (S.selC || S.view==='list' || S.view==='lists'){ const hd = $app.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight+'px'); } // select bar sits just under the header
   hydratePhotos($app);
   const accEl = document.getElementById('accounts'); if (accEl) renderAccountsInto(accEl);
 }
@@ -787,7 +795,7 @@ function fitHalves(pos){
     if (pos?.has(cs.dataset.k)) cs.scrollTop = pos.get(cs.dataset.k);
   }
 }
-addEventListener('resize', () => { const hd = S.view==='list' && $app.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight+'px'); });
+addEventListener('resize', () => { const hd = (S.view==='list' || S.view==='lists') && $app.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight+'px'); });
 addEventListener('resize', () => fitHalves(new Map([...document.querySelectorAll('.colscroll[data-k]')].map(x=>[x.dataset.k, x.scrollTop]))));
 /* ---------- Email a list or a day (Jason, update 93) ----------
    Opens your own mail app with a tidy copy ready to send; you pick who it goes to. Nothing is sent by the app. */
@@ -1122,6 +1130,31 @@ S.sel = new Set(); S.selC = null;
 const DAYSEL = 'dayview';
 function onDayPage(it){ if (it.container==='unfiled' || it.container.startsWith('person:') || it.container.startsWith('mtg:')) return true; if (it.container.startsWith('other:')) return !WIDE.matches; const p = parseC(it.container); return p.type==='sec' || (p.type==='day' && p.date===S.date); }
 const selecting = it => !it.done && (S.selC===it.container || (S.selC===DAYSEL && S.view==='day' && onDayPage(it)));
+// Select on the Lists page (Jason, update 123): tick whole lists and move them to another section together
+const LISTSEL = 'listspage';
+function listsBar(){
+  if (S.selC !== LISTSEL) return `<div class="row listtools"><button class="pill" data-act="selstart" data-c="${LISTSEL}">Select</button></div>`;
+  return `<div class="selbar"><b style="flex:1">${S.sel.size} selected</b><button class="btn" data-act="lselmove" ${S.sel.size?'':'disabled'}>Move to…</button><button class="btn sec" data-act="selend">Done</button></div>`;
+}
+function moveLists(){
+  const ls = sortedLists().filter(l=>S.sel.has(l.id)); if (!ls.length) return;
+  const btns = (gs, inner) => gs.length ? `<div class="wk-grid ${inner?'wk-in':''}">${gs.map(g=>`<button data-g="${g.id}">${esc(g.name)}</button>`).join('')}</div>` : '';
+  const own = sortedGroups().filter(g=>!groupMaster(g));
+  const sc = sheet(`<h2>Move to</h2><p class="wk-title">${ls.length===1 ? esc(ls[0].name) : `${ls.length} lists`}</p>
+    ${sortedMasters().map(x=>{ const gs = sortedGroups().filter(g=>g.masterId===x.id); return gs.length ? `<div class="wk-mst">${esc(x.name)}</div>${btns(gs, true)}` : ''; }).join('')}
+    ${own.length ? `<div class="wk-wk">Sections</div>${btns(own, false)}` : ''}
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sec" id="ml-cancel">Cancel</button></div>`);
+  sc.addEventListener('click', async e => {
+    if (e.target===sc || e.target.closest('#ml-cancel')) return sc.remove();
+    const b = e.target.closest('[data-g]'), g = b && S.lists.get(b.dataset.g); if (!g) return;
+    const todo = ls.filter(l=>l.groupId!==g.id); if (!todo.length) return toast('Already there');
+    sc.remove(); const prev = todo.map(l=>[l, l.groupId, l.order]);
+    let k = sortedLists().filter(l=>l.groupId===g.id).reduce((t,l)=>Math.max(t,(l.order||0)+1), 0);
+    for (const l of todo){ l.groupId = g.id; l.order = k++; await saveList(l); }
+    selEnd(); render();
+    toast(`Moved ${todo.length===1 ? todo[0].name : todo.length+' lists'} to ${g.name}`, async()=>{ for (const [l,gid,o] of prev){ l.groupId = gid; l.order = o; await saveList(l); } render(); });
+  });
+}
 const selEnd = () => { S.selC = null; S.sel = new Set(); };
 const lockedDel = it => !!S.lists.get(parseC(it.container).id)?.mirror; // AnyList copies can't be changed here
 function itemHtml(it){
@@ -1194,7 +1227,7 @@ function navHtml(wide, listsOnly){
   if (!S.week){ const nx = weekDays(1);
     if (S.nextLoaded === nx[0] || nx.some(d=>openCount(d))) o += `<div class="nav-sec"><div class="nav-h"><span>Next week</span></div>${nx.map(dayBtn).join('')}</div>`; }
   }
-  if (listsOnly) o += lstAdds('top');
+  if (listsOnly) o += listsBar() + lstAdds('top');
   o += `<button class="nav-item ${S.view==='search'?'on':''}" data-act="search">${ic('note')}<span class="t">Search</span></button>`;
   if (!listsOnly){
   o += `<button class="nav-item add" data-act="pickdate">${ic('cal')}<span class="t">Earlier days and other dates…</span></button>`;
@@ -1208,6 +1241,7 @@ function navHtml(wide, listsOnly){
     const gc = S.collapsed.has('lgrp:'+g.id);
     return `<div class="nav-sec ${gc?'closed':''}" data-group="${g.id}"><div class="nav-h"><button class="grp-tog" data-act="toggrp" data-id="${g.id}" aria-expanded="${!gc}">${ic(gc?'chevr':'chev')}<span>${esc(g.name)}</span>${gc?`<span class="n">${ls.length}</span>`:''}</button><button data-act="editgroup" data-id="${g.id}" aria-label="Section settings">${ic('dots')}</button></div>
       ${ls.map(l=>{ const n=inC('list:'+l.id,false).filter(i=>!i.divider).length;
+        if (listsOnly && S.selC===LISTSEL) return `<button class="nav-item" data-act="seltoggle" data-id="${l.id}" aria-pressed="${S.sel.has(l.id)}"><span class="check selbox ${S.sel.has(l.id)?'on':''}">${S.sel.has(l.id)?ic('check'):''}</span><span class="ic">${ic(l.icon)}</span><span class="t">${esc(l.name)}</span><span class="n">${n||''}</span></button>`;
         return `<button class="nav-item ${S.view==='list'&&S.listId===l.id?'on':''}" data-act="openlist" data-id="${l.id}" data-drag-list="${l.id}"><span class="ic">${ic(l.icon)}</span><span class="t">${esc(l.name)}</span><span class="n">${n||''}</span></button>`; }).join('')}
       <button class="nav-item add" data-act="newlist" data-g="${g.id}">${ic('plus')}<span class="t">New list</span></button></div>`; };
   const masterHtml = m => { const gs = sortedGroups().filter(g=>g.masterId===m.id), mc = S.collapsed.has('lmst:'+m.id);
@@ -1388,7 +1422,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 122)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 123)</p>
   </main>`;
 }
 
@@ -1444,6 +1478,7 @@ $app.addEventListener('click', async e => {
   else if (a==='export'){ exportBackup(); }
   else if (a==='restore'){ importBackup(); }
   else if (a==='paperless'){ importPaperless(); }
+  else if (a==='lselmove'){ moveLists(); }
   else if (a==='lsecadd'){ const l = S.lists.get(el.dataset.id); if (l) editListSec(l, null); }
   else if (a==='lsecedit'){ const l = S.lists.get(el.dataset.id), x = secsOf(l).find(o=>o.id===el.dataset.s); if (x) editListSec(l, x); }
   else if (a==='otheradd'){ editOther(null); }
@@ -1866,7 +1901,7 @@ function openMover(its, copy){
    Finger: press and hold. Mouse: just drag. Same smooth feel as activities. */
 let ldrag = null, lpress = null;
 $app.addEventListener('pointerdown', e => {
-  if (e.button > 0 || drag || ldrag) return;
+  if (e.button > 0 || drag || ldrag || S.selC===LISTSEL) return;
   const row = e.target.closest('.nav-item[data-drag-list]'), head = !row && e.target.closest('.nav-sec[data-group] > .nav-h'), mh = !row && !head && e.target.closest('.nav-master > .mst-h');
   if (!row && !head && !mh) return; if (e.target.closest('[data-act=editgroup], [data-act=editmaster]')) return;
   const el = row || (head || mh).parentElement;
@@ -3593,7 +3628,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v122';
+const APP_BUILD = 'nuclear-paperless-v123';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
