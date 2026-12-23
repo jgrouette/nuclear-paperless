@@ -679,12 +679,14 @@ function render(){
     const hd = [...$app.querySelectorAll('[data-c].sec-head,[data-c].sub-head')].filter(e => !e.closest('.colscroll')); let best = null, mid = innerHeight*0.45;
     for (const e of hd){ const t = e.getBoundingClientRect().top; if (t <= mid && (!best || t > best.t)) best = {c:e.dataset.c, cls:e.classList.contains('sec-head')?'sec-head':'sub-head', t}; }
     return best || {y:scrollY}; })();
+  const from = String(view0||'').split(':')[0]; if (from==='lists') render.listsY = scrollY; // where you were on the Lists page (Jason, update 130)
   render.view = S.view+':'+S.date+':'+S.listId;
   const lpTop = $app.querySelector('.lpane')?.scrollTop; // PC: the lists panel keeps its place
   $app.innerHTML = html;
   if (lpTop){ const lp = $app.querySelector('.lpane'); if (lp) lp.scrollTop = lpTop; }
   { const ds = $app.querySelector('.daystrip'); if (ds) document.documentElement.style.setProperty('--dsh', ds.offsetHeight+'px'); }
   if (anchor){ if (anchor.c){ const e = $app.querySelector(`.${anchor.cls}[data-c="${CSS.escape(anchor.c)}"]`); if (e) window.scrollBy(0, e.getBoundingClientRect().top - anchor.t); } else window.scrollTo(0, anchor.y); }
+  if (from==='list' && S.view==='lists') window.scrollTo(0, render.listsY||0); // back from a list: same spot, not the top
   if (colPos.size || $app.querySelector('.colscroll')) fitHalves(colPos);
   for (const [c,v] of Object.entries(drafts)){ const el = $app.querySelector(`[data-addfor="${c}"]`); if (el) el.value = v; }
   if (keepFocus){ const el = $app.querySelector(`[data-addfor="${keepFocus}"]`); if (el) el.focus({preventScroll:true}); }
@@ -1520,7 +1522,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 129)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 130)</p>
   </main>`;
 }
 
@@ -1534,7 +1536,7 @@ $app.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act;
   if (a==='viewphoto'){ viewPhoto(el.src); return; }
-  if (a==='tab'){ S.view = el.dataset.v; render(); window.scrollTo(0,0); }
+  if (a==='tab'){ const back = S.view==='list' && el.dataset.v==='lists'; S.view = el.dataset.v; render(); if (!back) window.scrollTo(0,0); }
   else if (a==='stripweek'){ S.week = (S.week||0) + +el.dataset.n; const wd = weekDays(S.week); S.date = wd.includes(today()) ? today() : wd[0]; render(); }
   else if (a==='day'){ S.date = addDays(S.date, +el.dataset.n); syncWeek(); render(); if (S.date > addDays(today(),60)) generateRepeats(); }
   else if (a==='today'){ S.date = today(); syncWeek(); render(); }
@@ -3750,7 +3752,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v129';
+const APP_BUILD = 'nuclear-paperless-v130';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
