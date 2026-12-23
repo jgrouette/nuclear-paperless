@@ -1083,7 +1083,7 @@ const addExtra = (c, part) => !part ? {} : c.startsWith('list:') ? {lsec:part} :
 const NOSEC = {id:'', name:'No section'}; // the last heading in a list that has sections
 // + Activity at the top of a list: type it and pick the section
 function addToList(l){
-  const secs = secsOf(l), c = 'list:'+l.id; let sid = secs.some(x=>x.id===addToList.last) ? addToList.last : '';
+  const secs = secsOf(l), c = 'list:'+l.id; let sid = secs.some(x=>x.id===addToList.last) ? addToList.last : (secs[0]?.id || '');
   const sc = sheet(`<h2>Add activity</h2><label class="field"><span>Activity</span><input id="al-t" autocomplete="off" enterkeyhint="done"></label>
     ${secs.length ? `<div class="wk-wk">Section</div><div class="wk-secs">${[...secs, NOSEC].map(x=>`<button data-s="${x.id}" class="${x.id===sid?'on':''}">${esc(x.name)}</button>`).join('')}</div>` : ''}
     <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn sec" id="al-cancel">Cancel</button><button class="btn" id="al-add">Add</button></div>`);
@@ -1100,7 +1100,8 @@ function listBlock(c){
       <label class="add">${ic('plus')}<input data-addfor="${c}${sid?'#'+sid:''}" placeholder="Add activity" enterkeyhint="done" autocomplete="off"></label>`;
   const block = x => { const k = `lsec:${l.id}:${x.id}`, shut = S.collapsed.has(k), n = inLsec(c,x.id).filter(i=>!i.divider).length;
       return `<div class="gsub" ${x.id?`data-ls="${x.id}"`:''}><div class="sub-head" data-act="collapse" data-c="${k}">${esc(x.name)}<span class="n">${n||''}</span>${mb(k)}${x.id?`<button class="iconbtn" style="width:24px;height:24px" data-act="lsecedit" data-id="${l.id}" data-s="${x.id}" aria-label="Options for ${esc(x.name)}">${ic('dots')}</button>`:''}${ic(shut?'chevr':'chev')}</div>${shut?'':rows(x.id)}</div>`; };
-  return (secs.length ? [...secs, NOSEC].map(block).join('') : rows(''))
+  // No section only shows when something is in it (Jason, update 127)
+  return (secs.length ? [...secs, ...(inLsec(c,'').length ? [NOSEC] : [])].map(block).join('') : rows(''))
     + `<button class="add addproj" data-act="lsecadd" data-id="${l.id}">${ic('plus')}<span>Add a section</span></button>`
     + (done.length ? `<button class="done-toggle" data-act="showdone" data-c="${c}">${ic(sd?'chev':'chevr')} Done (${done.length})</button>${sd?`<ul class="items done-list">${done.map(itemHtml).join('')}</ul>`:''}` : '');
 }
@@ -1474,7 +1475,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 126)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 127)</p>
   </main>`;
 }
 
@@ -3699,7 +3700,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v126';
+const APP_BUILD = 'nuclear-paperless-v127';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
