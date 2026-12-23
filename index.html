@@ -351,6 +351,7 @@ body.listsmode .nav-sec.mst-direct{padding-top:6px}
 .pl-ms{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}.pl-ms button{display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:8px;background:var(--hd,#1e3a8a);color:#fff;font-weight:700;font-size:16px;text-align:left}.pl-ms svg.i{color:#fff}
 .wk-grid button:disabled{opacity:.5}
 .selbar.lselbar{gap:6px;padding:8px}.selbar.lselbar b{font-size:14px;white-space:nowrap}.selbar.lselbar .btn{padding:7px 9px}
+#pa-next:disabled,#pa-else:disabled{opacity:.45}
 .pastepill{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.listtools .iconbtn{color:#fff;flex:none}
 .ghost .n.into{color:#c2410c!important;font-weight:700;font-size:14px}
 body.listsmode .mst-h.drop-on{background:#fff!important;outline:3px solid #f97316;outline-offset:-3px}
@@ -1173,12 +1174,20 @@ function pasteList(){
   const l = copiedList(); if (!l) return toast('Copy a list first');
   document.querySelector('.toast')?.remove();
   const all = live().filter(i=>i.container==='list:'+l.id), done = all.filter(i=>i.done).length;
-  const sc = sheet(`<h2>Paste list</h2><label class="field"><span>Name of the new list</span><input id="pa-name" value="${esc(l.name)} copy" autocomplete="off" enterkeyhint="done"></label>
+  const hg = S.lists.get(l.groupId), home = hg && !hg.deleted ? hg : null, hm = home && home.kind==='group' && groupMaster(home), homeName = home ? `${hm ? hm.name+' › ' : ''}${home.name}` : ''; // same section and master section as the original
+  const sc = sheet(`<h2>Paste list</h2><label class="field"><span>Give the new list its own name</span><input id="pa-name" value="${esc(l.name.replace(/ \(AnyList\)$/, ''))}" autocomplete="off" enterkeyhint="done"></label>
+    <p class="note" id="pa-msg" style="margin:-4px 0 8px"></p>
     ${done ? `<label class="row" style="gap:10px;margin:4px 0 8px;flex-wrap:nowrap"><input type="checkbox" id="pa-fresh" style="width:auto"><span>Untick the ${done} finished activit${done>1?'ies':'y'}, to start fresh</span></label>` : ''}
-    <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn sec" id="pa-cancel">Cancel</button><button class="btn" id="pa-next">Choose where</button></div>`);
+    ${home ? `<div class="wk-wk">It goes in the same place as the original</div><button class="btn" id="pa-next" style="width:100%">Paste in ${esc(homeName)}</button><button class="btn sec" id="pa-else" style="width:100%;margin-top:8px">Somewhere else…</button>` : '<button class="btn" id="pa-next" style="width:100%">Choose where</button>'}
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sec" id="pa-cancel">Cancel</button></div>`);
   sc.addEventListener('click', e => { if (e.target===sc || e.target.closest('#pa-cancel')) sc.remove(); });
-  sc.querySelector('#pa-next').onclick = () => { const name = sc.querySelector('#pa-name').value.trim(); if (!name) return;
-    const fresh = !!sc.querySelector('#pa-fresh')?.checked; sc.remove(); pickPlace([{name}], null, g => makeListCopy(l, name, fresh, g)); };
+  // The new list needs a name no other list has (Jason, update 129)
+  const taken = n => sortedLists().some(x=>x.name.trim().toLowerCase()===n.toLowerCase());
+  const check = () => { const n = sc.querySelector('#pa-name').value.trim(), t = n && taken(n); sc.querySelectorAll('#pa-next, #pa-else').forEach(b => b.disabled = !n || t); sc.querySelector('#pa-msg').textContent = t ? `You already have a list called “${n}”. Change the name to continue.` : ''; };
+  sc.querySelector('#pa-name').addEventListener('input', check); check();
+  const go = same => { const name = sc.querySelector('#pa-name').value.trim(); if (!name || taken(name)) return sc.querySelector('#pa-name').focus();
+    const fresh = !!sc.querySelector('#pa-fresh')?.checked; sc.remove(); if (same && home) return makeListCopy(l, name, fresh, home); pickPlace([{name}], null, g => makeListCopy(l, name, fresh, g)); };
+  sc.querySelector('#pa-next').onclick = () => go(true); if (home) sc.querySelector('#pa-else').onclick = () => go(false);
   enterSaves(sc, '#pa-name', '#pa-next'); setTimeout(()=>sc.querySelector('#pa-name').select(), 50);
 }
 async function makeListCopy(l, name, fresh, g){
@@ -1511,7 +1520,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 128)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 129)</p>
   </main>`;
 }
 
@@ -3741,7 +3750,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v128';
+const APP_BUILD = 'nuclear-paperless-v129';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
