@@ -323,7 +323,7 @@ body.listsmode .content main .section > .sec-head{background:#fff!important;colo
 body.listsmode .content main .section > .sec-head *{color:#1e3a8a!important}
 body.listsmode .content .pill{background:#fff!important;color:#1e3a8a!important}
 
-/* Master sections on the Lists page (update 117): a navy heading bar like People, holding list sections */
+/* Master sections on the Lists page (update 118): a navy heading bar like People, holding list sections */
 .nav-master{border:1px solid var(--line);border-radius:var(--radius);margin:10px 0;overflow:hidden;background:var(--card)}
 .mst-h{display:flex;align-items:center;gap:10px;background:var(--hd,#1e3a8a);color:#fff;min-height:44px;padding:0 10px 0 14px;cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .mst-h .t{flex:1;font-weight:700;font-size:16px;color:#fff}.mst-h .n{color:#fff;opacity:.85;font-size:13px}
@@ -334,7 +334,7 @@ body.listsmode .nav-master{background:rgba(255,255,255,.07);border-color:rgba(25
 body.listsmode .mst-h{background:#15296a}
 body.listsmode .mst-body > .mst-add,body.listsmode .mst-body > .mst-add .ic,body.listsmode .lst-adds .nav-item{color:#fff!important}
 
-/* Move sheet, List tab (update 117): master section › section › list */
+/* Move sheet, List tab (update 118): master section › section › list */
 .wk-mst{margin:16px 0 4px;padding:8px 12px;border-radius:6px;background:var(--hd,#1e3a8a);color:#fff;font-weight:700;font-size:15px}
 .wk-wk.wk-in{margin-left:10px}.wk-grid.wk-in{margin-left:10px}
 </style>
@@ -870,12 +870,15 @@ const meetings = (x, held=false) => [...S.lists.values()].filter(m=>!m.deleted &
   .sort((a,b)=> held ? (b.date||'').localeCompare(a.date||'') : (a.date||'').localeCompare(b.date||''));
 const mtgC = id => 'mtg:'+id;
 const personOpen = x => PEOPLE_PARTS.reduce((t,q)=>t+inC(personC(x.id,q.key),false).length,0) + meetings(x).reduce((t,m)=>t+inC(mtgC(m.id),false).length,0);
+// Only Banyan has meetings; anyone who already has a meeting keeps it so nothing is hidden
+const hasMeetings = x => /banyan/i.test(x.name||'') || x.meetings===true || [...S.lists.values()].some(m=>!m.deleted && m.kind==='meeting' && m.personId===x.id);
 function personParts(x){
   let out = PEOPLE_PARTS.map(q => { const c = personC(x.id,q.key), sc = isCollapsed(c), k = inC(c,false).length;
     return `<div class="gsub" style="--pc:${q.color}"><div class="sub-head" data-act="collapse" data-c="${c}"><span class="sd"></span>${q.name}<span class="n">${k||''}</span>${mb('c:'+c)}${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`; }).join('');
   const mhead = (m, past) => { const c = mtgC(m.id), sc = isCollapsed(c), k = inC(c,false).length;
     return `<div class="gsub mtg"><div class="sub-head" data-act="collapse" data-c="${c}">Meeting · ${esc(parseYmd(m.date).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}<span class="n">${k||''}</span>
       ${past?'':`<button class="mbtn" data-act="mtgdone" data-id="${m.id}">Done</button>`}<button class="iconbtn" style="width:24px;height:24px" data-act="mtgedit" data-id="${m.id}" aria-label="Meeting options">${ic('dots')}</button>${mb('c:'+c)}${ic(sc?'chevr':'chev')}</div>${sc?'':itemsBlock(c)}</div>`; };
+  if (!hasMeetings(x)) return out; // meetings are for Banyan only (Jason, update 118)
   out += meetings(x).map(m => mhead(m, false)).join('');
   out += `<button class="add addproj" data-act="mtgadd" data-id="${x.id}">${ic('plus')}<span>Add meeting</span></button>`;
   const past = meetings(x, true); if (past.length){ const pk = 'pastm:'+x.id, open = S.collapsed.has(pk); // closed unless you open it
@@ -1336,7 +1339,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 117)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 118)</p>
   </main>`;
 }
 
@@ -2187,7 +2190,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 117), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 118), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2945,7 +2948,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 117)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 118)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3448,7 +3451,7 @@ async function mergeGroups(){
     for (const l of [...S.lists.values()].filter(l=>!l.deleted && l.groupId===g.id)){ l.groupId = keep.id; l.order = sortedLists().filter(x=>x.groupId===keep.id).length; await saveList(l); }
     g.deleted = true; await saveList(g); n++;
   }
-  // Jason (update 117): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
+  // Jason (update 118): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
   for (const g of sortedGroups()) if (g.name==='My lists' && !g.syncNamed && sortedLists().some(l=>l.groupId===g.id && l.mirror)){ g.name = "Sync'd Lists"; g.syncNamed = true; await saveList(g); n++; }
   if (n) render();
 }
@@ -3530,7 +3533,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v117';
+const APP_BUILD = 'nuclear-paperless-v118';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
