@@ -323,7 +323,7 @@ body.listsmode .content main .section > .sec-head{background:#fff!important;colo
 body.listsmode .content main .section > .sec-head *{color:#1e3a8a!important}
 body.listsmode .content .pill{background:#fff!important;color:#1e3a8a!important}
 
-/* Master sections on the Lists page (update 137): a navy heading bar like People, holding list sections */
+/* Master sections on the Lists page (update 138): a navy heading bar like People, holding list sections */
 .nav-master{border:1px solid var(--line);border-radius:var(--radius);margin:10px 0;overflow:hidden;background:var(--card)}
 .mst-h{display:flex;align-items:center;gap:10px;background:var(--hd,#1e3a8a);color:#fff;min-height:44px;padding:0 10px 0 14px;cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .mst-h .t{flex:1;font-weight:700;font-size:16px;color:#fff}.mst-h .n{color:#fff;opacity:.85;font-size:13px}
@@ -334,7 +334,7 @@ body.listsmode .nav-master{background:rgba(255,255,255,.07);border-color:rgba(25
 body.listsmode .mst-h{background:#15296a}
 body.listsmode .mst-body > .mst-add,body.listsmode .mst-body > .mst-add .ic,body.listsmode .lst-adds .nav-item{color:#fff!important}
 
-/* Move sheet, List tab (update 137): master section › section › list */
+/* Move sheet, List tab (update 138): master section › section › list */
 .wk-mst{margin:16px 0 4px;padding:8px 12px;border-radius:6px;background:var(--hd,#1e3a8a);color:#fff;font-weight:700;font-size:15px}
 .wk-wk.wk-in{margin-left:10px}.wk-grid.wk-in{margin-left:10px}
 
@@ -665,7 +665,7 @@ let renderWanted = false, renderHeldSince = 0, lastUserAct = 0;
   if (t==='keydown' ? ['Enter','Tab','Escape'].includes(e.key) : !e.target?.closest?.('input,textarea')) lastUserAct = Date.now(); }, true));
 const typingNow = () => { const a = document.activeElement; return !!a && $app.contains(a) && (a.tagName==='TEXTAREA' || (a.tagName==='INPUT' && /^(text|search|email|url)?$/.test(a.getAttribute('type')||''))) && Date.now() - lastUserAct > 1500; };
 document.addEventListener('focusout', () => setTimeout(() => { if (renderWanted && !typingNow() && !window.gestureBusy?.()) render(); }, 80), true);
-// Every typing box in the app (pages and pop-up sheets) asks the iPhone for autocorrect, spelling and word suggestions (update 137)
+// Every typing box in the app (pages and pop-up sheets) asks the iPhone for autocorrect, spelling and word suggestions (update 138)
 document.addEventListener('focusin', e => { const a = e.target; if (!a.matches?.('textarea, input:not([type]), input[type=text], input[type=search]') || a.id==='i-url' || a.dataset.ac) return;
   a.dataset.ac = 1; a.setAttribute('autocorrect','on'); a.setAttribute('spellcheck','true'); if (!a.hasAttribute('autocapitalize')) a.setAttribute('autocapitalize','sentences'); a.removeAttribute('autocomplete'); }, true);
 function render(){
@@ -711,6 +711,8 @@ function render(){
   if (S.selC || S.view==='list' || S.view==='lists'){ const hd = $app.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight+'px'); } // select bar sits just under the header
   hydratePhotos($app);
   const accEl = document.getElementById('accounts'); if (accEl) renderAccountsInto(accEl);
+  const sb = document.getElementById('storebadge'); if (sb) inboxUrl().then(u => u && fetch(u.replace(/\/+$/,'') + '/storage', {cache:'no-store'})).then(r => r && r.ok ? r.json() : null).then(j => { if (!j) return;
+    sb.textContent = j.store==='d1' ? (j.error ? 'Shared copy: Cloudflare D1 has a problem: ' + j.error : 'Shared copy: kept in Cloudflare D1 (room for 100,000 saves a day)') : 'Shared copy: kept in Cloudflare KV (1,000 saves a day). Moving it to D1 gives far more room; see SETUP.md.'; }).catch(()=>{});
 }
 
 // The date is the big title; Today or Tomorrow is called out after it (Jason, update 82).
@@ -1097,7 +1099,7 @@ function emailFor(k){
 }
 /* Sections inside a list (Jason, update 120), e.g. months in Season tasks: capital headings like the rest of the app.
    The list keeps its sections (l.secs, in order) and each activity remembers its own (it.lsec). An activity with no section,
-   or whose section was removed, shows under No section at the bottom (update 137). */
+   or whose section was removed, shows under No section at the bottom (update 138). */
 const listOf = c => c.startsWith('list:') ? S.lists.get(c.slice(5)) : null;
 const secsOf = l => (l && !l.mirror && l.secs) || [];
 const lsecOf = it => secsOf(listOf(it.container)).some(x=>x.id===it.lsec) ? it.lsec : '';
@@ -1498,7 +1500,7 @@ function renderSettings(){
   return `<header class="top"><span style="width:38px"></span><h1>Settings</h1><span style="width:38px"></span></header><main>${themeHtml()}
   <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('inbox')}</span><span class="t">Accounts, sync &amp; backup</span></div>
-    <div class="row" style="gap:10px"><p class="note" id="syncbadge" data-state="${S.sync.state}" style="flex:1;margin:0">${esc(syncText())}</p><button class="pill" data-act="syncnow">Sync now</button></div>
+    <div class="row" style="gap:10px"><p class="note" id="syncbadge" data-state="${S.sync.state}" style="flex:1;margin:0">${esc(syncText())}</p><button class="pill" data-act="syncnow">Sync now</button></div><p class="note" id="storebadge" style="margin:4px 0 0"></p>
     <div id="accounts"></div>
     <p class="note" style="margin-top:14px">You can also keep a copy as a file:</p>
     <div class="row"><button class="btn" data-act="export">Download backup</button><button class="btn sec" data-act="restore">Restore from backup</button></div>
@@ -1548,7 +1550,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 137)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 138)</p>
   </main>`;
 }
 
@@ -2461,7 +2463,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 137), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 138), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -3196,7 +3198,7 @@ function workerSync(){ if (!wSyncing) wSyncing = workerSyncNow().finally(()=>{ w
 async function workerSyncNow(){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || wMissing || !navigator.onLine) return null;
   // 1) bring in what other devices changed (everything once per app start, to heal any gap)
-  // Look back 2 minutes each time: the shared copy can take up to a minute to show a change everywhere (update 137)
+  // Look back 2 minutes each time: the shared copy can take up to a minute to show a change everywhere (update 138)
   const since = wFullDone ? Math.max(0, +((await DB.get('meta','wsync'))?.value || 0) - 120000) : 0;
   const r = await fetch(`${base}/sync?since=${since}`, {cache:'no-store'});
   if (r.status===404){ wMissing = true; return null; } // inbox code not updated yet
@@ -3228,7 +3230,7 @@ async function workerSyncNow(){
   // Remember which version of each record went out: a change made while the send is on its way still counts as unsent
   const sentAt = new Map(); for (const pt of parts.values()) for (const r of [...pt.items, ...pt.lists]) sentAt.set(r, r.updatedAt);
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt && r.updatedAt === sentAt.get(r)){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 137)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 138)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3491,14 +3493,14 @@ async function testReminder(){
 // Keep this device's push address fresh (once a day), and send the upcoming timed activities when they change
 async function refreshPush(){ if (!remindOn() || localStorage.getItem('np-remind-at')===today()) return;
   try { const base = (await inboxUrl()).replace(/\/+$/,''); if (base) await subscribePush(base); } catch {} }
-let lastRem = '';
+let lastRem = (() => { try { return localStorage.getItem('np-lastrem') || ''; } catch { return ''; } })(); // remembered across opens: no resend each time the app starts
 async function pushReminders(base){
   const list = [];
   for (const d of [today(), addDays(today(),1)]) for (const it of inC(dayC(d,'plan'), false)){
     if (isAllDay(it)) continue; const t = parseTime(it.title); if (!t) continue;
     list.push({id:it.id, at: parseYmd(d).getTime() + t.mins*60000, title: it.title}); }
   const body = JSON.stringify(list); if (body === lastRem) return;
-  try { const r = await fetch(base + '/reminders', {method:'POST', headers:{'Content-Type':'application/json'}, body}); if (r.ok) lastRem = body; } catch {}
+  try { const r = await fetch(base + '/reminders', {method:'POST', headers:{'Content-Type':'application/json'}, body}); if (r.ok){ lastRem = body; try { localStorage.setItem('np-lastrem', body); } catch {} } } catch {}
 }
 // One-time offer on the phone
 function offerReminders(){
@@ -3542,7 +3544,7 @@ async function pushSnapshot(){
   pushReminders(base);
   const content = JSON.stringify({today:t, tz:Intl.DateTimeFormat().resolvedOptions().timeZone, days, lists, v:2, open, allLists});
   if (content===lastSnap) return; // unchanged: don't rewrite it (each write uses up part of the inbox's daily allowance)
-  if (Date.now()-lastSnapAt < 2*60*1000){ clearTimeout(snapTimer); snapTimer = setTimeout(pushSnapshot, 2*60*1000 - (Date.now()-lastSnapAt) + 500); return; } // at most every 2 minutes
+  if (Date.now()-lastSnapAt < 5*60*1000){ clearTimeout(snapTimer); snapTimer = setTimeout(pushSnapshot, 5*60*1000 - (Date.now()-lastSnapAt) + 500); return; } // at most every 5 minutes (fewer saves on Cloudflare)
   const body = JSON.stringify({at:new Date().toLocaleString(), atIso:new Date().toISOString(), ...JSON.parse(content)});
   try { const r = await fetch(base + '/snapshot', {method:'POST', headers:{'Content-Type':'application/json'}, body}); if (r.ok){ lastSnap = content; lastSnapAt = Date.now(); } } catch {}
 }
@@ -3731,7 +3733,7 @@ async function mergeGroups(){
     for (const l of [...S.lists.values()].filter(l=>!l.deleted && l.groupId===g.id)){ l.groupId = keep.id; l.order = sortedLists().filter(x=>x.groupId===keep.id).length; await saveList(l); }
     g.deleted = true; await saveList(g); n++;
   }
-  // Jason (update 137): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
+  // Jason (update 138): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
   for (const g of sortedGroups()) if (g.name==='My lists' && !g.syncNamed && sortedLists().some(l=>l.groupId===g.id && l.mirror)){ g.name = "Sync'd Lists"; g.syncNamed = true; await saveList(g); n++; }
   if (n) render();
 }
@@ -3813,7 +3815,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v137';
+const APP_BUILD = 'nuclear-paperless-v138';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();

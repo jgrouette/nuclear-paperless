@@ -22,6 +22,8 @@
 //   POST /<KEY>/sync       {b, items, lists}: save changes for one of 32 parts (newest change wins per activity/list)
 //   GET|POST /<KEY>/photo?id=…  activity photos shared between devices
 // Setup: KV namespace bound as INBOX, secret SECRET_KEY (a long random string).
+// Optional (recommended): a D1 database bound as DB. Everything except photos is then kept in D1, which allows
+// 100,000 saves a day on the free plan instead of KV's 1,000. The first request copies what's in KV across by itself.
 
 const CORS = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Accept,Mcp-Session-Id,Mcp-Protocol-Version'};
 const json = (o, status=200) => new Response(JSON.stringify(o), {status, headers:{'Content-Type':'application/json', ...CORS}});
@@ -659,9 +661,54 @@ async function sendReminders(env){
   if (dead.length) await env.INBOX.put('push:subs', JSON.stringify(subs.filter(s => !dead.includes(s.endpoint))));
 }
 
+/* ---- Storage: D1 when bound as DB (100,000 writes a day free), otherwise KV (1,000 a day) ----
+   Same calls as KV (get, put, delete, list), so the rest of the code doesn't change. Photos stay in KV (they are large and rare). */
+let d1Ready = null, d1Moved = false;
+function d1Setup(env){
+  if (!d1Ready) d1Ready = (async () => {
+    await env.DB.prepare('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, exp INTEGER)').run();
+    d1Moved = !!(await env.DB.prepare("SELECT 1 AS x FROM kv WHERE k = 'd1:moved'").first());
+    if (!d1Moved) await d1CopyFromKV(env);
+  })().catch(e => { d1Ready = null; throw e; });
+  return d1Ready;
+}
+async function d1CopyFromKV(env){ const kv = env.KV_RAW || env.INBOX; // one time: bring everything already in KV across (reads only from KV, so it works even when KV writes are used up)
+  let cursor, n = 0;
+  do { const page = await kv.list({cursor}); const stmts = [];
+    for (const k of page.keys){ if (k.name.startsWith('photo:')) continue; const v = await kv.get(k.name); if (v == null) continue;
+      stmts.push(env.DB.prepare('INSERT OR IGNORE INTO kv (k, v, exp) VALUES (?, ?, ?)').bind(k.name, v, k.expiration ? k.expiration*1000 : null)); n++; }
+    for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i+50));
+    cursor = page.list_complete ? null : page.cursor; } while (cursor);
+  await env.DB.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES ('d1:moved', ?)").bind(JSON.stringify({at:Date.now(), keys:n})).run();
+  d1Moved = true;
+}
+function withStore(env){
+  if (!env.DB) return env;
+  const kv = env.INBOX, db = env.DB, now = () => Date.now();
+  const store = {
+    async get(k, type){ if (k.startsWith('photo:')) return kv.get(k, type); await d1Setup(env);
+      const row = await db.prepare('SELECT v, exp FROM kv WHERE k = ?').bind(k).first();
+      if (row && !(row.exp && row.exp < now())) return type === 'json' ? JSON.parse(row.v) : row.v;
+      return row || d1Moved ? null : kv.get(k, type); },
+    async put(k, v, opt = {}){ if (k.startsWith('photo:')) return kv.put(k, v, opt); await d1Setup(env);
+      const exp = opt.expirationTtl ? now() + opt.expirationTtl*1000 : opt.expiration ? opt.expiration*1000 : null;
+      await db.prepare('INSERT OR REPLACE INTO kv (k, v, exp) VALUES (?, ?, ?)').bind(k, typeof v === 'string' ? v : JSON.stringify(v), exp).run(); },
+    async delete(k){ if (k.startsWith('photo:')) return kv.delete(k); await d1Setup(env); await db.prepare('DELETE FROM kv WHERE k = ?').bind(k).run(); },
+    async list({prefix = '', limit = 1000} = {}){ await d1Setup(env);
+      const {results} = await db.prepare('SELECT k, exp FROM kv WHERE k >= ? AND k < ? AND (exp IS NULL OR exp > ?) ORDER BY k LIMIT ?').bind(prefix, prefix + '\uffff', now(), limit).all();
+      return {keys: results.map(r => ({name:r.k, ...(r.exp ? {expiration:Math.floor(r.exp/1000)} : {})})), list_complete:true}; },
+  };
+  return {...env, INBOX: store, KV_RAW: kv};
+}
+async function d1Tidy(env){ // once an hour: clear out expired entries (reminder ticks, old inbox items)
+  if (!env.DB || new Date().getUTCMinutes() !== 7) return;
+  try { await d1Setup(env); await env.DB.prepare('DELETE FROM kv WHERE exp IS NOT NULL AND exp < ?').bind(Date.now()).run(); } catch {}
+}
+
 export default {
   async fetch(req, env){
     if (req.method === 'OPTIONS') return new Response(null, {headers:CORS});
+    env = withStore(env);
     const [, rawKey, action] = new URL(req.url).pathname.split('/');
     let key = rawKey||''; try { key = decodeURIComponent(key); } catch {}
     // constant-time-ish key check
@@ -669,12 +716,17 @@ export default {
     let diff = a.length ^ b.length; for (let i=0;i<Math.max(a.length,b.length);i++) diff |= (a[i]||0) ^ (b[i]||0);
     if (!env.SECRET_KEY || diff) return json({error:'Not found'}, 404);
 
+    if (action === 'storage' && req.method === 'GET'){ // where the shared copy is kept (shown in the app's Settings)
+      if (!env.DB) return json({store:'kv'});
+      try { await d1Setup(env); const m = await env.DB.prepare("SELECT v FROM kv WHERE k = 'd1:moved'").first(); return json({store:'d1', moved: m ? JSON.parse(m.v) : null}); }
+      catch(e){ return json({store:'d1', error:String(e.message||e).slice(0,200)}, 500); }
+    }
     if (action === 'add' && req.method === 'POST'){
       const ct = req.headers.get('Content-Type')||'';
       const body = ct.includes('json') ? await req.json().catch(()=>({})) : {text: await req.text()};
       let e;
       try { e = await add(env, {text:body.text, list:body.list, date:body.date, source: body.source || 'Siri'}); }
-      catch { return json({ok:false, message:"Sorry, I couldn't save that. Cloudflare's free daily limit may be used up; it resets at 7 PM Toronto time."}, 503); }
+      catch { return json({ok:false, message:"Sorry, I couldn't save that. Cloudflare's free daily limit may be used up; it resets at 7 PM Toronto time (or 8 PM in summer)."}, 503); }
       return e ? json({ok:true, id:e.id, message:`Added to Nuclear Paperless: ${e.text}`}) : json({ok:false, message:'Nothing to add'}, 400);
     }
     if (action === 'pending' && req.method === 'GET'){
@@ -794,5 +846,5 @@ export default {
     return json({error:'Not found'}, 404);
   },
   // Runs every minute once a Cron Trigger is added (Settings › Triggers › Cron Triggers: * * * * *)
-  async scheduled(event, env, ctx){ ctx.waitUntil(sendReminders(env)); },
+  async scheduled(event, env, ctx){ env = withStore(env); ctx.waitUntil(sendReminders(env)); ctx.waitUntil(d1Tidy(env)); },
 };

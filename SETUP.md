@@ -44,6 +44,13 @@ Google shows a one-time "Google hasn't verified this app" screen. That's expecte
 5. Your inbox address is `https://nuclear-paperless-inbox.<your-subdomain>.workers.dev/<SECRET_KEY>`.
 6. In Nuclear Paperless, go to Settings › Add by voice › Set inbox address and paste that address. Do this on any one device.
 
+### More room: keep the shared copy in D1 (recommended, free)
+Cloudflare's free KV allows only 1,000 saves a day, and a busy day of moving things around can use that up. D1 allows 100,000 a day for free. Once it's connected, the worker moves everything across by itself (photos stay in KV).
+1. In Cloudflare, go to **Storage & Databases › D1 SQL database › Create**. Name it `nuclear-paperless` and click **Create**.
+2. Open **Workers & Pages › nuclear-paperless-inbox › Bindings** (or **Settings › Bindings**) › **Add binding** › **D1 database**. Set the variable name to `DB`, pick `nuclear-paperless`, then click **Add binding** (and **Deploy** if asked).
+3. Update the worker code (Edit code › paste the latest `inbox-worker/worker.js` › Deploy).
+4. In the app, **Settings** should now say "Shared copy: kept in Cloudflare D1".
+
 ### AnyList (meal plan and grocery mirror)
 **Only switch this on once AnyList has said it's OK.** AnyList paused the connection on Dec 19 because the first version pulled too often.
 
