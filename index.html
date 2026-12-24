@@ -323,7 +323,7 @@ body.listsmode .content main .section > .sec-head{background:#fff!important;colo
 body.listsmode .content main .section > .sec-head *{color:#1e3a8a!important}
 body.listsmode .content .pill{background:#fff!important;color:#1e3a8a!important}
 
-/* Master sections on the Lists page (update 136): a navy heading bar like People, holding list sections */
+/* Master sections on the Lists page (update 137): a navy heading bar like People, holding list sections */
 .nav-master{border:1px solid var(--line);border-radius:var(--radius);margin:10px 0;overflow:hidden;background:var(--card)}
 .mst-h{display:flex;align-items:center;gap:10px;background:var(--hd,#1e3a8a);color:#fff;min-height:44px;padding:0 10px 0 14px;cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .mst-h .t{flex:1;font-weight:700;font-size:16px;color:#fff}.mst-h .n{color:#fff;opacity:.85;font-size:13px}
@@ -334,7 +334,7 @@ body.listsmode .nav-master{background:rgba(255,255,255,.07);border-color:rgba(25
 body.listsmode .mst-h{background:#15296a}
 body.listsmode .mst-body > .mst-add,body.listsmode .mst-body > .mst-add .ic,body.listsmode .lst-adds .nav-item{color:#fff!important}
 
-/* Move sheet, List tab (update 136): master section › section › list */
+/* Move sheet, List tab (update 137): master section › section › list */
 .wk-mst{margin:16px 0 4px;padding:8px 12px;border-radius:6px;background:var(--hd,#1e3a8a);color:#fff;font-weight:700;font-size:15px}
 .wk-wk.wk-in{margin-left:10px}.wk-grid.wk-in{margin-left:10px}
 
@@ -406,7 +406,7 @@ const ic = (n, cls='') => `<svg class="i ${cls}" viewBox="0 0 24 24">${P[n]||(wi
 (function(){ const sc = document.createElement('script'); sc.src = 'icons-lib.js'; sc.async = true; sc.onload = () => { if (document.getElementById('app')?.innerHTML) render(); }; document.head.appendChild(sc); })();
 // Icon picker with search: the app's own icons first, then the library.
 function iconPickerHtml(icon){
-  return `<div class="field"><span>Icon</span><input class="ic-search" placeholder="Search icons (e.g. tools, dog, money)" autocomplete="off">
+  return `<div class="field"><span>Icon</span><input class="ic-search" placeholder="Search icons (e.g. tools, dog, money)" autocorrect="on" spellcheck="true">
     <div class="iconpick ic-grid" style="margin-top:8px">${iconGrid(icon,'')}</div><p class="note ic-count" style="margin:6px 0 0"></p></div>`;
 }
 function iconGrid(icon, q){
@@ -665,6 +665,9 @@ let renderWanted = false, renderHeldSince = 0, lastUserAct = 0;
   if (t==='keydown' ? ['Enter','Tab','Escape'].includes(e.key) : !e.target?.closest?.('input,textarea')) lastUserAct = Date.now(); }, true));
 const typingNow = () => { const a = document.activeElement; return !!a && $app.contains(a) && (a.tagName==='TEXTAREA' || (a.tagName==='INPUT' && /^(text|search|email|url)?$/.test(a.getAttribute('type')||''))) && Date.now() - lastUserAct > 1500; };
 document.addEventListener('focusout', () => setTimeout(() => { if (renderWanted && !typingNow() && !window.gestureBusy?.()) render(); }, 80), true);
+// Every typing box in the app (pages and pop-up sheets) asks the iPhone for autocorrect, spelling and word suggestions (update 137)
+document.addEventListener('focusin', e => { const a = e.target; if (!a.matches?.('textarea, input:not([type]), input[type=text], input[type=search]') || a.id==='i-url' || a.dataset.ac) return;
+  a.dataset.ac = 1; a.setAttribute('autocorrect','on'); a.setAttribute('spellcheck','true'); if (!a.hasAttribute('autocapitalize')) a.setAttribute('autocapitalize','sentences'); a.removeAttribute('autocomplete'); }, true);
 function render(){
   if (typingNow()){ renderWanted = true; return; }
   if (window.gestureBusy?.()){ if (!renderWanted) renderHeldSince = Date.now(); renderWanted = true; return; } renderWanted = false;
@@ -785,7 +788,7 @@ function secColor(c){
 function itemsBlock(c){
   const act = c==='unfiled' ? nyfFor(S.date||today()) : inC(c,false), done = c==='unfiled' ? nyfFor(S.date||today(), true) : inC(c,true);
   let out = `<ul class="items" data-c="${c}">${act.map(itemHtml).join('')}</ul>
-      <label class="add">${ic('plus')}<input data-addfor="${c}" placeholder="Add activity" enterkeyhint="done" autocomplete="off"></label>`;
+      <label class="add">${ic('plus')}<input data-addfor="${c}" placeholder="Add activity" enterkeyhint="done" autocorrect="on" spellcheck="true"></label>`;
   if (done.length){
     const sd = S.showDone.has(c);
     out += `<button class="done-toggle" data-act="showdone" data-c="${c}">${ic(sd?'chev':'chevr')} Done (${done.length})</button>`;
@@ -978,7 +981,7 @@ function renderOtherPage(){
 function editOther(x){
   const isNew = !x;
   const sc = sheet(`<h2>${isNew?'Add a person to Other':'Edit person'}</h2>
-    <label class="field"><span>Name</span><input id="o-name" value="${esc(x?x.name:'')}" autocomplete="off" enterkeyhint="done"></label>
+    <label class="field"><span>Name</span><input id="o-name" value="${esc(x?x.name:'')}" autocorrect="on" spellcheck="true" enterkeyhint="done"></label>
     <div class="row" style="margin-top:16px;justify-content:space-between">${isNew?'<span></span>':'<div class="row"><button class="btn danger" id="o-del">Remove</button><button class="btn sec" id="o-up">Move up</button></div>'}
       <div class="row"><button class="btn sec" id="o-cancel">Cancel</button><button class="btn" id="o-save">${isNew?'Add':'Save'}</button></div></div>`);
   sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); });
@@ -1065,7 +1068,7 @@ function planParts(c){
     const over = !its.length && (day < t || (day === t && nowM >= end)), ok = 'plpo:'+k+':'+day;
     const ck = over ? ok : 'plp:'+k, sc = over ? !S.collapsed.has(ok) : S.collapsed.has(ck);
     return `<div class="gsub plan-part"><div class="sub-head" data-act="collapse" data-c="${ck}">${name}<span class="n">${its.length||''}</span>${mb('plp:'+k+':'+c)}${ic(sc?'chevr':'chev')}</div>${sc?'':`<ul class="items" data-c="${c}" data-part="${k}">${its.map(itemHtml).join('')}</ul>
-      <label class="add">${ic('plus')}<input data-addfor="${c}#${k}" placeholder="Add activity" enterkeyhint="done" autocomplete="off"></label>`}</div>`; }).join('');
+      <label class="add">${ic('plus')}<input data-addfor="${c}#${k}" placeholder="Add activity" enterkeyhint="done" autocorrect="on" spellcheck="true"></label>`}</div>`; }).join('');
   if (done.length){ const sd = S.showDone.has(c);
     out += `<button class="done-toggle" data-act="showdone" data-c="${c}">${ic(sd?'chev':'chevr')} Done (${done.length})</button>`;
     if (sd) out += `<ul class="items done-list">${done.map(itemHtml).join('')}</ul>`; }
@@ -1094,7 +1097,7 @@ function emailFor(k){
 }
 /* Sections inside a list (Jason, update 120), e.g. months in Season tasks: capital headings like the rest of the app.
    The list keeps its sections (l.secs, in order) and each activity remembers its own (it.lsec). An activity with no section,
-   or whose section was removed, shows under No section at the bottom (update 136). */
+   or whose section was removed, shows under No section at the bottom (update 137). */
 const listOf = c => c.startsWith('list:') ? S.lists.get(c.slice(5)) : null;
 const secsOf = l => (l && !l.mirror && l.secs) || [];
 const lsecOf = it => secsOf(listOf(it.container)).some(x=>x.id===it.lsec) ? it.lsec : '';
@@ -1104,7 +1107,7 @@ const NOSEC = {id:'', name:'No section'}; // the last heading in a list that has
 // + Activity at the top of a list: type it and pick the section
 function addToList(l){
   const secs = secsOf(l), c = 'list:'+l.id; let sid = secs.some(x=>x.id===addToList.last) ? addToList.last : (secs[0]?.id || '');
-  const sc = sheet(`<h2>Add activity</h2><label class="field"><span>Activity</span><input id="al-t" autocomplete="off" enterkeyhint="done"></label>
+  const sc = sheet(`<h2>Add activity</h2><label class="field"><span>Activity</span><input id="al-t" autocorrect="on" spellcheck="true" enterkeyhint="done"></label>
     ${secs.length ? `<div class="wk-wk">Section</div><div class="wk-secs">${[...secs, NOSEC].map(x=>`<button data-s="${x.id}" class="${x.id===sid?'on':''}">${esc(x.name)}</button>`).join('')}</div>` : ''}
     <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn sec" id="al-cancel">Cancel</button><button class="btn" id="al-add">Add</button></div>`);
   sc.addEventListener('click', e => { if (e.target===sc || e.target.closest('#al-cancel')) return sc.remove();
@@ -1117,7 +1120,7 @@ function addToList(l){
 function listBlock(c){
   const l = listOf(c), secs = secsOf(l), done = inC(c,true), sd = S.showDone.has(c);
   const rows = sid => `<ul class="items" data-c="${c}" data-lsec="${sid}">${inLsec(c,sid).map(itemHtml).join('')}</ul>
-      <label class="add">${ic('plus')}<input data-addfor="${c}${sid?'#'+sid:''}" placeholder="Add activity" enterkeyhint="done" autocomplete="off"></label>`;
+      <label class="add">${ic('plus')}<input data-addfor="${c}${sid?'#'+sid:''}" placeholder="Add activity" enterkeyhint="done" autocorrect="on" spellcheck="true"></label>`;
   const block = x => { const k = `lsec:${l.id}:${x.id}`, shut = S.collapsed.has(k), n = inLsec(c,x.id).filter(i=>!i.divider).length;
       return `<div class="gsub" ${x.id?`data-ls="${x.id}"`:''}><div class="sub-head" data-act="collapse" data-c="${k}">${esc(x.name)}<span class="n">${n||''}</span>${mb(k)}${x.id?`<button class="iconbtn" style="width:24px;height:24px" data-act="lsecedit" data-id="${l.id}" data-s="${x.id}" aria-label="Options for ${esc(x.name)}">${ic('dots')}</button>`:''}${ic(shut?'chevr':'chev')}</div>${shut?'':rows(x.id)}</div>`; };
   // No section only shows when something is in it (Jason, update 127)
@@ -1128,7 +1131,7 @@ function listBlock(c){
 function editListSec(l, x){
   const isNew = !x;
   const sc = sheet(`<h2>${isNew?'Add a section':'Edit section'}</h2>
-    <label class="field"><span>Name</span><input id="ls-name" value="${esc(x?x.name:'')}" placeholder="e.g. January" autocomplete="off" enterkeyhint="done"></label>
+    <label class="field"><span>Name</span><input id="ls-name" value="${esc(x?x.name:'')}" placeholder="e.g. January" autocorrect="on" spellcheck="true" enterkeyhint="done"></label>
     ${isNew?'<p class="note">To add several at once, put commas between them: January, February, March</p>':'<p class="note">To reorder sections, drag a heading up or down in the list.</p>'}
     <div class="row" style="margin-top:16px;justify-content:space-between">${isNew?'<span></span>':'<button class="btn danger" id="ls-del">Remove</button>'}
       <div class="row"><button class="btn sec" id="ls-cancel">Cancel</button><button class="btn" id="ls-save">${isNew?'Add':'Save'}</button></div></div>`);
@@ -1200,7 +1203,7 @@ function pasteList(){
   document.querySelector('.toast')?.remove();
   const all = live().filter(i=>i.container==='list:'+l.id), done = all.filter(i=>i.done).length;
   const hg = S.lists.get(l.groupId), home = hg && !hg.deleted ? hg : null, hm = home && home.kind==='group' && groupMaster(home), homeName = home ? `${hm ? hm.name+' › ' : ''}${home.name}` : ''; // same section and master section as the original
-  const sc = sheet(`<h2>Paste list</h2><label class="field"><span>Give the new list its own name</span><input id="pa-name" value="${esc(l.name.replace(/ \(AnyList\)$/, ''))}" autocomplete="off" enterkeyhint="done"></label>
+  const sc = sheet(`<h2>Paste list</h2><label class="field"><span>Give the new list its own name</span><input id="pa-name" value="${esc(l.name.replace(/ \(AnyList\)$/, ''))}" autocorrect="on" spellcheck="true" enterkeyhint="done"></label>
     <p class="note" id="pa-msg" style="margin:-4px 0 8px"></p>
     ${done ? `<label class="row" style="gap:10px;margin:4px 0 8px;flex-wrap:nowrap"><input type="checkbox" id="pa-fresh" style="width:auto"><span>Untick the ${done} finished activit${done>1?'ies':'y'}, to start fresh</span></label>` : ''}
     ${home ? `<div class="wk-wk">It goes in the same place as the original</div><button class="btn" id="pa-next" style="width:100%">Paste in ${esc(homeName)}</button><button class="btn sec" id="pa-else" style="width:100%;margin-top:8px">Somewhere else…</button>` : '<button class="btn" id="pa-next" style="width:100%">Choose where</button>'}
@@ -1257,7 +1260,7 @@ function pickPlace(ls, startId, onPick){ // onPick: something else to do with th
     toast(`Moved ${todo.length===1 ? todo[0].name : todo.length+' lists'} to ${top ? top.name+' › ' : ''}${g.name}`, async()=>{ for (const [l,gid,o] of prev){ l.groupId = gid; l.order = o; await saveList(l); } render(); });
   };
   const makeNew = () => {
-    body.innerHTML = `<h2>New section</h2>${label}<label class="field"><span>Name</span><input id="pl-name" placeholder="e.g. Home, Projects" autocomplete="off" enterkeyhint="done"></label>
+    body.innerHTML = `<h2>New section</h2>${label}<label class="field"><span>Name</span><input id="pl-name" placeholder="e.g. Home, Projects" autocorrect="on" spellcheck="true" enterkeyhint="done"></label>
       <div class="row" style="justify-content:space-between;margin-top:16px"><button class="btn sec" id="pl-nback">Back</button><button class="btn" id="pl-add">Add and move here</button></div>`;
     enterSaves(sc, '#pl-name', '#pl-add'); setTimeout(()=>sc.querySelector('#pl-name')?.focus(), 50);
   };
@@ -1409,7 +1412,7 @@ function editGroup(g, masterId){
     <label class="field"><span>Name</span><input id="g-name" value="${esc(g?g.name:'')}" placeholder="e.g. Home, Projects, Shopping"></label>
     ${ms.length ? `<label class="field"><span>Inside master section</span><select id="g-master"><option value="">None (on its own)</option>${ms.map(m=>`<option value="${m.id}" ${curM===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>` : ''}
     <div class="field"><span>Lists in this section (tick to move a list here)</span>
-      <input class="ic-search" id="g-find" placeholder="Find a list" autocomplete="off">
+      <input class="ic-search" id="g-find" placeholder="Find a list" autocorrect="on" spellcheck="true">
       <div id="g-lists" style="max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:8px">${sortedLists().map(l=>{ const lg = S.lists.get(l.groupId);
         return `<label class="row" data-name="${esc(l.name.toLowerCase())}" style="gap:10px;padding:7px 10px;border-bottom:1px solid var(--line)"><input type="checkbox" data-l="${l.id}" ${g && l.groupId===g.id?'checked':''} style="width:auto">
           <span style="color:var(--accent2)">${ic(l.icon)}</span><span style="flex:1">${esc(l.name)}${lg && (!g || lg.id!==g.id)?`<span class="note" style="display:block;margin:0">now in ${esc(lg.name)}</span>`:''}</span></label>`; }).join('')}</div></div>
@@ -1457,7 +1460,7 @@ function searchListHtml(q){
 }
 function renderSearch(){
   return `<header class="top"><span style="width:38px"></span><h1>Search</h1><span style="width:38px"></span></header>
-    <main><label class="add" style="border:1px solid var(--line);border-radius:12px;background:var(--card);margin:6px 0">${ic('note')}<input id="q" value="${esc(S.q||'')}" placeholder="Search activities and notes" autocomplete="off" enterkeyhint="search"></label>
+    <main><label class="add" style="border:1px solid var(--line);border-radius:12px;background:var(--card);margin:6px 0">${ic('note')}<input id="q" value="${esc(S.q||'')}" placeholder="Search activities and notes" autocorrect="on" spellcheck="true" enterkeyhint="search"></label>
     <div id="sr">${searchListHtml(S.q||'')}</div></main>`;
 }
 $app.addEventListener('input', e => { if (e.target.id==='q'){ S.q = e.target.value; document.getElementById('sr').innerHTML = searchListHtml(S.q); } });
@@ -1545,7 +1548,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 136)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 137)</p>
   </main>`;
 }
 
@@ -2027,7 +2030,7 @@ function openMover(its, copy){
       // From the top button: pick where the new list goes (master sections and sections, in Lists page order)
       const spots = g ? [] : topLevel().flatMap(x => x.kind==='master' ? [x, ...sortedGroups().filter(y=>y.masterId===x.id)] : [x]);
       if (!g && !spots.length) return;
-      body.innerHTML = `<label class="field" style="margin-top:12px"><span>${g ? 'New list in '+esc(g.name) : 'New list'}</span><input id="wk-nn" placeholder="Name of the list" autocomplete="off" enterkeyhint="done" value="${g ? '' : esc(q.trim())}"></label>${g ? '' : `<label class="field"><span>Put it in</span><select id="wk-ng">${spots.map(x=>`<option value="${x.id}">${x.kind==='master' ? esc(x.name) : (x.masterId ? '\u00a0\u00a0\u00a0' : '')+esc(x.name)}</option>`).join('')}</select></label>`}<div class="row" style="justify-content:flex-end;gap:8px"><button class="btn sec" id="wk-nback">Back</button><button class="btn" id="wk-nadd">Add and ${copy?'copy':'move'} here</button></div>`;
+      body.innerHTML = `<label class="field" style="margin-top:12px"><span>${g ? 'New list in '+esc(g.name) : 'New list'}</span><input id="wk-nn" placeholder="Name of the list" autocorrect="on" spellcheck="true" enterkeyhint="done" value="${g ? '' : esc(q.trim())}"></label>${g ? '' : `<label class="field"><span>Put it in</span><select id="wk-ng">${spots.map(x=>`<option value="${x.id}">${x.kind==='master' ? esc(x.name) : (x.masterId ? '\u00a0\u00a0\u00a0' : '')+esc(x.name)}</option>`).join('')}</select></label>`}<div class="row" style="justify-content:flex-end;gap:8px"><button class="btn sec" id="wk-nback">Back</button><button class="btn" id="wk-nadd">Add and ${copy?'copy':'move'} here</button></div>`;
       body.querySelector('#wk-nback').onclick = ev => { ev.stopPropagation(); paint(); };
       body.querySelector('#wk-nadd').onclick = async ev => { ev.stopPropagation(); const name = body.querySelector('#wk-nn').value.trim(); if (!name) return body.querySelector('#wk-nn').focus(); ev.target.disabled = true;
         if (!g) g = S.lists.get(body.querySelector('#wk-ng').value); if (!g) return;
@@ -2239,8 +2242,8 @@ function moveSelected(){
 function openItem(it){
   const sc = sheet(`
     <h2>Activity</h2>
-    <label class="field"><span>Title</span><input id="f-title" value="${esc(it.title)}" enterkeyhint="done"></label>
-    <label class="field"><span>Details</span><textarea id="f-notes" placeholder="Comments, phone numbers, web addresses…">${esc(it.notes)}</textarea></label>
+    <label class="field"><span>Title</span><input id="f-title" value="${esc(it.title)}" enterkeyhint="done" autocorrect="on" spellcheck="true"></label>
+    <label class="field"><span>Details</span><textarea id="f-notes" autocorrect="on" spellcheck="true" placeholder="Comments, phone numbers, web addresses…">${esc(it.notes)}</textarea></label>
     <div class="field"><span>Photos</span><div class="photos" id="f-photos"></div></div>
     <div class="field"><span>Links</span><div id="f-links"></div><button class="btn sec" id="f-addlink" style="padding:8px 12px">${ic('plus')} Add link</button></div>
     ${repeatFieldHtml(it)}
@@ -2458,7 +2461,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 136), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 137), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -3193,7 +3196,7 @@ function workerSync(){ if (!wSyncing) wSyncing = workerSyncNow().finally(()=>{ w
 async function workerSyncNow(){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || wMissing || !navigator.onLine) return null;
   // 1) bring in what other devices changed (everything once per app start, to heal any gap)
-  // Look back 2 minutes each time: the shared copy can take up to a minute to show a change everywhere (update 136)
+  // Look back 2 minutes each time: the shared copy can take up to a minute to show a change everywhere (update 137)
   const since = wFullDone ? Math.max(0, +((await DB.get('meta','wsync'))?.value || 0) - 120000) : 0;
   const r = await fetch(`${base}/sync?since=${since}`, {cache:'no-store'});
   if (r.status===404){ wMissing = true; return null; } // inbox code not updated yet
@@ -3225,7 +3228,7 @@ async function workerSyncNow(){
   // Remember which version of each record went out: a change made while the send is on its way still counts as unsent
   const sentAt = new Map(); for (const pt of parts.values()) for (const r of [...pt.items, ...pt.lists]) sentAt.set(r, r.updatedAt);
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt && r.updatedAt === sentAt.get(r)){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 136)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 137)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3728,7 +3731,7 @@ async function mergeGroups(){
     for (const l of [...S.lists.values()].filter(l=>!l.deleted && l.groupId===g.id)){ l.groupId = keep.id; l.order = sortedLists().filter(x=>x.groupId===keep.id).length; await saveList(l); }
     g.deleted = true; await saveList(g); n++;
   }
-  // Jason (update 136): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
+  // Jason (update 137): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
   for (const g of sortedGroups()) if (g.name==='My lists' && !g.syncNamed && sortedLists().some(l=>l.groupId===g.id && l.mirror)){ g.name = "Sync'd Lists"; g.syncNamed = true; await saveList(g); n++; }
   if (n) render();
 }
@@ -3810,7 +3813,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v136';
+const APP_BUILD = 'nuclear-paperless-v137';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
