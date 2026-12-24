@@ -187,8 +187,8 @@ aside.side{display:none}
 .swipe-bg{position:absolute;inset:0;background:#dc2626;color:#fff;display:flex;align-items:center;justify-content:flex-end;padding-right:18px;font-weight:600;z-index:0}
 .items{position:relative}
 .placeholder{height:44px;border-top:1px solid var(--line);background:var(--accent-soft);border-radius:8px}
-.ghost{position:fixed;z-index:100;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.2);border-radius:10px;opacity:.97;will-change:transform;transition:box-shadow .12s, scale .12s;background:var(--card)}
-.ghost.lift{scale:1.03;box-shadow:0 14px 32px rgba(0,0,0,.28)}
+.ghost{position:fixed;z-index:100;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.2);border-radius:10px;opacity:.97;will-change:transform;transition:box-shadow .12s;background:var(--card)}
+.ghost.lift{box-shadow:0 14px 32px rgba(0,0,0,.28)}
 .add{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--line);color:var(--muted)}
 .add input{flex:1;border:0;background:transparent;padding:6px 0;outline:none}
 .done-toggle{display:flex;gap:6px;align-items:center;width:100%;padding:8px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
@@ -1550,7 +1550,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 140)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 141)</p>
   </main>`;
 }
 
@@ -1693,6 +1693,9 @@ $app.addEventListener('keydown', async e => {
 });
 
 /* ---------- Reorder projects: grab a project's name and move it up or down (same feel as activities) ---------- */
+/* The copy you hold while dragging starts exactly where the activity, list or heading was, and only the distance moved is
+   added (Jason, update 141: it used to be pinned to the top of the screen, so it slid away from your finger when grabbed). */
+const ghostTo = (g, top) => { g.style.transform = `translate3d(0,${top - g.dataset.top}px,0)${g.classList.contains('lift') ? ' scale(1.03)' : ''}`; };
 let pdrag = null, ppress = null;
 $app.addEventListener('pointerdown', e => {
   if (e.button > 0 || drag) return;
@@ -1704,8 +1707,8 @@ $app.addEventListener('pointerdown', e => {
 function startProjDrag(p){
   const r = p.head.getBoundingClientRect(), card = p.g.parentElement;
   const ghost = p.head.cloneNode(true); ghost.classList.add('ghost');
-  Object.assign(ghost.style, {left:r.left+'px', top:'0px', width:r.width+'px', transform:`translate3d(0,${r.top}px,0)`});
-  document.body.appendChild(ghost); requestAnimationFrame(()=>ghost.classList.add('lift'));
+  Object.assign(ghost.style, {left:r.left+'px', top:r.top+'px', width:r.width+'px'});
+  document.body.appendChild(ghost); ghost.dataset.top = r.top; ghost.classList.add('lift'); ghostTo(ghost, r.top);
   const ph = document.createElement('div'); ph.className = 'placeholder'; ph.style.height = r.height+'px';
   p.g.after(ph); p.g.style.display = 'none';
   pdrag = {g:p.g, card, ghost, ph, dy:p.y0-r.top, pid:p.pid, ly:p.y0, y0:p.y0, raf:0, moved:false};
@@ -1717,7 +1720,7 @@ function projScroll(){ if (!pdrag) return; const y = pdrag.ly, top = 90, bottom 
 function projMove(y){ if (!pdrag) return; pdrag.ly = y; if (Math.abs(y-pdrag.y0) > 6) pdrag.moved = true;
   if (!pdrag.raf) pdrag.raf = requestAnimationFrame(() => { if (pdrag){ pdrag.raf = 0; projFrame(); } }); }
 function projFrame(){
-  const d = pdrag, y = d.ly; d.ghost.style.transform = `translate3d(0,${y-d.dy}px,0)`;
+  const d = pdrag, y = d.ly; ghostTo(d.ghost, y-d.dy);
   const rows = [...d.card.querySelectorAll(':scope > .gsub:is([data-proj],[data-ls])')].filter(x => x!==d.g);
   let before = null; for (const r of rows){ const b = r.getBoundingClientRect(); if (y < b.top + Math.min(b.height, 60)/2){ before = r; break; } }
   if (before ? d.ph.nextElementSibling===before : d.ph.nextElementSibling===d.card.querySelector('.addproj')) return;
@@ -1728,7 +1731,7 @@ function projFrame(){
 }
 async function endProjDrag(){
   const d = pdrag; if (!d) return; pdrag = null; cancelAnimationFrame(d.raf);
-  const pr = d.ph.getBoundingClientRect(); d.ghost.classList.remove('lift'); d.ghost.style.transition = 'transform .12s ease-out'; d.ghost.style.transform = `translate3d(0,${pr.top}px,0)`;
+  const pr = d.ph.getBoundingClientRect(); d.ghost.classList.remove('lift'); d.ghost.style.transition = 'transform .12s ease-out'; ghostTo(d.ghost, pr.top);
   await new Promise(ok => setTimeout(ok, 120)); d.ghost.remove();
   d.ph.replaceWith(d.g); d.g.style.display = '';
   if (d.g.dataset.ls){ // a section inside a list (Jason, update 121)
@@ -1758,8 +1761,8 @@ const flushRender = () => setTimeout(() => { if (renderWanted && !window.gesture
 function startDrag(li, e){
   const r = li.getBoundingClientRect();
   const ghost = li.cloneNode(true); ghost.classList.add('ghost');
-  Object.assign(ghost.style,{left:r.left+'px',top:'0px',width:r.width+'px',transform:`translate3d(0,${r.top}px,0)`});
-  document.body.appendChild(ghost); requestAnimationFrame(()=>ghost.classList.add('lift'));
+  Object.assign(ghost.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px'});
+  document.body.appendChild(ghost); ghost.dataset.top = r.top; ghost.classList.add('lift'); ghostTo(ghost, r.top);
   const ph = document.createElement('li'); ph.className='placeholder'; ph.style.height = r.height+'px'; // same size as the activity, so nothing jumps
   li.after(ph); li.classList.add('dragging'); li.style.display='none';
   drag = {id:li.dataset.id, li, ghost, ph, dy:e.clientY-r.top, pid:e.pointerId, held:!!e.held, x0:e.clientX, y0:e.clientY, moved:false, lx:e.clientX ?? (r.left + 30), ly:e.clientY, raf:0};
@@ -1863,7 +1866,7 @@ function headDrop(k){
 }
 function dragFrame(e){
   if (!drag) return;
-  drag.ghost.style.transform = `translate3d(0,${e.clientY-drag.dy}px,0)`;
+  ghostTo(drag.ghost, e.clientY-drag.dy);
   const under = document.elementFromPoint(e.clientX,e.clientY); if (!under) return;
   drag.toC = null;
   // Dropping an activity on a list's name moves it into that list
@@ -1897,7 +1900,7 @@ async function endDrag(e){
   if (!drag || (e && e.pointerId!==drag.pid)) return;
   const d = drag; drag = null; cancelAnimationFrame(d.raf);
   if (d.moved && !d.toDay && !d.toList && !d.toC && d.ph.isConnected && d.ph.style.display!=='none'){ // settle into the gap
-    const pr = d.ph.getBoundingClientRect(); d.ghost.classList.remove('lift'); d.ghost.style.transition = 'transform .12s ease-out'; d.ghost.style.transform = `translate3d(0,${pr.top}px,0)`;
+    const pr = d.ph.getBoundingClientRect(); d.ghost.classList.remove('lift'); d.ghost.style.transition = 'transform .12s ease-out'; ghostTo(d.ghost, pr.top);
     settling = true; await new Promise(ok => setTimeout(ok, 120)); settling = false; }
   d.ghost.remove(); document.querySelectorAll('.drop-on').forEach(x=>x.classList.remove('drop-on'));
   if (d.held && !d.moved){ render(); openWeekPicker(S.items.get(d.id)); return; } // held and let go without moving: pick a day
@@ -2076,8 +2079,8 @@ window.addEventListener('pointermove', e => {
 document.addEventListener('touchmove', e => { if (ldrag) e.preventDefault(); }, {passive:false});
 function startListDrag(p){
   const r = p.el.getBoundingClientRect(), ghost = p.el.cloneNode(true); ghost.classList.add('ghost');
-  Object.assign(ghost.style, {left:r.left+'px', top:'0px', width:r.width+'px', transform:`translate3d(0,${r.top}px,0)`, background:'var(--card)'});
-  document.body.appendChild(ghost); requestAnimationFrame(()=>ghost.classList.add('lift'));
+  Object.assign(ghost.style, {left:r.left+'px', top:r.top+'px', width:r.width+'px', background:'var(--card)'});
+  document.body.appendChild(ghost); ghost.dataset.top = r.top; ghost.classList.add('lift'); ghostTo(ghost, r.top);
   const ph = document.createElement('div'); ph.className = 'placeholder'; ph.style.height = r.height+'px';
   p.el.after(ph); p.el.style.display = 'none';
   ldrag = {...p, ghost, ph, dy:p.y0-r.top, ly:p.y0, raf:0, root:p.el.closest('.listsview, .lpane, .side') || document};
@@ -2090,7 +2093,7 @@ function listScroll(){ if (!ldrag) return; const y = ldrag.ly, top = Math.max(90
   if (v){ if (box){ const b = box.scrollTop; box.scrollTop += v; if (box.scrollTop!==b) listFrame(); } else { const b = scrollY; scrollBy(0, v); if (scrollY!==b) listFrame(); } }
   requestAnimationFrame(listScroll); }
 function listFrame(){
-  const d = ldrag, y = d.ly; d.ghost.style.transform = `translate3d(0,${y-d.dy}px,0)`;
+  const d = ldrag, y = d.ly; ghostTo(d.ghost, y-d.dy);
   let rows, parent, before = null;
   if (d.kind!=='list'){ // a section (can go into or out of a master section) or a master section (top level only)
     const top = x => x.parentElement===d.root;
@@ -2135,7 +2138,7 @@ async function endListDrag(){
       l.order = sortedLists().filter(x=>x.groupId===to.id).reduce((t,x)=>Math.max(t,(x.order||0)+1), 0); l.groupId = to.id; await saveList(l);
       toast(`${l.name} is now in ${to.name}`, async()=>{ l.groupId = was; l.order = wo; await saveList(l); render(); }); }
     render(); setTimeout(()=>{ eatClick = false; }, 0); return; }
-  const pr = d.ph.getBoundingClientRect(); d.ghost.classList.remove('lift'); d.ghost.style.transition = 'transform .12s ease-out'; d.ghost.style.transform = `translate3d(0,${pr.top}px,0)`;
+  const pr = d.ph.getBoundingClientRect(); d.ghost.classList.remove('lift'); d.ghost.style.transition = 'transform .12s ease-out'; ghostTo(d.ghost, pr.top);
   await new Promise(ok => setTimeout(ok, 120)); d.ghost.remove();
   if (d.kind!=='list'){
     const rec = S.lists.get(d.kind==='group' ? d.el.dataset.group : d.el.dataset.master), box = d.ph.parentElement;
@@ -3817,7 +3820,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v140';
+const APP_BUILD = 'nuclear-paperless-v141';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
