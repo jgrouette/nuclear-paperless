@@ -323,7 +323,7 @@ body.listsmode .content main .section > .sec-head{background:#fff!important;colo
 body.listsmode .content main .section > .sec-head *{color:#1e3a8a!important}
 body.listsmode .content .pill{background:#fff!important;color:#1e3a8a!important}
 
-/* Master sections on the Lists page (update 134): a navy heading bar like People, holding list sections */
+/* Master sections on the Lists page (update 135): a navy heading bar like People, holding list sections */
 .nav-master{border:1px solid var(--line);border-radius:var(--radius);margin:10px 0;overflow:hidden;background:var(--card)}
 .mst-h{display:flex;align-items:center;gap:10px;background:var(--hd,#1e3a8a);color:#fff;min-height:44px;padding:0 10px 0 14px;cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .mst-h .t{flex:1;font-weight:700;font-size:16px;color:#fff}.mst-h .n{color:#fff;opacity:.85;font-size:13px}
@@ -334,7 +334,7 @@ body.listsmode .nav-master{background:rgba(255,255,255,.07);border-color:rgba(25
 body.listsmode .mst-h{background:#15296a}
 body.listsmode .mst-body > .mst-add,body.listsmode .mst-body > .mst-add .ic,body.listsmode .lst-adds .nav-item{color:#fff!important}
 
-/* Move sheet, List tab (update 134): master section › section › list */
+/* Move sheet, List tab (update 135): master section › section › list */
 .wk-mst{margin:16px 0 4px;padding:8px 12px;border-radius:6px;background:var(--hd,#1e3a8a);color:#fff;font-weight:700;font-size:15px}
 .wk-wk.wk-in{margin-left:10px}.wk-grid.wk-in{margin-left:10px}
 
@@ -530,8 +530,8 @@ const IS_PHONE = matchMedia('(pointer:coarse)').matches;
     if (m) r.style.fontSize = (+m[1] + 2) + 'px'; } };
   for (const sh of document.styleSheets){ try { if (!sh.href) bump(sh.cssRules); } catch {} }
 })();
-async function saveItem(it){ it.updatedAt = Date.now(); if (IS_PHONE) it.ph = 1; else delete it.ph; S.items.set(it.id,it); await DB.put('items',it); scheduleSync(); scheduleSnapshot(); }
-async function saveList(l){ l.updatedAt = Date.now(); if (IS_PHONE) l.ph = 1; else delete l.ph; S.lists.set(l.id,l); await DB.put('lists',l); scheduleSync(); scheduleSnapshot(); }
+async function saveItem(it){ it.updatedAt = Math.max(Date.now(), (it.updatedAt||0) + 1); if (IS_PHONE) it.ph = 1; else delete it.ph; S.items.set(it.id,it); await DB.put('items',it); scheduleSync(); scheduleSnapshot(); }
+async function saveList(l){ l.updatedAt = Math.max(Date.now(), (l.updatedAt||0) + 1); if (IS_PHONE) l.ph = 1; else delete l.ph; S.lists.set(l.id,l); await DB.put('lists',l); scheduleSync(); scheduleSnapshot(); }
 function nextOrder(c){ const a = inC(c,false); return a.length ? Math.max(...a.map(i=>i.order))+1 : 0; }
 
 // Day Plan entries all look alike: "9:00 AM - Name / Detail", each word starting with a capital (words like iPhone are left alone).
@@ -656,7 +656,11 @@ function dayDefaults(){
   for (const k of [...GROUPS.map(g=>'grp:'+g.key), 'grp:projects', 'grp:people', 'unfiled']) S.collapsed.add(k);
   saveCollapsed();
 }
+/* Never redraw the page in the middle of a drag, hold or swipe (update 135: a background sync redrawing the page mid-drag
+   made the drop miss, so the activity didn't move). The redraw waits until the finger lifts. */
+let renderWanted = false, renderHeldSince = 0;
 function render(){
+  if (window.gestureBusy?.()){ if (!renderWanted) renderHeldSince = Date.now(); renderWanted = true; return; } renderWanted = false;
   let html = '';
   if (S.selC===LISTSEL && S.view!=='lists' && !(S.view==='list' && WIDE.matches)) selEnd(); // leaving the Lists page ends Select
   if (S.view==='day'){ if (shownDate && shownDate!==S.date) dayDefaults(); shownDate = S.date; }
@@ -1083,7 +1087,7 @@ function emailFor(k){
 }
 /* Sections inside a list (Jason, update 120), e.g. months in Season tasks: capital headings like the rest of the app.
    The list keeps its sections (l.secs, in order) and each activity remembers its own (it.lsec). An activity with no section,
-   or whose section was removed, shows under No section at the bottom (update 134). */
+   or whose section was removed, shows under No section at the bottom (update 135). */
 const listOf = c => c.startsWith('list:') ? S.lists.get(c.slice(5)) : null;
 const secsOf = l => (l && !l.mirror && l.secs) || [];
 const lsecOf = it => secsOf(listOf(it.container)).some(x=>x.id===it.lsec) ? it.lsec : '';
@@ -1534,7 +1538,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 134)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 135)</p>
   </main>`;
 }
 
@@ -1735,7 +1739,10 @@ const endPP = () => { if (ppress){ clearTimeout(ppress.timer); ppress = null; } 
 window.addEventListener('pointerup', endPP); window.addEventListener('pointercancel', endPP); document.addEventListener('touchend', endPP);
 
 /* ---------- Drag & drop (pointer based: works with mouse, finger, pencil) ---------- */
-let drag = null, press = null, swipe = null, eatClick = false;
+let drag = null, press = null, swipe = null, eatClick = false, settling = false;
+window.gestureBusy = () => { try { return !!(drag || swipe || settling || pdrag || ldrag) && (!renderWanted || Date.now() - renderHeldSince < 20000); } catch { return false; } }; // never hold the page for long
+const flushRender = () => setTimeout(() => { if (renderWanted && !window.gestureBusy()) render(); }, 350);
+['pointerup','pointercancel','touchend','touchcancel'].forEach(t => window.addEventListener(t, flushRender, true));
 function startDrag(li, e){
   const r = li.getBoundingClientRect();
   const ghost = li.cloneNode(true); ghost.classList.add('ghost');
@@ -1879,7 +1886,7 @@ async function endDrag(e){
   const d = drag; drag = null; cancelAnimationFrame(d.raf);
   if (d.moved && !d.toDay && !d.toList && !d.toC && d.ph.isConnected && d.ph.style.display!=='none'){ // settle into the gap
     const pr = d.ph.getBoundingClientRect(); d.ghost.classList.remove('lift'); d.ghost.style.transition = 'transform .12s ease-out'; d.ghost.style.transform = `translate3d(0,${pr.top}px,0)`;
-    await new Promise(ok => setTimeout(ok, 120)); }
+    settling = true; await new Promise(ok => setTimeout(ok, 120)); settling = false; }
   d.ghost.remove(); document.querySelectorAll('.drop-on').forEach(x=>x.classList.remove('drop-on'));
   if (d.held && !d.moved){ render(); openWeekPicker(S.items.get(d.id)); return; } // held and let go without moving: pick a day
   if (d.toDay){ // dropped on a day: from a list it goes to Not Yet Filed for that day; from a day, to the same section that day
@@ -2444,7 +2451,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 134), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 135), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -3179,30 +3186,39 @@ function workerSync(){ if (!wSyncing) wSyncing = workerSyncNow().finally(()=>{ w
 async function workerSyncNow(){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || wMissing || !navigator.onLine) return null;
   // 1) bring in what other devices changed (everything once per app start, to heal any gap)
-  const since = wFullDone ? +((await DB.get('meta','wsync'))?.value || 0) : 0;
+  // Look back 2 minutes each time: the shared copy can take up to a minute to show a change everywhere (update 135)
+  const since = wFullDone ? Math.max(0, +((await DB.get('meta','wsync'))?.value || 0) - 120000) : 0;
   const r = await fetch(`${base}/sync?since=${since}`, {cache:'no-store'});
   if (r.status===404){ wMissing = true; return null; } // inbox code not updated yet
   if (!r.ok) throw new Error('Inbox said ' + r.status);
   const {now, buckets={}} = await r.json();
   const inI = [], inL = [];
   for (const raw of Object.values(buckets)){ for (const x of Object.values(raw.i||{})) if ((x._s||0) > since) inI.push(x); for (const x of Object.values(raw.l||{})) if ((x._s||0) > since) inL.push(x); }
-  let changed = false;
+  let changed = false; const resend = new Set();
   // Take the shared version unless this device has its own unsent change; if both changed, the phone's wins (else the newer)
   const takeRemote = (x, cur) => { if (!cur) return true; if ((x.updatedAt||0) === (cur.updatedAt||0)) return false;
-    const localEdit = cur.base === undefined ? true : cur.updatedAt !== cur.base; if (!localEdit) return true;
+    const localEdit = cur.base === undefined ? true : cur.updatedAt !== cur.base;
+    // Never step back to an older copy (update 135: moves and deletes were sometimes undone). The shared copy can briefly
+    // hand back an older version, or lose a change when two saves cross. Only the phone's change winning a conflict
+    // can make an older version the right one; otherwise keep this device's newer change and send it again.
+    if ((x.updatedAt||0) < (cur.updatedAt||0) && !(x.ph && !cur.ph)){ cur.base = x.updatedAt; resend.add(cur); return false; }
+    if (!localEdit) return true;
     if (x.updatedAt === cur.base) return false; return conflictWinner(x, cur) === x; };
   for (const x of inI){ const cur = S.items.get(x.id); if (takeRemote(x, cur)){ x.base = x.updatedAt; S.items.set(x.id, x); await DB.put('items', x); changed = true; } else if (cur && cur.updatedAt===x.updatedAt && cur.base!==cur.updatedAt){ cur.base = cur.updatedAt; await DB.put('items', cur); } }
   for (const x of inL){ const cur = S.lists.get(x.id); if (takeRemote(x, cur)){ x.base = x.updatedAt; S.lists.set(x.id, x); await DB.put('lists', x); changed = true; } else if (cur && cur.updatedAt===x.updatedAt && cur.base!==cur.updatedAt){ cur.base = cur.updatedAt; await DB.put('lists', cur); } }
+  for (const cur of resend) await DB.put(S.items.get(cur.id)===cur ? 'items' : 'lists', cur);
   // 2) send what changed here (recent changes are re-sent for a while; the inbox ignores anything it already has)
   const lastPush = +((await DB.get('meta','wpush'))?.value || 0), from = lastPush ? lastPush - 10*60*1000 : 0, t0 = Date.now();
   const parts = new Map();
-  const add = (rec, kind) => { if ((rec.updatedAt||0) < from) return; const b = syncPart(rec.id); if (!parts.has(b)) parts.set(b, {b, items:[], lists:[]}); parts.get(b)[kind].push(rec); };
+  const add = (rec, kind) => { if ((rec.updatedAt||0) < from && !resend.has(rec)) return; const b = syncPart(rec.id); if (!parts.has(b)) parts.set(b, {b, items:[], lists:[]}); parts.get(b)[kind].push(rec); };
   for (const it of S.items.values()) add(it, 'items');
   for (const l of S.lists.values()) add(l, 'lists');
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
-  const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 134)
+  // Remember which version of each record went out: a change made while the send is on its way still counts as unsent
+  const sentAt = new Map(); for (const pt of parts.values()) for (const r of [...pt.items, ...pt.lists]) sentAt.set(r, r.updatedAt);
+  const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt && r.updatedAt === sentAt.get(r)){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 135)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3705,7 +3721,7 @@ async function mergeGroups(){
     for (const l of [...S.lists.values()].filter(l=>!l.deleted && l.groupId===g.id)){ l.groupId = keep.id; l.order = sortedLists().filter(x=>x.groupId===keep.id).length; await saveList(l); }
     g.deleted = true; await saveList(g); n++;
   }
-  // Jason (update 134): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
+  // Jason (update 135): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
   for (const g of sortedGroups()) if (g.name==='My lists' && !g.syncNamed && sortedLists().some(l=>l.groupId===g.id && l.mirror)){ g.name = "Sync'd Lists"; g.syncNamed = true; await saveList(g); n++; }
   if (n) render();
 }
@@ -3787,7 +3803,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v134';
+const APP_BUILD = 'nuclear-paperless-v135';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
