@@ -707,6 +707,13 @@ async function d1Tidy(env){ // once an hour: clear out expired entries (reminder
 
 export default {
   async fetch(req, env){
+    try { return await handle(req, env); }
+    catch(e){ return json({ok:false, error:String(e && e.message || e).slice(0,300), message:'Sorry, Nuclear Paperless inbox had a problem: ' + String(e && e.message || e).slice(0,200)}, 500); }
+  },
+  // Runs every minute once a Cron Trigger is added (Settings › Triggers › Cron Triggers: * * * * *)
+  async scheduled(event, env, ctx){ env = withStore(env); ctx.waitUntil(sendReminders(env)); ctx.waitUntil(d1Tidy(env)); },
+};
+async function handle(req, env){
     if (req.method === 'OPTIONS') return new Response(null, {headers:CORS});
     env = withStore(env);
     const [, rawKey, action] = new URL(req.url).pathname.split('/');
@@ -718,8 +725,16 @@ export default {
 
     if (action === 'storage' && req.method === 'GET'){ // where the shared copy is kept (shown in the app's Settings)
       if (!env.DB) return json({store:'kv'});
-      try { await d1Setup(env); const m = await env.DB.prepare("SELECT v FROM kv WHERE k = 'd1:moved'").first(); return json({store:'d1', moved: m ? JSON.parse(m.v) : null}); }
-      catch(e){ return json({store:'d1', error:String(e.message||e).slice(0,200)}, 500); }
+      const out = {store:'d1'}, step = async (name, f) => { try { out[name] = await f(); } catch(e){ out[name] = 'FAILED: ' + String(e.message||e).slice(0,200); out.error = out.error || name + ': ' + String(e.message||e).slice(0,200); } };
+      await step('moved', async () => { await d1Setup(env); const m = await env.DB.prepare("SELECT v FROM kv WHERE k = 'd1:moved'").first(); return m ? JSON.parse(m.v) : null; });
+      if (new URL(req.url).searchParams.get('check')){ // health check shown in the app's Settings
+        await step('keys', async () => (await env.DB.prepare("SELECT substr(k,1,instr(k||':',':')-1) AS p, count(*) AS n, max(length(v)) AS big FROM kv GROUP BY p").all()).results);
+        await step('shared', async () => { const c = await loadShared(env); return {items:c.items.size, lists:c.lists.size}; });
+        await step('waiting', async () => (await env.INBOX.list({prefix:'item:'})).keys.length);
+        await step('flag', async () => !!(await env.INBOX.get('inbox:flag')));
+        await step('write', async () => { await env.INBOX.put('diag:test', String(Date.now()), {expirationTtl:600}); return !!(await env.INBOX.get('diag:test')); });
+      }
+      return json(out, out.error ? 500 : 200);
     }
     if (action === 'add' && req.method === 'POST'){
       const ct = req.headers.get('Content-Type')||'';
@@ -844,7 +859,4 @@ export default {
       return new Response(null, {status:405, headers:{Allow:'POST', ...CORS}}); // no server-sent event stream; plain JSON replies only
     }
     return json({error:'Not found'}, 404);
-  },
-  // Runs every minute once a Cron Trigger is added (Settings › Triggers › Cron Triggers: * * * * *)
-  async scheduled(event, env, ctx){ env = withStore(env); ctx.waitUntil(sendReminders(env)); ctx.waitUntil(d1Tidy(env)); },
-};
+}
