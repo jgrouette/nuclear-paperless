@@ -323,7 +323,7 @@ body.listsmode .content main .section > .sec-head{background:#fff!important;colo
 body.listsmode .content main .section > .sec-head *{color:#1e3a8a!important}
 body.listsmode .content .pill{background:#fff!important;color:#1e3a8a!important}
 
-/* Master sections on the Lists page (update 133): a navy heading bar like People, holding list sections */
+/* Master sections on the Lists page (update 134): a navy heading bar like People, holding list sections */
 .nav-master{border:1px solid var(--line);border-radius:var(--radius);margin:10px 0;overflow:hidden;background:var(--card)}
 .mst-h{display:flex;align-items:center;gap:10px;background:var(--hd,#1e3a8a);color:#fff;min-height:44px;padding:0 10px 0 14px;cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .mst-h .t{flex:1;font-weight:700;font-size:16px;color:#fff}.mst-h .n{color:#fff;opacity:.85;font-size:13px}
@@ -334,7 +334,7 @@ body.listsmode .nav-master{background:rgba(255,255,255,.07);border-color:rgba(25
 body.listsmode .mst-h{background:#15296a}
 body.listsmode .mst-body > .mst-add,body.listsmode .mst-body > .mst-add .ic,body.listsmode .lst-adds .nav-item{color:#fff!important}
 
-/* Move sheet, List tab (update 133): master section › section › list */
+/* Move sheet, List tab (update 134): master section › section › list */
 .wk-mst{margin:16px 0 4px;padding:8px 12px;border-radius:6px;background:var(--hd,#1e3a8a);color:#fff;font-weight:700;font-size:15px}
 .wk-wk.wk-in{margin-left:10px}.wk-grid.wk-in{margin-left:10px}
 
@@ -1083,7 +1083,7 @@ function emailFor(k){
 }
 /* Sections inside a list (Jason, update 120), e.g. months in Season tasks: capital headings like the rest of the app.
    The list keeps its sections (l.secs, in order) and each activity remembers its own (it.lsec). An activity with no section,
-   or whose section was removed, shows under No section at the bottom (update 133). */
+   or whose section was removed, shows under No section at the bottom (update 134). */
 const listOf = c => c.startsWith('list:') ? S.lists.get(c.slice(5)) : null;
 const secsOf = l => (l && !l.mirror && l.secs) || [];
 const lsecOf = it => secsOf(listOf(it.container)).some(x=>x.id===it.lsec) ? it.lsec : '';
@@ -1534,7 +1534,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 133)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 134)</p>
   </main>`;
 }
 
@@ -1974,7 +1974,9 @@ function openMover(its, copy){
       return n || !ql ? fold(k, 'mst', x.name, n||'') + (isOpen(k) ? (own.length ? `<div class="wk-in">${rows(own)}</div>` : '') + gs.map(g=>grp(g, true)).join('') + (gs.length ? '' : `<div class="wk-in">${newL(x)}</div>`) : '') : ''; }).join('');
     const loose = sortedLists().filter(l => !S.lists.get(l.groupId) && !l.mirror && ok(l));
     if (loose.length) out += fold('g:other', 'sec', 'Other lists', loose.length) + (isOpen('g:other') ? rows(loose) : '');
-    return out || '<p class="note">No lists match.</p>';
+    // A New list button always sits at the top, also while searching (Jason, update 134: always offer a new list to copy or move into)
+    const top = `<button class="wk-l wk-new wk-newtop" data-newl="">${ic('plus')}<span>New list${ql?` “${esc(q.trim())}”`:''}…</span></button>`;
+    return top + (out || '<p class="note">No lists match.</p>');
   };
   const paint = () => {
     sc.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab===tab));
@@ -2007,10 +2009,14 @@ function openMover(its, copy){
   sc.addEventListener('click', async e => {
     if (Date.now() - opened < 400) return; // the tap that ended the hold
     if (e.target===sc || e.target.closest('#wk-cancel')) return close();
-    const nb = e.target.closest('[data-newl]'); if (nb){ const g = S.lists.get(nb.dataset.newl); if (!g) return;
-      body.innerHTML = `<label class="field" style="margin-top:12px"><span>New list in ${esc(g.name)}</span><input id="wk-nn" placeholder="Name of the list" autocomplete="off" enterkeyhint="done"></label><div class="row" style="justify-content:flex-end;gap:8px"><button class="btn sec" id="wk-nback">Back</button><button class="btn" id="wk-nadd">Add and ${copy?'copy':'move'} here</button></div>`;
+    const nb = e.target.closest('[data-newl]'); if (nb){ let g = S.lists.get(nb.dataset.newl);
+      // From the top button: pick where the new list goes (master sections and sections, in Lists page order)
+      const spots = g ? [] : topLevel().flatMap(x => x.kind==='master' ? [x, ...sortedGroups().filter(y=>y.masterId===x.id)] : [x]);
+      if (!g && !spots.length) return;
+      body.innerHTML = `<label class="field" style="margin-top:12px"><span>${g ? 'New list in '+esc(g.name) : 'New list'}</span><input id="wk-nn" placeholder="Name of the list" autocomplete="off" enterkeyhint="done" value="${g ? '' : esc(q.trim())}"></label>${g ? '' : `<label class="field"><span>Put it in</span><select id="wk-ng">${spots.map(x=>`<option value="${x.id}">${x.kind==='master' ? esc(x.name) : (x.masterId ? '\u00a0\u00a0\u00a0' : '')+esc(x.name)}</option>`).join('')}</select></label>`}<div class="row" style="justify-content:flex-end;gap:8px"><button class="btn sec" id="wk-nback">Back</button><button class="btn" id="wk-nadd">Add and ${copy?'copy':'move'} here</button></div>`;
       body.querySelector('#wk-nback').onclick = ev => { ev.stopPropagation(); paint(); };
       body.querySelector('#wk-nadd').onclick = async ev => { ev.stopPropagation(); const name = body.querySelector('#wk-nn').value.trim(); if (!name) return body.querySelector('#wk-nn').focus(); ev.target.disabled = true;
+        if (!g) g = S.lists.get(body.querySelector('#wk-ng').value); if (!g) return;
         const nl = {id:uid(), name, icon:'list', groupId:g.id, order:sortedLists().filter(x=>x.groupId===g.id).reduce((t,x)=>Math.max(t,(x.order||0)+1), 0), createdAt:Date.now()}; await saveList(nl); await finish('list:'+nl.id, name, null, true, ''); };
       enterSaves(sc, '#wk-nn', '#wk-nadd'); setTimeout(()=>body.querySelector('#wk-nn')?.focus(), 50); return; }
     const tg = e.target.closest('[data-tog]'); if (tg){ const k = tg.dataset.tog, lv = {m:0, g:1, l:2}[k[0]], was = opened3.includes(k); // one open at a time at each level
@@ -2438,7 +2444,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 133), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 134), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -3196,7 +3202,7 @@ async function workerSyncNow(){
   // Only send what the inbox may not have yet: it skips anything it already has, but every send still costs it a little.
   for (const pt of parts.values()){ pt.items = pt.items.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); pt.lists = pt.lists.filter(r => r.base !== r.updatedAt || (r.updatedAt||0) >= lastPush - 60*1000); if (!pt.items.length && !pt.lists.length) parts.delete(pt.b); }
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
-  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 133)
+  if (parts.size && wBatch !== false){ // all changed parts in one go: fewer writes on the inbox (update 134)
     const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:[...parts.values()]})});
     if (w.ok){ wBatch = true; for (const body of parts.values()) await markSent(body); parts.clear(); }
     else if (w.status===400) wBatch = false; else throw new Error('Inbox said ' + w.status);
@@ -3699,7 +3705,7 @@ async function mergeGroups(){
     for (const l of [...S.lists.values()].filter(l=>!l.deleted && l.groupId===g.id)){ l.groupId = keep.id; l.order = sortedLists().filter(x=>x.groupId===keep.id).length; await saveList(l); }
     g.deleted = true; await saveList(g); n++;
   }
-  // Jason (update 133): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
+  // Jason (update 134): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
   for (const g of sortedGroups()) if (g.name==='My lists' && !g.syncNamed && sortedLists().some(l=>l.groupId===g.id && l.mirror)){ g.name = "Sync'd Lists"; g.syncNamed = true; await saveList(g); n++; }
   if (n) render();
 }
@@ -3781,7 +3787,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v133';
+const APP_BUILD = 'nuclear-paperless-v134';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
