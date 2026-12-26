@@ -325,7 +325,7 @@ body.listsmode .content main .section > .sec-head{background:#fff!important;colo
 body.listsmode .content main .section > .sec-head *{color:#1e3a8a!important}
 body.listsmode .content .pill{background:#fff!important;color:#1e3a8a!important}
 
-/* Master sections on the Lists page (update 148): a navy heading bar like People, holding list sections */
+/* Master sections on the Lists page (update 149): a navy heading bar like People, holding list sections */
 .nav-master{border:1px solid var(--line);border-radius:var(--radius);margin:10px 0;overflow:hidden;background:var(--card)}
 .mst-h{display:flex;align-items:center;gap:10px;background:var(--hd,#1e3a8a);color:#fff;min-height:44px;padding:0 10px 0 14px;cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .mst-h .t{flex:1;font-weight:700;font-size:16px;color:#fff}.mst-h .n{color:#fff;opacity:.85;font-size:13px}
@@ -336,7 +336,7 @@ body.listsmode .nav-master{background:rgba(255,255,255,.07);border-color:rgba(25
 body.listsmode .mst-h{background:#15296a}
 body.listsmode .mst-body > .mst-add,body.listsmode .mst-body > .mst-add .ic,body.listsmode .lst-adds .nav-item{color:#fff!important}
 
-/* Move sheet, List tab (update 148): master section › section › list */
+/* Move sheet, List tab (update 149): master section › section › list */
 .wk-mst{margin:16px 0 4px;padding:8px 12px;border-radius:6px;background:var(--hd,#1e3a8a);color:#fff;font-weight:700;font-size:15px}
 .wk-wk.wk-in{margin-left:10px}.wk-grid.wk-in{margin-left:10px}
 
@@ -669,7 +669,7 @@ let renderWanted = false, renderHeldSince = 0, lastUserAct = 0;
   if (t==='keydown' ? ['Enter','Tab','Escape'].includes(e.key) : !e.target?.closest?.('input,textarea')) lastUserAct = Date.now(); }, true));
 const typingNow = () => { const a = document.activeElement; return !!a && ($app.contains(a) || !!a.closest('.scrim')) && (a.tagName==='TEXTAREA' || (a.tagName==='INPUT' && /^(text|search|email|url)?$/.test(a.getAttribute('type')||''))) && Date.now() - lastUserAct > 1500; };
 document.addEventListener('focusout', () => setTimeout(() => { if (renderWanted && !typingNow() && !window.gestureBusy?.()) render(); }, 80), true);
-// Every typing box in the app (pages and pop-up sheets) asks the iPhone for autocorrect, spelling and word suggestions (update 148)
+// Every typing box in the app (pages and pop-up sheets) asks the iPhone for autocorrect, spelling and word suggestions (update 149)
 document.addEventListener('focusin', e => { const a = e.target; if (!a.matches?.('textarea, input:not([type]), input[type=text], input[type=search]') || a.id==='i-url' || a.dataset.ac) return;
   a.dataset.ac = 1; a.setAttribute('autocorrect','on'); a.setAttribute('spellcheck','true'); if (!a.hasAttribute('autocapitalize')) a.setAttribute('autocapitalize','sentences'); a.removeAttribute('autocomplete'); }, true);
 function render(){
@@ -1103,7 +1103,7 @@ function emailFor(k){
 }
 /* Sections inside a list (Jason, update 120), e.g. months in Season tasks: capital headings like the rest of the app.
    The list keeps its sections (l.secs, in order) and each activity remembers its own (it.lsec). An activity with no section,
-   or whose section was removed, shows under No section at the bottom (update 148). */
+   or whose section was removed, shows under No section at the bottom (update 149). */
 const listOf = c => c.startsWith('list:') ? S.lists.get(c.slice(5)) : null;
 const secsOf = l => (l && !l.mirror && l.secs) || [];
 const lsecOf = it => secsOf(listOf(it.container)).some(x=>x.id===it.lsec) ? it.lsec : '';
@@ -1554,7 +1554,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 148)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 149)</p>
   </main>`;
 }
 
@@ -2291,7 +2291,8 @@ function openItem(it){
     e.target.value=''; drawPhotos();
   });
   const $rp = sc.querySelector('#f-repeat'), $rd = sc.querySelector('#f-rdays');
-  if ($rp) $rp.addEventListener('change', ()=>{ $rd.style.display = $rp.value==='custom' ? 'flex' : 'none'; });
+  everyUi(sc);
+  if ($rp) $rp.addEventListener('change', ()=>{ $rd.style.display = $rp.value==='custom' ? 'flex' : 'none'; everyUi(sc); });
   // Changes save by themselves when you close the sheet (Done or tap outside): no Save step, nothing lost.
   const $dest = {value: it.container};
   const close = () => sc.remove();
@@ -2318,7 +2319,7 @@ function openItem(it){
     else if (dest!==it.container){ it.container = dest; }
     await saveItem(it);
     if ($rp){ const v = $rp.value, wd = parseYmd(repeatBaseDate(it)).getDay();
-      await setRepeat(it, v==='weekly1' || v==='custom' ? 'weekly' : v, v==='weekly1' ? [wd] : [...sc.querySelectorAll('#f-rdays input:checked')].map(x=>+x.value)); }
+      await setRepeat(it, v==='weekly1' || v==='custom' ? 'weekly' : v, v==='weekly1' ? [wd] : [...sc.querySelectorAll('#f-rdays input:checked')].map(x=>+x.value), +(sc.querySelector('#f-every')?.value||1)); }
     close(); render();
   };
   sc.querySelector('#f-save').onclick = save;
@@ -2344,15 +2345,27 @@ function repeatFieldHtml(it){
   // Weekly on its own day and Custom days are both stored as weekly (Jason, update 148: plain Weekly is back)
   const wd0 = parseYmd(d).getDay(), sel = r.freq==='weekly' ? (days.length===1 && days[0]===wd0 ? 'weekly1' : 'custom') : (r.freq||'');
   return `<label class="field"><span>Repeat</span><select id="f-repeat">${repeatOptions(d).map(([v,l])=>`<option value="${v}" ${sel===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
+    <label class="field" id="f-everyw" style="margin-top:-4px;display:none"><span>How often</span><select id="f-every" data-cur="${r.every||1}"></select></label>
     <div class="row" id="f-rdays" style="display:${sel==='custom'?'flex':'none'};gap:6px;flex-wrap:wrap;margin:-4px 0 10px"><span class="note" style="width:100%">Repeats every week on the days you tick (for example Mon to Wed)</span>${[1,2,3,4,5,6,0].map(i=>[WDN[i],i]).map(([n,i])=>`<label class="pill" style="display:flex;gap:4px;align-items:center"><input type="checkbox" value="${i}" ${days.includes(i)?'checked':''} style="width:auto">${n}</label>`).join('')}</div>`;
 }
+// How-often choices under Repeat (Jason, update 149): weeks for Weekly/Custom, months for Monthly
+const EVERY_W = [[1,'Every week'],[2,'Every 2nd week'],[3,'Every 3rd week'],[4,'Every 4th week'],[6,'Every 6th week'],[8,'Every 8th week']];
+const EVERY_M = [[1,'Every month'],[2,'Every 2 months (bimonthly)'],[3,'Every 3 months (quarterly)'],[4,'Every 4 months'],[6,'Every 6 months (twice a year)']];
+function everyUi(sc){ const v = sc.querySelector('#f-repeat')?.value || '', w = sc.querySelector('#f-everyw'), e = sc.querySelector('#f-every'); if (!w || !e) return;
+  const opts = /^(weekly1|custom)$/.test(v) ? EVERY_W : /^monthly/.test(v) ? EVERY_M : null; w.style.display = opts ? 'block' : 'none'; if (!opts) return;
+  const kind = opts===EVERY_W ? 'w' : 'm', cur = e.dataset.kind===kind ? +e.value : (e.dataset.kind ? 1 : +e.dataset.cur||1);
+  e.dataset.kind = kind; e.innerHTML = opts.map(([n,l])=>`<option value="${n}" ${n===cur?'selected':''}>${l}</option>`).join(''); }
 function repeatMatches(r, base, d){
   if (d < base) return false;
   const a = parseYmd(base), b = parseYmd(d), wd = b.getDay();
+  // Every 2nd/3rd… month (Jason, update 149): only months a whole number of steps from the first one
+  if ((r.freq==='monthly' || r.freq==='monthlynth') && (r.every||1) > 1 && ((b.getFullYear()-a.getFullYear())*12 + b.getMonth()-a.getMonth()) % r.every) return false;
   switch (r.freq){
     case 'daily': return true;
     case 'weekdays': return wd>=1 && wd<=5;
-    case 'weekly': return (r.days||[a.getDay()]).includes(wd);
+    case 'weekly': { if (!(r.days||[a.getDay()]).includes(wd)) return false; const ev = r.every||1; if (ev===1) return true;
+      const sw = x => { const y = new Date(x); y.setDate(y.getDate() - (y.getDay()+6)%7); y.setHours(12,0,0,0); return y; };
+      return Math.round((sw(b) - sw(a)) / (7*86400000)) % ev === 0; }
     case 'monthly': { const last = new Date(b.getFullYear(), b.getMonth()+1, 0).getDate(); return b.getDate() === Math.min(a.getDate(), last); }
     case 'monthlynth': { if (wd !== a.getDay()) return false; const nthA = Math.ceil(a.getDate()/7), lastA = a.getDate()+7 > new Date(a.getFullYear(), a.getMonth()+1, 0).getDate();
       const nthB = Math.ceil(b.getDate()/7), lastB = b.getDate()+7 > new Date(b.getFullYear(), b.getMonth()+1, 0).getDate();
@@ -2361,9 +2374,10 @@ function repeatMatches(r, base, d){
   }
   return false;
 }
-async function setRepeat(it, freq, days){
+async function setRepeat(it, freq, days, every = 1){
   const old = it.repeat?.freq || '', sid = it.series || it.id;
-  const same = old===freq && (freq!=='weekly' || JSON.stringify(it.repeat?.days||[])===JSON.stringify(days));
+  every = /^(weekly|monthly|monthlynth)$/.test(freq) ? Math.max(1, +every||1) : 1;
+  const same = old===freq && (it.repeat?.every||1)===every && (freq!=='weekly' || JSON.stringify(it.repeat?.days||[])===JSON.stringify(days));
   if (same) return;
   const series = [...S.items.values()].filter(i => i.series===sid || i.id===sid);
   const t = today();
@@ -2371,7 +2385,7 @@ async function setRepeat(it, freq, days){
   for (const c of series) if (c.id!==it.id && !c.deleted && !c.done && (c.repDate||'') > t && !c.edited){ c.deleted = true; await saveItem(c); }
   if (!freq){ for (const c of series){ if (c.repeat){ c.repeat = null; await saveItem(c); } } return; }
   const sec = parseC(it.container).type==='day' ? parseC(it.container).sec : (it.repSec || 'must');
-  const rule = {freq, days: freq==='weekly' ? (days.length?days:[parseYmd(repeatBaseDate(it)).getDay()]) : null, sec, base: repeatBaseDate(it)};
+  const rule = {freq, days: freq==='weekly' ? (days.length?days:[parseYmd(repeatBaseDate(it)).getDay()]) : null, sec, base: repeatBaseDate(it), ...(every>1 ? {every} : {})};
   if (isPlanC(it.container)){ const g = planGroups(it.container); rule.part = Object.keys(g).find(k => g[k].some(x=>x.id===it.id)) || it.part; } // copies land in the same Day Plan part
   for (const c of series) if (!c.deleted){ c.repeat = rule; c.series = sid; await saveItem(c); }
   it.series = sid; it.repDate = it.repDate || repeatBaseDate(it); it.repeat = rule; await saveItem(it);
@@ -2481,7 +2495,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 148), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 149), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -3217,7 +3231,7 @@ function workerSync(){ if (!wSyncing) wSyncing = workerSyncNow().finally(()=>{ w
 async function workerSyncNow(){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || wMissing || !navigator.onLine) return null;
   // 1) bring in what other devices changed (everything once per app start, to heal any gap)
-  // Look back 2 minutes each time: the shared copy can take up to a minute to show a change everywhere (update 148)
+  // Look back 2 minutes each time: the shared copy can take up to a minute to show a change everywhere (update 149)
   const since = wFullDone ? Math.max(0, +((await DB.get('meta','wsync'))?.value || 0) - 120000) : 0;
   const r = await fetch(`${base}/sync?since=${since}`, {cache:'no-store'});
   if (r.status===404){ wMissing = true; return null; } // inbox code not updated yet
@@ -3758,7 +3772,7 @@ async function mergeGroups(){
     for (const l of [...S.lists.values()].filter(l=>!l.deleted && l.groupId===g.id)){ l.groupId = keep.id; l.order = sortedLists().filter(x=>x.groupId===keep.id).length; await saveList(l); }
     g.deleted = true; await saveList(g); n++;
   }
-  // Jason (update 148): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
+  // Jason (update 149): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
   for (const g of sortedGroups()) if (g.name==='My lists' && !g.syncNamed && sortedLists().some(l=>l.groupId===g.id && l.mirror)){ g.name = "Sync'd Lists"; g.syncNamed = true; await saveList(g); n++; }
   if (n) render();
 }
@@ -3840,7 +3854,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v148';
+const APP_BUILD = 'nuclear-paperless-v149';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
