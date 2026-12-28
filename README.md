@@ -26,3 +26,4 @@ A personal daily planner and checklist app that works offline and installs on yo
 Your data never lives in this repository. See [SETUP.md](SETUP.md) for the one-time setup.
 
 Live app: https://jgrouette.github.io/nuclear-paperless/
+- Weekly goals: a This Week strip at the top of every day (Monday to Sunday). Plan any week ahead by going to a day in it. + Step today adds a next step to Must Do. Sunday evening the app asks what to do with unfinished goals.
