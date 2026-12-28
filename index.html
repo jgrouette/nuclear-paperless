@@ -325,7 +325,7 @@ body.listsmode .content main .section > .sec-head{background:#fff!important;colo
 body.listsmode .content main .section > .sec-head *{color:#1e3a8a!important}
 body.listsmode .content .pill{background:#fff!important;color:#1e3a8a!important}
 
-/* Master sections on the Lists page (update 157): a navy heading bar like People, holding list sections */
+/* Master sections on the Lists page (update 158): a navy heading bar like People, holding list sections */
 .nav-master{border:1px solid var(--line);border-radius:var(--radius);margin:10px 0;overflow:hidden;background:var(--card)}
 .mst-h{display:flex;align-items:center;gap:10px;background:var(--hd,#1e3a8a);color:#fff;min-height:44px;padding:0 10px 0 14px;cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .mst-h .t{flex:1;font-weight:700;font-size:16px;color:#fff}.mst-h .n{color:#fff;opacity:.85;font-size:13px}
@@ -336,7 +336,7 @@ body.listsmode .nav-master{background:rgba(255,255,255,.07);border-color:rgba(25
 body.listsmode .mst-h{background:#15296a}
 body.listsmode .mst-body > .mst-add,body.listsmode .mst-body > .mst-add .ic,body.listsmode .lst-adds .nav-item{color:#fff!important}
 
-/* Move sheet, List tab (update 157): master section › section › list */
+/* Move sheet, List tab (update 158): master section › section › list */
 .wk-mst{margin:16px 0 4px;padding:8px 12px;border-radius:6px;background:var(--hd,#1e3a8a);color:#fff;font-weight:700;font-size:15px}
 .wk-wk.wk-in{margin-left:10px}.wk-grid.wk-in{margin-left:10px}
 
@@ -671,7 +671,7 @@ let renderWanted = false, renderHeldSince = 0, lastUserAct = 0;
   if (t==='keydown' ? ['Enter','Tab','Escape'].includes(e.key) : !e.target?.closest?.('input,textarea')) lastUserAct = Date.now(); }, true));
 const typingNow = () => { const a = document.activeElement; return !!a && ($app.contains(a) || !!a.closest('.scrim')) && (a.tagName==='TEXTAREA' || (a.tagName==='INPUT' && /^(text|search|email|url)?$/.test(a.getAttribute('type')||''))) && Date.now() - lastUserAct > 1500; };
 document.addEventListener('focusout', () => setTimeout(() => { if (renderWanted && !typingNow() && !window.gestureBusy?.()) render(); }, 80), true);
-// Every typing box in the app (pages and pop-up sheets) asks the iPhone for autocorrect, spelling and word suggestions (update 157)
+// Every typing box in the app (pages and pop-up sheets) asks the iPhone for autocorrect, spelling and word suggestions (update 158)
 document.addEventListener('focusin', e => { const a = e.target; if (!a.matches?.('textarea, input:not([type]), input[type=text], input[type=search]') || a.id==='i-url' || a.dataset.ac) return;
   a.dataset.ac = 1; a.setAttribute('autocorrect','on'); a.setAttribute('spellcheck','true'); if (!a.hasAttribute('autocapitalize')) a.setAttribute('autocapitalize','sentences'); a.removeAttribute('autocomplete'); }, true);
 function render(){
@@ -1155,7 +1155,7 @@ function emailFor(k){
 }
 /* Sections inside a list (Jason, update 120), e.g. months in Season tasks: capital headings like the rest of the app.
    The list keeps its sections (l.secs, in order) and each activity remembers its own (it.lsec). An activity with no section,
-   or whose section was removed, shows under No section at the bottom (update 157). */
+   or whose section was removed, shows under No section at the bottom (update 158). */
 const listOf = c => c.startsWith('list:') ? S.lists.get(c.slice(5)) : null;
 const secsOf = l => (l && !l.mirror && l.secs) || [];
 const lsecOf = it => secsOf(listOf(it.container)).some(x=>x.id===it.lsec) ? it.lsec : '';
@@ -1610,7 +1610,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 157)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 158)</p>
   </main>`;
 }
 
@@ -2552,7 +2552,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 157), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 158), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -2863,10 +2863,11 @@ async function tidyTeams(){ // also the startup tidy for other format changes (s
     const t = normalizeTitle(capWords(it.title.replace(/\s+[-–—]\s+/g,' - ')));
     if (t !== it.title){ it.title = t; await saveItem(it); n++; }
   }
-  // No map links in calendar details (Jason, update 157)
+  // No map or arena links in calendar details (Jason, updates 157-158)
+  const linkLine = /^\s*(Map: https:\/\/www\.google\.com\/maps|Arena info: https?:\/\/(www\.)?rinkdb\.com)/;
   for (const it of live()){
-    if (!it.calKey || !/Map: https:\/\/www\.google\.com\/maps/.test(it.notes||'')) continue;
-    it.notes = it.notes.split('\n').filter(l => !/^\s*Map: https:\/\/www\.google\.com\/maps/.test(l)).join('\n').trim(); await saveItem(it); n++;
+    if (!it.calKey || !(it.notes||'').split('\n').some(l => linkLine.test(l))) continue;
+    it.notes = it.notes.split('\n').filter(l => !linkLine.test(l)).join('\n').trim(); await saveItem(it); n++;
   }
   // Addresses out of calendar entries
   for (const it of live()){
@@ -3189,9 +3190,7 @@ function sportsFormat(summary, desc, name, code, home){
   const d = String(desc||''), at = /<br\s*\/?>\s*@\s*(.*?)<br/i.exec(d), place = at ? at[1].replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim() : '';
   const rink = /href=['"](https?:[^'"]+)['"]/i.exec(at ? at[1] : '')?.[1] || '', kind = (/\n([^<\n]+)<br/i.exec(d)?.[1] || '').trim();
   const spot = place || where;
-  const notes = [spot && 'Where: ' + spot, rink && 'Arena info: ' + rink, // no map link (Jason, update 156)
-    kind && !/^(event|team practice|practice)$/i.test(kind) && kind,
-    ...extra.map(clean).filter(x => x.toLowerCase() !== type.toLowerCase() && x.toLowerCase() !== (kind||'').toLowerCase())].filter(Boolean).join('\n');
+  const notes = spot ? 'Where: ' + spot : ''; // details are just where it is (Jason, update 158)
   return {title: `${name} / ${type}`, notes};
 }
 const sportsCode = (sums, name) => { const n = {}; for (const s of sums) for (const m of s.matchAll(/\bU\d{1,2}[A-Z]{0,3}\b/g)) n[m[0]] = (n[m[0]]||0) + 1;
@@ -3354,7 +3353,7 @@ function workerSync(){ if (!wSyncing) wSyncing = workerSyncNow().finally(()=>{ w
 async function workerSyncNow(){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || wMissing || !navigator.onLine) return null;
   // 1) bring in what other devices changed (everything once per app start, to heal any gap)
-  // Look back 2 minutes each time: the shared copy can take up to a minute to show a change everywhere (update 157)
+  // Look back 2 minutes each time: the shared copy can take up to a minute to show a change everywhere (update 158)
   const since = wFullDone ? Math.max(0, +((await DB.get('meta','wsync'))?.value || 0) - 120000) : 0;
   const r = await fetch(`${base}/sync?since=${since}`, {cache:'no-store'});
   if (r.status===404){ wMissing = true; return null; } // inbox code not updated yet
@@ -3895,7 +3894,7 @@ async function mergeGroups(){
     for (const l of [...S.lists.values()].filter(l=>!l.deleted && l.groupId===g.id)){ l.groupId = keep.id; l.order = sortedLists().filter(x=>x.groupId===keep.id).length; await saveList(l); }
     g.deleted = true; await saveList(g); n++;
   }
-  // Jason (update 157): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
+  // Jason (update 158): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
   for (const g of sortedGroups()) if (g.name==='My lists' && !g.syncNamed && sortedLists().some(l=>l.groupId===g.id && l.mirror)){ g.name = "Sync'd Lists"; g.syncNamed = true; await saveList(g); n++; }
   if (n) render();
 }
@@ -3977,7 +3976,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v157';
+const APP_BUILD = 'nuclear-paperless-v158';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
