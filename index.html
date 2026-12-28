@@ -325,7 +325,7 @@ body.listsmode .content main .section > .sec-head{background:#fff!important;colo
 body.listsmode .content main .section > .sec-head *{color:#1e3a8a!important}
 body.listsmode .content .pill{background:#fff!important;color:#1e3a8a!important}
 
-/* Master sections on the Lists page (update 149): a navy heading bar like People, holding list sections */
+/* Master sections on the Lists page (update 150): a navy heading bar like People, holding list sections */
 .nav-master{border:1px solid var(--line);border-radius:var(--radius);margin:10px 0;overflow:hidden;background:var(--card)}
 .mst-h{display:flex;align-items:center;gap:10px;background:var(--hd,#1e3a8a);color:#fff;min-height:44px;padding:0 10px 0 14px;cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .mst-h .t{flex:1;font-weight:700;font-size:16px;color:#fff}.mst-h .n{color:#fff;opacity:.85;font-size:13px}
@@ -336,7 +336,7 @@ body.listsmode .nav-master{background:rgba(255,255,255,.07);border-color:rgba(25
 body.listsmode .mst-h{background:#15296a}
 body.listsmode .mst-body > .mst-add,body.listsmode .mst-body > .mst-add .ic,body.listsmode .lst-adds .nav-item{color:#fff!important}
 
-/* Move sheet, List tab (update 149): master section › section › list */
+/* Move sheet, List tab (update 150): master section › section › list */
 .wk-mst{margin:16px 0 4px;padding:8px 12px;border-radius:6px;background:var(--hd,#1e3a8a);color:#fff;font-weight:700;font-size:15px}
 .wk-wk.wk-in{margin-left:10px}.wk-grid.wk-in{margin-left:10px}
 
@@ -669,7 +669,7 @@ let renderWanted = false, renderHeldSince = 0, lastUserAct = 0;
   if (t==='keydown' ? ['Enter','Tab','Escape'].includes(e.key) : !e.target?.closest?.('input,textarea')) lastUserAct = Date.now(); }, true));
 const typingNow = () => { const a = document.activeElement; return !!a && ($app.contains(a) || !!a.closest('.scrim')) && (a.tagName==='TEXTAREA' || (a.tagName==='INPUT' && /^(text|search|email|url)?$/.test(a.getAttribute('type')||''))) && Date.now() - lastUserAct > 1500; };
 document.addEventListener('focusout', () => setTimeout(() => { if (renderWanted && !typingNow() && !window.gestureBusy?.()) render(); }, 80), true);
-// Every typing box in the app (pages and pop-up sheets) asks the iPhone for autocorrect, spelling and word suggestions (update 149)
+// Every typing box in the app (pages and pop-up sheets) asks the iPhone for autocorrect, spelling and word suggestions (update 150)
 document.addEventListener('focusin', e => { const a = e.target; if (!a.matches?.('textarea, input:not([type]), input[type=text], input[type=search]') || a.id==='i-url' || a.dataset.ac) return;
   a.dataset.ac = 1; a.setAttribute('autocorrect','on'); a.setAttribute('spellcheck','true'); if (!a.hasAttribute('autocapitalize')) a.setAttribute('autocapitalize','sentences'); a.removeAttribute('autocomplete'); }, true);
 function render(){
@@ -715,6 +715,7 @@ function render(){
   if (S.selC || S.view==='list' || S.view==='lists'){ const hd = $app.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight+'px'); } // select bar sits just under the header
   hydratePhotos($app);
   const accEl = document.getElementById('accounts'); if (accEl) renderAccountsInto(accEl);
+  const clEl = document.getElementById('callinks'); if (clEl) renderCalLinks(clEl);
   const sb = document.getElementById('storebadge'); if (sb) inboxUrl().then(u => u && fetch(u.replace(/\/+$/,'') + '/storage?check=1', {cache:'no-store'})).then(r => r ? r.json().catch(() => ({store:'?', error:'inbox said ' + r.status})) : null).then(j => { if (!j) return;
     sb.textContent = j.store==='d1' ? (j.error ? 'Shared copy: Cloudflare D1 has a problem: ' + j.error : `Shared copy: kept in Cloudflare D1 (room for 100,000 saves a day). ${j.shared?.items ?? '?'} activities stored, ${j.waiting ?? 0} waiting from Siri/Claude.`) : 'Shared copy: kept in Cloudflare KV (1,000 saves a day). Moving it to D1 gives far more room; see SETUP.md.'; }).catch(()=>{});
 }
@@ -1103,7 +1104,7 @@ function emailFor(k){
 }
 /* Sections inside a list (Jason, update 120), e.g. months in Season tasks: capital headings like the rest of the app.
    The list keeps its sections (l.secs, in order) and each activity remembers its own (it.lsec). An activity with no section,
-   or whose section was removed, shows under No section at the bottom (update 149). */
+   or whose section was removed, shows under No section at the bottom (update 150). */
 const listOf = c => c.startsWith('list:') ? S.lists.get(c.slice(5)) : null;
 const secsOf = l => (l && !l.mirror && l.secs) || [];
 const lsecOf = it => secsOf(listOf(it.container)).some(x=>x.id===it.lsec) ? it.lsec : '';
@@ -1506,6 +1507,7 @@ function renderSettings(){
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('inbox')}</span><span class="t">Accounts, sync &amp; backup</span></div>
     <div class="row" style="gap:10px"><p class="note" id="syncbadge" data-state="${S.sync.state}" style="flex:1;margin:0">${esc(syncText())}</p><button class="pill" data-act="syncnow">Sync now</button></div><p class="note" id="storebadge" style="margin:4px 0 0"></p>
     <div id="accounts"></div>
+    <div id="callinks" style="margin-top:14px"></div>
     <p class="note" style="margin-top:14px">You can also keep a copy as a file:</p>
     <div class="row"><button class="btn" data-act="export">Download backup</button><button class="btn sec" data-act="restore">Restore from backup</button></div>
     <p class="note" style="margin-top:14px">Bring in your lists from the Paperless app (its .xml files, or the combined import file). You'll see them before anything is added.</p>
@@ -1554,7 +1556,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 149)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 150)</p>
   </main>`;
 }
 
@@ -2495,7 +2497,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 149), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 150), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -3077,13 +3079,39 @@ async function fetchEvents(acc, cal, from, to, interactive){
 }
 // Calendars shared by link (e.g. iCloud), read through the voice inbox so the links stay private.
 function loadLinkedCalendars(...args){ const run = calQueue.then(() => loadLinkedNow(...args)); calQueue = run.catch(()=>{}); return run; }
+/* Calendars by link (Jason, update 150): add a team or club schedule (any calendar web address, webcal:// or https://),
+   give it a name such as U16AA, and its games and practices come into the Day Plan like your other calendars.
+   The addresses are kept privately on your Cloudflare inbox, not in the app's code. */
+async function renderCalLinks(el){
+  const base = (await inboxUrl()).replace(/\/+$/,''); if (!base){ el.innerHTML = ''; return; }
+  let cals = []; try { const r = await fetch(base + '/links', {cache:'no-store'}); if (r.ok) cals = (await r.json()).calendars || []; } catch {}
+  el.innerHTML = `<div class="sec-head" style="padding:0 0 6px"><span class="ic">${ic('cal')}</span><span class="t">Calendars by link (sports teams, iCloud…)</span></div>
+    ${cals.length ? cals.map(c => `<div class="row" style="gap:8px;margin:4px 0"><b style="flex:1">${esc(c.name)}</b><span class="note">${c.app ? esc(c.host||'') : 'set up in Cloudflare'}</span>${c.app ? `<button class="iconbtn" data-cldel="${esc(c.name)}" aria-label="Remove ${esc(c.name)}">${ic('x')}</button>` : ''}</div>`).join('') : '<p class="note" style="margin:0">None yet.</p>'}
+    <label class="field"><span>Name</span><input id="cl-name" placeholder="e.g. U16AA" autocorrect="on" spellcheck="true"></label>
+    <label class="field"><span>Calendar web address</span><input id="cl-url" type="url" placeholder="https://… or webcal://…" autocapitalize="off" autocorrect="off"></label>
+    <div class="row"><button class="btn" id="cl-add">Add calendar</button><span class="note" id="cl-msg"></span></div>`;
+  const msg = t => { const m = el.querySelector('#cl-msg'); if (m) m.textContent = t; };
+  el.querySelector('#cl-add').onclick = async () => {
+    const name = el.querySelector('#cl-name').value.trim(), url = el.querySelector('#cl-url').value.trim();
+    if (!name) return el.querySelector('#cl-name').focus(); if (!url) return el.querySelector('#cl-url').focus();
+    msg('Checking the calendar…');
+    try { const r = await fetch(base + '/links', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({add:{name, url}})});
+      const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) return msg(j.error || (r.status===404 ? 'Update the inbox code first (see SETUP.md)' : 'Could not add it (' + r.status + ')'));
+      msg('Added. Bringing in its events…'); const [, ne] = weekBounds('next'); const res = await loadLinkedCalendars(today(), ne).catch(() => null);
+      render(); toast(`${name} added${res ? `: ${res.tot.added} new in your Day Plans` : ''}`); }
+    catch { msg('Could not reach the inbox'); }
+  };
+  el.querySelectorAll('[data-cldel]').forEach(b => b.onclick = async () => { const name = b.dataset.cldel;
+    if (!(await ask(`Stop bringing in ${name}? Events already in your Day Plans stay.`, 'Remove'))) return;
+    await fetch(base + '/links', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({remove:name})}).catch(() => {}); renderCalLinks(el); });
+}
 async function loadLinkedNow(from, to){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base) return null;
   const tot = {added:0, updated:0, skipped:0}, cals = [], log = [];
   const r = await fetch(base + '/links'); if (!r.ok) throw new Error('Inbox needs the latest code for calendar links');
   const {calendars=[]} = await r.json(); if (!calendars.length) return null;
   for (const c of calendars){
-    const res = await fetch(`${base}/links?i=${c.i}`); if (!res.ok) throw new Error(`${c.name}: ${(await res.json().catch(()=>({}))).error || res.status}`);
+    const res = await fetch(`${base}/links?i=${c.i}`).catch(() => null); if (!res || !res.ok){ log.push({title:c.name, where:'could not be read'}); continue; } // one broken link doesn't stop the others
     const occ = occurrences(parseIcs(await res.text()), from, to).sort((a,b)=>a.day.localeCompare(b.day)||(a.mins??-1)-(b.mins??-1));
     const x = await importOccurrences(occ, c.name, log, {from, to}); for (const k in tot) tot[k]+=x[k];
     cals.push({name:c.name, n:occ.length});
@@ -3231,7 +3259,7 @@ function workerSync(){ if (!wSyncing) wSyncing = workerSyncNow().finally(()=>{ w
 async function workerSyncNow(){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || wMissing || !navigator.onLine) return null;
   // 1) bring in what other devices changed (everything once per app start, to heal any gap)
-  // Look back 2 minutes each time: the shared copy can take up to a minute to show a change everywhere (update 149)
+  // Look back 2 minutes each time: the shared copy can take up to a minute to show a change everywhere (update 150)
   const since = wFullDone ? Math.max(0, +((await DB.get('meta','wsync'))?.value || 0) - 120000) : 0;
   const r = await fetch(`${base}/sync?since=${since}`, {cache:'no-store'});
   if (r.status===404){ wMissing = true; return null; } // inbox code not updated yet
@@ -3772,7 +3800,7 @@ async function mergeGroups(){
     for (const l of [...S.lists.values()].filter(l=>!l.deleted && l.groupId===g.id)){ l.groupId = keep.id; l.order = sortedLists().filter(x=>x.groupId===keep.id).length; await saveList(l); }
     g.deleted = true; await saveList(g); n++;
   }
-  // Jason (update 149): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
+  // Jason (update 150): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
   for (const g of sortedGroups()) if (g.name==='My lists' && !g.syncNamed && sortedLists().some(l=>l.groupId===g.id && l.mirror)){ g.name = "Sync'd Lists"; g.syncNamed = true; await saveList(g); n++; }
   if (n) render();
 }
@@ -3854,7 +3882,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v149';
+const APP_BUILD = 'nuclear-paperless-v150';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();

@@ -60,6 +60,9 @@ How it behaves now: the worker reads AnyList **at most once an hour**, saves tha
 
 Each day's dinners become one Day Plan activity, such as "Dinner: Tacos, Caesar salad". The grocery list appears under Lists as "Grocery (AnyList)", read-only.
 
+### Sports team and club calendars
+In the app, go to **Settings › Calendars by link**, type a name (for example U16AA) and paste the team's calendar web address, then tap **Add calendar**. Games and practices come into your Day Plans like your other calendars. Tap × to stop one. (Needs the inbox code from update 150 or later.)
+
 ### iCloud (and other calendars shared by link)
 1. On your iPhone, open **Calendar › Calendars**, tap the **ⓘ** next to the iCloud calendar, turn on **Public Calendar**, and tap **Share Link… › Copy**. (On a Mac: Calendar app, right-click the calendar › Share Calendar › Public Calendar.)
 2. In the Cloudflare worker's **Settings › Variables and Secrets**, add a **Secret** named `CALENDAR_LINKS`, set to one line per calendar, for example:

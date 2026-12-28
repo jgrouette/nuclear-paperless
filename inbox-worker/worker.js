@@ -839,12 +839,24 @@ async function handle(req, env){
       // one per line as "Name = webcal://…". ?i=N returns that calendar's .ics for the app to read.
       const links = String(env.CALENDAR_LINKS||'').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
         const m = /^(.*?)\s*=\s*((?:webcal|https?):\/\/\S+)$/i.exec(l); return m ? {name:m[1]||'Calendar', url:m[2]} : {name:'Calendar', url:l}; });
+      // Links added from the app (Settings › Calendars by link), e.g. a sports team's schedule (update 150)
+      const mine = JSON.parse(await env.INBOX.get('cal:links') || '[]'); for (const l of mine) links.push({...l, app:true});
       const i = new URL(req.url).searchParams.get('i');
-      if (i === null) return json({calendars: links.map((l,k) => ({i:k, name:l.name}))});
+      if (i === null) return json({calendars: links.map((l,k) => ({i:k, name:l.name, ...(l.app ? {app:true, host: (() => { try { return new URL(l.url.replace(/^webcal:/i,'https:')).host; } catch { return ''; } })()} : {})}))});
       const l = links[+i]; if (!l) return json({error:'No such calendar'}, 404);
       const r = await fetch(l.url.replace(/^webcal:/i, 'https:'), {cf:{cacheTtl:300, cacheEverything:true}});
       if (!r.ok) return json({error:`Calendar link said ${r.status}`}, 502);
       return new Response(await r.text(), {headers:{'Content-Type':'text/calendar; charset=utf-8', ...CORS}});
+    }
+    if (action === 'links' && req.method === 'POST'){ // add or remove a calendar link from the app
+      const {add, remove} = await req.json().catch(()=>({})); let mine = JSON.parse(await env.INBOX.get('cal:links') || '[]');
+      if (add){ const name = String(add.name||'').trim().slice(0,60) || 'Calendar', url = String(add.url||'').trim().slice(0,1000);
+        if (!/^(webcal|https?):\/\/[^\s]+$/i.test(url)) return json({ok:false, error:'That doesn\'t look like a calendar web address'}, 400);
+        const t = await fetch(url.replace(/^webcal:/i, 'https:')).catch(() => null), body = t && t.ok ? await t.text() : '';
+        if (!/BEGIN:VCALENDAR/i.test(body)) return json({ok:false, error: t ? `That address didn't give a calendar (it said ${t.status})` : 'That address could not be reached'}, 400);
+        mine = mine.filter(l => l.name.toLowerCase() !== name.toLowerCase()); mine.push({name, url}); }
+      if (remove != null) mine = mine.filter(l => l.name !== remove);
+      await env.INBOX.put('cal:links', JSON.stringify(mine)); return json({ok:true, count:mine.length});
     }
     if (action === 'alstatus' && req.method === 'GET'){ // never contacts AnyList
       const c = JSON.parse(await env.INBOX.get('al:data') || 'null'), paused = await env.INBOX.get('al:pause');
