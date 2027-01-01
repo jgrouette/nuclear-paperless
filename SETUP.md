@@ -101,6 +101,27 @@ On your iPhone, open Nuclear Paperless › Health › Activity and tap **Copy sh
 
 Run it once and allow what it asks for. The numbers show in Health › Activity within a minute, and **What came in last** there shows exactly what was sent. Health data can't be read while the iPhone is locked, so once it works, run it from an automation that starts when you open an app you use every day (Nuclear Paperless itself can't be picked).
 
+### Recipes: save from Safari, copy from AnyList, find photos
+
+These three need the newest `worker.js` in Cloudflare. Everything else about recipes works without it.
+
+**Save from Safari.** On your iPhone, open Nuclear Paperless › Lists › Recipes › **+** › **Save from a website**. Then:
+
+1. Tap **Copy script**.
+2. Open Apple's **Shortcuts** app, tap **+**, and name it **Save Recipe**.
+3. Tap the **i**, turn on **Show in Share Sheet**, and set what it receives to **Safari web pages** only.
+4. Add **Run JavaScript on Web Page**. Delete what's in its box and paste the script.
+5. Go back to Nuclear Paperless and tap **Copy address**.
+6. Add **Get Contents of URL** and paste the address. Tap its arrow: Method **POST**, Request Body **File**, and for the file pick **JavaScript Result**.
+7. Add **Get Dictionary Value** with the key **message**.
+8. Add **Show Notification** with the **Dictionary Value** in it, then tap Done.
+
+To use it: on a recipe page, tap Share › **Save Recipe**. Then open Nuclear Paperless. If it says scripts aren't allowed, turn on iPhone Settings › Apps › Shortcuts › Advanced › **Allow Running Scripts**. Apple's wording can differ a little. If you turn on scrambling later, copy the address again and put the new one in step 6.
+
+**Copy from AnyList.** Recipes › **+** › **Copy my AnyList recipes** › **Start**. The copy comes with the inbox's next hourly visit to AnyList, so look again in about an hour. Nothing in AnyList is changed, and photos aren't copied.
+
+**Find photos (optional).** Off until you add a key. When you tap Search, the words you search for (usually the recipe's name) go to Pexels, an outside photo company. Nothing else is sent. To turn it on, get a free key at https://www.pexels.com/api/ and add it in Cloudflare as a secret named `PEXELS_KEY` (your worker › Settings › Variables and Secrets › Add › type Secret › Deploy).
+
 ### Siri reads your lists ("Hey Siri, what's on my list?")
 Create a second shortcut named **What's on my list** with three actions:
 1. **URL**: your inbox address followed by `/read`

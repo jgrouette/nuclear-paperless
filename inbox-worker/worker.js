@@ -20,7 +20,10 @@
 //                          a POST to the bare inbox address /<KEY> is treated the same way
 //   GET  /<KEY>/sync?since=N  shared copy of all lists for every device (changed parts since N)
 //   POST /<KEY>/sync       {b, items, lists}: save changes for one of 32 parts (newest change wins per activity/list)
-//   GET|POST /<KEY>/photo?id=…  activity photos shared between devices
+//   GET|POST /<KEY>/photo?id=…  activity and recipe photos shared between devices
+//   GET|POST /<KEY>/alrecipes  one-time copy of the AnyList recipes, taken from the next hourly visit (never an extra one)
+//   GET  /<KEY>/pic?u=…    a recipe's picture from its web page (pictures only)
+//   GET  /<KEY>/photos?q=… picture search at Pexels; off until the secret PEXELS_KEY is added. Only the search words are sent.
 // Scrambled mode (app update 178+, off until it's turned on in the app's Settings): the same actions live under /s/<action>, and the key
 //   travels in a header (Authorization: Bearer <key>) instead of the address. Siri and the Watch shortcut use /a/<key>/add, and their keys
 //   can only add. Each device, Siri, the Watch shortcut and
@@ -34,8 +37,14 @@ const CORS = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'
 const json = (o, status=200) => new Response(JSON.stringify(o), {status, headers:{'Content-Type':'application/json', ...CORS}});
 const LISTS = 'Day Plan, Work, Must Do, Should Do, Want to Do, or the name of one of your own lists (e.g. Groceries)';
 
+// Recipes saved from a web page (the "Save Recipe" shortcut) start with these words. The app reads them; here only the short answer for the phone is made.
+const isRecipe = t => /^\s*np recipe\b/i.test(t||'');
+function recipeSaid(t){ let p; try { p = JSON.parse(t.replace(/^\s*np recipe\s*/i,'')); } catch { return 'Saved. Open Nuclear Paperless to finish it.'; }
+  const r = p.r, name = String(r?.name || p.t || 'Recipe').replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').slice(0,80); if (!r) return `Saved the page: ${name}. Open Nuclear Paperless to check the ingredients.`;
+  const n = [].concat(r.recipeIngredient || r.ingredients || []).length; return `Saved: ${name}${n ? `, ${n} ingredients` : ''}. Open Nuclear Paperless to check it.`; }
+
 async function add(env, {text, list, date, source, action, target}){
-  text = String(text||'').trim().slice(0, 1000);
+  const recipe = isRecipe(text); text = String(text||'').trim().slice(0, recipe ? 200000 : 1000); // a whole recipe is longer than an activity
   if (!text && action !== 'remove') return null;
   const id = `${Date.now().toString(36)}-${crypto.randomUUID().slice(0,8)}`;
   const entry = {id, text, list: list ? String(list).slice(0,80) : '', date: date ? String(date).slice(0,20) : '', source: String(source||'').slice(0,40), at: new Date().toISOString()};
@@ -133,6 +142,7 @@ async function anylistData(env){
         sort: it[17] ? Number(it[17][0]) : 0 }; }) }; });
   // Recipes: PBUserDataResponse 3 -> PBRecipeDataResponse 3 -> PBRecipe (1 id, 3 name)
   const rdr = root[3] ? pbRead(root[3][0]) : {};
+  if (await env.INBOX.get('al:want')) try { await keepRecipes(env, root[3] ? root[3][0] : new Uint8Array(0)); } catch {} // asked for in the app: a one-time copy, from this same visit
   const recipes = new Map((rdr[3]||[]).map(b => { const x = pbRead(b); return [pbStr(x[1]?.[0]), pbStr(x[3]?.[0])]; }));
   // Meal plan: PBUserDataResponse 4 -> PBCalendarResponse (4 events, 6 labels)
   //   PBCalendarEvent: 1 id, 4 date (YYYY-MM-DD), 5 title, 7 recipeId, 8 labelId, 9 orderAdded, 11 labelSort, 17 isLeftover
@@ -148,6 +158,39 @@ async function anylistData(env){
     .filter(m => m.date >= from && m.date <= to && m.title)
     .sort((a,b) => a.date.localeCompare(b.date) || a.sort - b.sort);
   return {lists, meals};
+}
+
+// One-time copy of the recipes, always stored scrambled with the worker's own secret and removed once the app has it (or after a week)
+const AL_REC = 'photo:x-alrecipes';
+async function keepRecipes(env, bytes){ const iv = crypto.getRandomValues(new Uint8Array(12));
+  await env.INBOX.put(AL_REC, cat(iv, new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, await restKey(env), bytes))), {expirationTtl: 60*60*24*7}); await env.INBOX.delete('al:want'); }
+async function alRecipes(req, env){
+  const have = async () => { const v = await env.INBOX.get(AL_REC, 'arrayBuffer'); return v && new Uint8Array(v); };
+  if (req.method === 'POST'){ const b = await req.json().catch(()=>({}));
+    if (b.done){ await env.INBOX.delete(AL_REC); await env.INBOX.delete('al:want'); return json({state:'idle'}); }
+    if (await have()) return json({state:'ready'});
+    if (env.ANYLIST_ENABLED !== 'yes') return json({state:'bad', message:'AnyList sync is switched off.'});
+    const paused = await env.INBOX.get('al:pause'); if (paused) return json({state:'bad', message:'AnyList sync is paused until tomorrow, so there is nothing to copy yet.'});
+    await env.INBOX.put('al:want', '1', {expirationTtl: 60*60*24*7}); return json({state:'waiting'}); } // the next hourly visit brings it: no extra visit is made
+  const v = await have(); if (!v) return json({state: await env.INBOX.get('al:want') ? 'waiting' : 'idle'});
+  return new Response(await crypto.subtle.decrypt({name:'AES-GCM', iv:v.subarray(0,12)}, await restKey(env), v.subarray(12)), {headers:{'Content-Type':'application/octet-stream','Cache-Control':'no-store', ...CORS}});
+}
+// A recipe's picture, fetched here because web pages don't let other pages read their pictures. Pictures only, nothing is kept.
+async function pic(req){
+  let u; try { u = new URL(new URL(req.url).searchParams.get('u')||''); } catch { return json({ok:false}, 400); }
+  if (u.protocol !== 'https:' || u.port || u.username || !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(u.hostname)) return json({ok:false}, 400);
+  let r; try { r = await fetch(u.href, {headers:{Accept:'image/*'}, redirect:'follow'}); } catch { return json({ok:false}, 502); }
+  const t = (r.headers.get('Content-Type')||'').split(';')[0].toLowerCase(); if (!r.ok || !/^image\/(jpeg|png|webp|avif|gif)$/.test(t) || +(r.headers.get('Content-Length')||0) > 10000000) return json({ok:false}, 415);
+  const buf = await r.arrayBuffer(); if (buf.byteLength > 10000000) return json({ok:false}, 413);
+  return new Response(buf, {headers:{'Content-Type':t, 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff', ...CORS}});
+}
+// Picture search (Pexels). Off until the secret PEXELS_KEY is added. Pexels is sent the search words and nothing else.
+async function findPhotos(req, env){
+  if (!env.PEXELS_KEY) return json({off:true});
+  const q = (new URL(req.url).searchParams.get('q')||'').trim().slice(0,80); if (!q) return json({items:[]});
+  const r = await fetch('https://api.pexels.com/v1/search?per_page=9&query=' + encodeURIComponent(q), {headers:{Authorization:env.PEXELS_KEY}});
+  if (!r.ok) return json({ok:false, message: r.status === 401 || r.status === 403 ? 'Pexels did not accept the key. Check it in Cloudflare.' : r.status === 429 ? 'Too many searches this hour. Try again later.' : 'The picture search is not answering. Try again later.'}, 502);
+  return json({items: ((await r.json()).photos||[]).map(p => ({thumb:p.src?.medium, url:p.src?.large, by:p.photographer||'', link:p.url, alt:p.alt||''})).filter(p => p.thumb && p.url)});
 }
 
 // ---- Reading lists back (Siri / Claude) ----
@@ -690,7 +733,8 @@ async function webPush(env, sub, payload, ttl=120){
 async function sendReminders(env){
   const subs = JSON.parse(await env.INBOX.get('push:subs') || '[]'); if (!subs.length) return;
   const rem = JSON.parse(await env.INBOX.get('reminders') || '[]'), now = Date.now();
-  const due = rem.filter(r => r.at - 120000 > now - 60000 && r.at - 120000 <= now + 5000); if (!due.length) return;
+  const early = r => r.lead === undefined ? 120000 : r.lead; // cooking steps ring when they start, everything else 2 minutes before
+  const due = rem.filter(r => r.at - early(r) > now - 60000 && r.at - early(r) <= now + 5000); if (!due.length) return;
   let dead = [];
   for (const r of due){
     const tag = 'np-' + r.id + '-' + r.at;
@@ -699,7 +743,7 @@ async function sendReminders(env){
     for (let n = 0; n < 2; n++){ // two dings
       if (n) await new Promise(ok => setTimeout(ok, 1500));
       for (const s of subs){ if (dead.includes(s.endpoint)) continue;
-        try { const res = await webPush(env, s, {title:'In 2 minutes', body:r.title||'', ...(r.x ? {x:r.x} : {}), tag: tag + '-' + n, ding: n});
+        try { const res = await webPush(env, s, {title: r.kind === 'now' ? 'Now' : 'In 2 minutes', body:r.title||'', ...(r.x ? {x:r.x} : {}), tag: tag + '-' + n, ding: n});
           if (res.status === 404 || res.status === 410) dead.push(s.endpoint); } catch {} }
     }
   }
@@ -887,11 +931,15 @@ async function act(req, env, action, safe){
     if (action === 'add' && req.method === 'POST'){
       const ct = req.headers.get('Content-Type')||'';
       const body = ct.includes('json') ? await req.json().catch(()=>({})) : {text: await req.text()};
+      if (isRecipe(body.text) && body.text.length > 200000) return json({ok:false, message:'That page is too long to save. Copy just the recipe and paste it into Nuclear Paperless.'}, 413);
       let e;
       try { e = await add(env, {text:body.text, list:body.list, date:body.date, source: body.source || 'Siri'}); }
       catch { return json({ok:false, message:"Sorry, I couldn't save that. Cloudflare's free daily limit may be used up; it resets at 7 PM Toronto time (or 8 PM in summer)."}, 503); }
-      return e ? json({ok:true, id:e.id, message:`Added to Nuclear Paperless: ${e.text}`}) : json({ok:false, message:'Nothing to add'}, 400);
+      return e ? json({ok:true, id:e.id, message: isRecipe(e.text) ? recipeSaid(e.text) : `Added to Nuclear Paperless: ${e.text}`}) : json({ok:false, message:'Nothing to add'}, 400);
     }
+    if (action === 'alrecipes') return alRecipes(req, env);
+    if (action === 'pic' && req.method === 'GET') return pic(req);
+    if (action === 'photos' && req.method === 'GET') return findPhotos(req, env);
     if (action === 'pending' && req.method === 'GET'){
       // Cheap check first: one read. Only list the inbox when something was added (Cloudflare allows few lists a day).
       if (!await env.INBOX.get('inbox:flag')){ if (await env.INBOX.get('inbox:v2')) return json({items:[]}); await env.INBOX.put('inbox:v2', '1'); }
@@ -931,7 +979,7 @@ async function act(req, env, action, safe){
     }
     if (action === 'reminders' && req.method === 'POST'){
       const list = await req.json().catch(()=>null); if (!Array.isArray(list)) return json({ok:false}, 400);
-      await env.INBOX.put('reminders', JSON.stringify(list.slice(0,200).map(r => r.x ? {id:String(r.id).slice(0,60), at:+r.at, x:String(r.x).slice(0,1600)} : {id:String(r.id).slice(0,60), at:+r.at, title:String(r.title||'').slice(0,200)})));
+      await env.INBOX.put('reminders', JSON.stringify(list.slice(0,200).map(r => ({id:String(r.id).slice(0,60), at:+r.at, ...(r.lead >= 0 && r.lead <= 3600000 ? {lead:+r.lead} : {}), ...(r.kind === 'now' ? {kind:'now'} : {}), ...(r.x ? {x:String(r.x).slice(0,1600)} : {title:String(r.title||'').slice(0,200)})}))));
       return json({ok:true});
     }
     if (action === 'testpush' && req.method === 'POST'){
