@@ -405,6 +405,9 @@ main.rvpage{max-width:640px}
 .rv-pr{display:flex;gap:5px;margin:0 2px 14px}.rv-pr i{flex:1;height:5px;border-radius:3px;background:var(--hd-edge)}.rv-pr i.on{background:var(--rvb)}
 .rvpage,.dayview{--rvb:var(--hd)}
 .rvpage .section,.rvpage .hb-tiles{margin:0 0 12px}.rvpage .hb-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}#rv-hab{padding:14px}
+.rv-l.top{align-items:flex-start}.rv-n{padding:8px 14px 0}.rv-v{margin-left:auto;text-align:right;font-weight:400;font-size:14px}.rv-kv{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.rv-line{display:block;width:100%;max-width:420px;margin:8px auto 0}.rv-line polyline{fill:none;stroke:var(--rvb);stroke-width:2.5}.rv-line circle{fill:var(--rvb)}.rv-line text{font-size:11px;text-anchor:middle;fill:var(--muted)}.rv-line text.v{font-size:12px;font-weight:700;fill:var(--text)}
+.rv-wk.fb{gap:4px;padding:6px 10px 10px}.rv-wk.fb .c{height:76px}.rv-wk.fb b{font-size:12px}.rv-wk .c i.lo{background:color-mix(in srgb,var(--rvb) 38%,var(--card))}.rv-wk .c i.no{background:none;border:1.5px dashed var(--muted);border-radius:4px}
+@media (min-width:1300px){main.rvpage:has(.rv-hl){max-width:1240px}.rv-cols.two:has(.rv-hl){grid-template-columns:2fr 1.1fr}.rv-hl:has(.f .section){display:grid;grid-template-columns:1fr 1fr;gap:0 20px;align-items:start;grid-template-rows:auto 1fr}.rv-hl .f{grid-column:2;grid-row:1/span 2}}
 .rv-q{font-size:21px;line-height:1.25;margin:16px 2px 10px}.rv-big{font-size:18px;font-weight:700;line-height:1.35}.rv-p{padding:12px 14px;margin:0;text-align:left}
 .rv-l,.rv-r{display:flex;align-items:center;gap:10px;width:100%;padding:10px 14px;border-top:1px solid var(--line);font-weight:600;text-align:left;min-height:44px}
 .section>:is(.rv-l,.rv-r):first-child,.sub-head+.rv-l{border-top:0}.rv-l>span,.rv-r .b{min-width:0;overflow-wrap:anywhere}.rv-r .b{flex:1}
@@ -917,7 +920,6 @@ function rvLessons(r){ // simple patterns in the week's numbers; you choose, or 
   if (s.days[full] >= 5 && s.per[full] <= s.done/7) out.push(['Keep Must Dos off my fullest day', `${rvName(wk[full])} had ${rvNum(s.days[full])} hours booked and ${rvPl(s.per[full],'thing')} ticked`]);
   if (again.length) out.push(['If it moves three times, make it smaller or let it go', `${rvPl(again.length,'thing has','things have')} moved three times or more`]);
   if (old.length > 1) out.push(['Start Monday with the oldest thing', `${old.length} things have waited two weeks or more`]);
-  for (const x of habits()){ const miss = wk.filter(d => hmark(x,d)===0); if (miss.length >= 2 && 7 - miss.length < hgoal(x)) { out.push([`Plan ahead for ${x.name}`, `Missed on ${miss.map(rvName).join(', ')}`]); break; } }
   if (slipped.length > 4 && slipped.length > s.done/2) out.push(['Plan fewer things each day', `${slipped.length} slipped and ${s.done} got done`]);
   if (s.hours >= 10 && s.work/s.hours >= .7) out.push(['Book time for something that isn\'t work', `${Math.round(s.work/s.hours*100)}% of the booked hours were work`]);
   if (s.per[best] >= 3) out.push([`Do the big things on ${rvName(wk[best])}`, `It was the best day: ${s.per[best]} ticked off`]);
@@ -940,13 +942,72 @@ const rvInput = (f, r, ph) => `<input class="rv-in" data-rvf="${f}" value="${esc
 function rvWeekBars(w, hours, sub){ const max = Math.max(...hours), top = max > 0 ? hours.indexOf(max) : -1;
   return `<div class="rv-wk">${weekOf(w).map((d,k)=>`<div class="${k===top?'hot':''}"><div class="c"><b>${hours[k] ? rvNum(hours[k]) : ''}</b><i style="height:${max ? Math.round(hours[k]/max*60) : 0}px"></i></div>${dayLetter(d)}${sub?`<br><b>${sub[k]}</b>`:''}</div>`).join('')}</div>`; }
 
+/* The health question: weight, food and habits for the week, and what they show beside the calendar.
+   Averages need 4 fully logged days and weight needs two weeks, otherwise it says so and keeps quiet.
+   It describes the records and never suggests eating less; eating under the range is never treated as good news. */
+const RV_MIN = 4, rvKeep = 'Keep going as I am', rvAnd = a => a.length < 2 ? a.join('') : a.slice(0,-1).join(', ') + ' and ' + a[a.length-1];
+function rvHealth(w){
+  const h = healthWeek(w), t = today(), wk = weekOf(w), full = h.days.filter(d => d.logged), {kcal:kt, protein:pt} = h.targets, ok = full.length >= RV_MIN;
+  const ww = weekWeights().filter(x => x[0]>=addDays(w,-28) && x[0]<=w), cur = ww.find(x=>x[0]===w), prev = ww.filter(x=>x[0]<w).pop();
+  const hs = habits().filter(x => wk.some(d => hmark(x,d)!==null));
+  return {h, wk, full, ok, kt, pt, ww, cur, hs, n:full.length, avg: ok ? full.reduce((a,d)=>a+d.kcal,0)/full.length : null,
+    inR: ok && kt ? full.filter(d=>d.kcal>=kt.lo && d.kcal<=kt.hi).length : null, pro: ok && pt ? full.filter(d=>d.protein>=pt.lo).length : null,
+    diff: cur && prev ? cur[1]-prev[1] : null, gap: prev ? rvDays(prev[0], w)/7 : 0,
+    hab:hs.reduce((n,x)=>n+wk.filter(d=>hmark(x,d)===1).length,0), habOf:hs.reduce((n,x)=>n+hgoal(x),0), any: !!(hs.length || ww.length || h.days.some(d=>d.kcal!=null)), t};
+}
+const rvDiff = (kg, gap) => { const s = wShow(Math.abs(kg)); return `${s==='0' ? 'about the same as' : `${s} ${wUnit()} ${kg<0?'less':'more'} than`} ${gap===1 ? 'last week' : `${gap} weeks ago`}`; };
+function rvInsights(w){ // [icon, what, the numbers behind it, a thing to do about it]
+  const H = rvHealth(w), {full, ok, kt, pt, ww, wk, hs} = H, out = [], hours = rvHours(w).days, n = addDays(w,7), nx = rvHours(n).days, nMax = Math.max(...nx), nDay = nMax >= 4 ? rvName(weekOf(n)[nx.indexOf(nMax)]) : '';
+  const low = ok ? full.filter(d => d.kcal < (kt ? kt.lo : 1200)) : [], few = ok && (low.length >= 3 || full.filter(d=>d.kcal<1200).length >= 2);
+  if (few) out.push(['utensils', kt ? `You ate under your range on ${low.length} of ${full.length} days` : `You logged very little on ${low.length} of ${full.length} days`, `${rvAnd(low.map(d=>rvName(d.date)))}. If your appetite is very low or you feel unwell, talk to your care team.`, 'Plan easy meals for low-appetite days']);
+  if (ok && pt){ const mx = Math.max(...hours), d = mx >= 4 && full.find(x => x.date===wk[hours.indexOf(mx)]), min = Math.min(...full.map(x=>x.protein)), under = full.filter(x=>x.protein<pt.lo);
+    if (d && d.protein===min && d.protein < pt.lo) out.push(['cal', 'Your fullest day was your lowest for protein', `${rvName(d.date)}: ${rvNum(mx)} hours booked, ${Math.round(d.protein)} g of protein`, nDay ? `Plan ${nDay}'s protein ahead` : 'Plan protein for my fullest day', nDay ? "It's next week's fullest day" : '']);
+    else if (under.length*2 > full.length) out.push(['utensils', `Protein was under ${pt.lo} g on ${under.length} of ${full.length} days`, rvAnd(under.map(x=>rvName(x.date))), 'Plan one higher-protein meal each day']); }
+  let hab = null;
+  for (const x of hs){ for (const d of wk){ if (hmark(x,d)!==0) continue; const m = [0,7,14,21].filter(k => hmark(x,addDays(d,-k))===0).length, seen = [0,7,14,21].filter(k => hmark(x,addDays(d,-k))!==null).length;
+    if (seen===4 && m>=3 && (!hab || m>hab.m)) hab = {m, r:[x.icon||'target', `${x.name} is often missed on ${rvName(d)}s`, `${m} of the last 4`, `Plan ahead for ${rvName(d)}`, `For ${x.name}`]}; } }
+  if (!hab){ const per = wk.map(d => hs.filter(x=>hmark(x,d)===0)), mx = Math.max(0, ...per.map(p=>p.length)), hard = wk.filter((d,k)=>per[k].length===mx);
+    const weak = hs.map(x=>[x, wk.filter(d=>hmark(x,d)===0)]).filter(([x,m]) => m.length>=2 && 7-m.length < hgoal(x)).sort((a,b)=>b[1].length-a[1].length)[0];
+    if (mx >= 2 && hard.length <= 2) hab = {r:['target', `${rvAnd(hard.map(rvName))} ${hard.length>1?'were':'was'} the hardest for habits`, hard.map(d=>`${rvName(d)}: ${rvAnd(per[wk.indexOf(d)].map(x=>x.name))}`).join('. ')+' missed', `Plan ahead for ${rvAnd(hard.map(rvName))}`]};
+    else if (weak) hab = {r:[weak[0].icon||'target', `${weak[0].name} was missed on ${weak[1].length} days`, rvAnd(weak[1].map(rvName)), `Plan ahead for ${weak[0].name}`]}; }
+  if (hab) out.push(hab.r);
+  if (H.cur && ww.length >= 3 && !few){ const a = ww[0], df = H.cur[1]-a[1], k = rvDays(a[0],w)/7, g = H.h.goal, line = g?.onTarget===true ? ' On your target line.' : g?.onTarget===false ? ' Above your target line this week.' : '';
+    out.push(['scale', Math.abs(df) < .45 ? 'Your weight is holding steady' : `Your weight is trending ${df<0?'down':'up'}`, `${Math.abs(df)<.03 ? 'No change' : `${df<0?'Down':'Up'} ${wShow(Math.abs(df))} ${wUnit()}`} over ${k} weeks.${line} One week on its own says little.`]); }
+  const held = hs.filter(x => wk.filter(d=>hmark(x,d)===1).length >= hgoal(x));
+  if (held.length && out.length < 3) out.push(['check', `${rvAnd(held.map(x=>x.name))} held all week`, held.map(x=>`${wk.filter(d=>hmark(x,d)===1).length} of ${hgoal(x)}`).join(', ')]);
+  return out.slice(0,3);
+}
+function rvWeightLine(ww){ if (ww.length < 2) return ''; const a = ww[0][0], span = rvDays(a, ww[ww.length-1][0]), v = ww.map(x=>x[1]), hi = Math.max(...v), sp = Math.max(hi-Math.min(...v), .5), x = d => 30+rvDays(a,d)/span*280, y = k => 22+(hi-k)/sp*42;
+  return `<svg class="rv-line" viewBox="0 0 340 92" role="img" aria-label="Weekly average weight"><polyline points="${ww.map(([d,k])=>x(d)+','+y(k)).join(' ')}"/>${ww.map(([d,k])=>`<circle cx="${x(d)}" cy="${y(k)}" r="4"/><text class="v" x="${x(d)}" y="${y(k)-9}">${wShow(k)}</text><text x="${x(d)}" y="88">${esc(parseYmd(d).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</text>`).join('')}</svg>`; }
+const rvFoodBars = (days, f, ok) => { const mx = Math.max(1, ...days.map(d=>d.logged ? d[f] : 0)); return `<div class="rv-wk fb">${days.map(d=>`<div><div class="c"><b>${d.logged ? Math.round(d[f]).toLocaleString() : ''}</b><i class="${!d.logged?'no':ok(d[f])?'':'lo'}" style="height:${d.logged ? Math.max(2,Math.round(d[f]/mx*52)) : 14}px"></i></div>${dayLetter(d.date)}</div>`).join('')}</div>`; };
+function rvHealthHtml(r){
+  const H = rvHealth(r.week), {h, wk, kt, pt} = H, ins = rvInsights(r.week), acts = ins.filter(x=>x[3]).slice(0,2), pick = r.healthOwn ? '' : r.healthPick;
+  const weight = H.ww.length ? rvCard('scale', 'Weight', 'weekly average', `<div class="rv-p">${H.cur ? `<div class="rv-kv"><b>${wShow(H.cur[1])} ${wUnit()} this week</b>${H.diff!=null ? `<span class="note">${rvDiff(H.diff, H.gap)}</span>` : ''}</div>${H.diff==null ? '<div class="note">Two weeks with a weigh-in are needed to compare.</div>' : ''}` : 'No weigh-in this week.'}${H.cur ? rvWeightLine(H.ww) : ''}</div>`) : '';
+  const food = h.days.some(d=>d.kcal!=null) ? rvCard('utensils', 'Food', `${H.n} of 7 full days`, H.ok ? `<div class="sub-head">Calories · average ${Math.round(H.avg).toLocaleString()}</div>${kt?`<div class="note rv-n">In your range of ${kt.lo.toLocaleString()} to ${kt.hi.toLocaleString()} on ${H.inR} of ${H.n} days</div>`:''}${rvFoodBars(h.days,'kcal',v=>!kt||(v>=kt.lo&&v<=kt.hi))}<div class="sub-head">Protein, in grams</div>${pt?`<div class="note rv-n">Reached ${pt.lo} g on ${H.pro} of ${H.n} days</div>`:''}${rvFoodBars(h.days,'protein',v=>!pt||v>=pt.lo)}${H.n<7?'<div class="hb-foot">A dashed box is a day not fully logged. It\'s left out of the averages.</div>':''}`
+    : `<div class="rv-p">Not enough days for a fair average.<div class="note">It shows from ${RV_MIN} fully logged days.</div></div>`) : '';
+  const habs = H.hs.length ? rvCard('target', 'Habits', `${H.hab} of ${H.habOf}`, H.hs.map(x=>`<div class="rv-l"><span>${esc(x.name)}</span><span class="rv-h">${wk.map(d=>`<span class="hd ${markCls(hmark(x,d))}" title="${esc(fmtShort(d))}: ${markWord(hmark(x,d))}"></span>`).join('')}<span class="note">${wk.filter(d=>hmark(x,d)===1).length} of ${hgoal(x)}</span></span></div>`).join('')) : '';
+  return [`<div class="rv-hl"><div>${weight}</div><div class="f">${food}</div><div>${habs}</div></div>`,
+    (ins.length ? rvCard('lightbulb', 'What your week shows', '', ins.map(([i,t,s])=>`<div class="rv-l top">${ic(i)}<span>${esc(t)}<small>${esc(s)}</small></span></div>`).join('')) : '')
+    + `<h2 class="rv-q">What one thing would help next week?</h2>${acts.length ? `<section class="section">${acts.map(x=>rvPick('rvhealth', x[3], pick===x[3], x[3], x[4]||'')).join('')}${rvPick('rvhealth', rvKeep, pick===rvKeep, rvKeep)}</section>` : ''}${rvInput('healthOwn', r, acts.length ? 'Or write your own' : 'In your own words (optional)')}<p class="note">It becomes a goal for next week.</p>`];
+}
+const rvHealthGoal = r => r.healthOwn || (r.healthPick && r.healthPick!==rvKeep ? r.healthPick : '');
+async function rvSetHealthGoal(r, n){ // one goal from the health question; changing the answer later changes the same goal
+  const t = rvHealthGoal(r), g = r.healthGoal && S.items.get(r.healthGoal);
+  if (g && !g.deleted && !g.done){ if (!t) await softDelete(g); else if (g.title!==t){ g.title = t; await saveItem(g); } }
+  else if (t && !(g && g.title===t)) r.healthGoal = (await addItem('goals:'+n, t)).id;
+}
+function rvHealthSum(r){ const H = rvHealth(r.week); if (!H.any) return null; // kept with the finished review, so it stays as it was
+  return {kg:H.cur?.[1] ?? null, diff:H.diff, gap:H.gap, avg:H.avg, n:H.n, pro:H.pro, lo:H.pt?.lo ?? null, hab:H.hab, habOf:H.habOf, ins:rvInsights(r.week)[0]?.[1] || ''}; }
+const rvHealthRows = q => [q.kg!=null && ['Weight', `${wShow(q.kg)} ${wUnit()}${q.diff!=null ? `, ${rvDiff(q.diff, q.gap)}` : ''}`], q.avg!=null && ['Calories', `${Math.round(q.avg).toLocaleString()} a day, ${q.n} full days`], q.pro!=null && ['Protein', `${q.lo} g reached ${q.pro} of ${q.n} days`], q.habOf && ['Habits', `${q.hab} of ${q.habOf} done`]].filter(Boolean);
+
 const RV_STEPS = [
-  {key:'win', html:r => { const its = rvDone(r.week), s = rvStats(r), best = Math.max(...s.per), wk = weekOf(r.week), starts = habitStarts(), hs = habits().filter(x => wk.some(d => hmark(x,d)!==null)), show = S.rvAll ? its : its.slice(0,5);
+  {key:'win', html:r => { const its = rvDone(r.week), s = rvStats(r), best = Math.max(...s.per), wk = weekOf(r.week), show = S.rvAll ? its : its.slice(0,5);
     if (r.win && !show.some(i=>i.id===r.win.id)){ const w = its.find(i=>i.id===r.win.id); if (w) show.push(w); }
     return [`<div class="hb-tiles"><div class="hb-tile"><b>${s.done}</b><span>${s.done===1?'thing':'things'} you ticked off</span></div><div class="hb-tile"><b>${s.goalsAll ? `${s.goalsDone} of ${s.goalsAll}` : '–'}</b><span>weekly goals done</span></div><div class="hb-tile"><b>${best}</b><span>${best ? `on your best day${s.per.filter(x=>x===best).length>1?'s':''}: ${wk.filter((d,k)=>s.per[k]===best).slice(0,3).map(d=>parseYmd(d).toLocaleDateString(undefined,{weekday:'short'})).join(', ')}` : 'on your best day'}</span></div></div>`
-      + (hs.length ? rvCard('target', 'Habits', '', hs.map(x=>`<div class="rv-l">${esc(x.name)}<span class="rv-h">${wk.map(d=>`<span class="hd ${markCls(hmark(x,d))}" title="${esc(fmtShort(d))}: ${markWord(hmark(x,d))}"></span>`).join('')}<span class="note">${wk.filter(d=>hmark(x,d)===1).length} of ${hgoal(x)}</span></span></div>`).join('')) : ''),
+      ,
       its.length ? `<h2 class="rv-q">Which one are you most glad you got done?</h2><section class="section">${show.map(i=>rvPick('rvwin', i.id, r.win?.id===i.id, i.title)).join('')}${its.length>show.length?`<button class="rv-r more" data-act="rvall">Show all ${its.length}</button>`:''}</section>`
         : `<h2 class="rv-q">What are you most glad about this week?</h2><p class="note">Nothing was ticked off in the app this week.</p>${rvInput('winText', r, 'In your own words')}`]; }},
+  {key:'health', when:r => rvHealth(r.week).any, html:rvHealthHtml},
   // The monthly habit check (built with the habits) joins in on the first Sunday of a month
   {key:'habits', when:r => !!r.habMonth && typeof habitMonthHtml==='function', html:r => [`<section class="section" id="rv-hab">${habitMonthHtml(r.habMonth)}</section>`]},
   {key:'slip', html:r => { const ids = r.slipIds||[], ans = r.slipAns||{}, n = rvSlipped(r.week).length, k = ids.findIndex(id => !ans[id] && S.items.get(id) && !S.items.get(id).deleted && !S.items.get(id).done);
@@ -985,6 +1046,7 @@ const RV_STEPS = [
     return ['', `<h2 class="rv-q" style="margin-top:4px">What would make next week a good one?</h2>` + rvCard('flag', 'This Week', `week of ${esc(parseYmd(n).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}`,
       (open.length ? `<div class="sub-head">Still open</div>${open.map(g=>`<div class="rv-l"><span>${esc(g.title)}</span><span class="seg" style="margin-left:auto;flex:none">${['keep','drop'].map(v=>`<button data-act="rvgoal" data-id="${g.id}" data-v="${v}" class="${(p[g.id]||'keep')===v?'on':''}" aria-pressed="${(p[g.id]||'keep')===v}">${v==='keep'?'Keep':'Drop'}</button>`).join('')}</span></div>`).join('')}` : '')
       + (set.length ? `<div class="sub-head">Already set</div>${set.map(g=>`<div class="rv-l">${esc(g.title)}</div>`).join('')}` : '')
+      + (rvHealthGoal(r) && !set.some(g=>g.id===r.healthGoal) ? `<div class="sub-head">From your health question</div><div class="rv-l">${esc(rvHealthGoal(r))}</div>` : '')
       + `<div class="sub-head">New goals</div><div class="rv-p" style="padding-top:2px">${[1,2,3].map(k=>rvInput('goal'+k, r, k===1?'A goal for next week':'Another one (optional)')).join('')}</div>`)
       + `<p class="note">They go into the This Week card at the top of every day.</p>`]; }},
 ];
@@ -1008,6 +1070,7 @@ function renderReview(){
 function rvSummary(r){
   const n = addDays(r.week,7), goals = [...inC('goals:'+n,false), ...inC('goals:'+n,true)], slips = (r.slipIds||[]).filter(id=>r.slipAns?.[id]).map(id=>r.slipAns[id]);
   return rvCard('notebook-pen', 'The week in short', '', `<p class="rv-p">${esc(rvSentence(r))}</p>${r.hoursNote?`<div class="rv-l"><span><small>About your time</small>${esc(r.hoursNote)}</span></div>`:''}${rvWin(r)?`<div class="rv-l">${ic('star')}<span><small>Most glad about</small>${esc(rvWin(r))}</span></div>`:''}${r.habLine?`<div class="rv-l">${ic('target')}<span>${esc(r.habLine)}</span></div>`:''}`)
+    + (r.health ? rvCard('heart-pulse', 'Your health', '', rvHealthRows(r.health).map(([k,v])=>`<div class="rv-l"><span>${k}</span><span class="note rv-v">${esc(v)}</span></div>`).join('') + (r.health.ins ? `<div class="rv-l">${ic('lightbulb')}<span>${esc(r.health.ins)}</span></div>` : '')) : '')
     + (r.lesson ? rvCard('flag', 'The lesson', '', `<p class="rv-p rv-big">${esc(r.lesson)}</p>`) : '')
     + (r.cancel ? rvCard('x', 'Cancelled', '', `<div class="rv-l"><span>${esc(r.cancel.title)}<small>${esc(r.cancel.where)}</small></span>${S.items.get(r.cancel.id)?.deleted ? `<button class="rv-link in" data-act="rvuncancel" style="margin-left:auto">Undo</button>`:''}</div>`) : '')
     + (slips.length ? rvCard('repeat', 'What slipped', '', slips.map(x=>`<div class="rv-l"><span>${esc(x.title)}<small>${esc(x.what)}${x.why?` · In the way: ${esc(x.why)}`:''}</small></span></div>`).join('')) : '')
@@ -1041,6 +1104,7 @@ async function rvFinish(r){
   const n = addDays(r.week,7), was = r.stats; r.stats = rvStats(r); // before the goals move on
   if (was) Object.assign(r.stats, {goalsDone:was.goalsDone, goalsAll:was.goalsAll, slipped:was.slipped});
   for (const g of rvGoalsOpen(n)){ if (r.goalPick?.[g.id]==='drop') await softDelete(g); else await moveItem(g, 'goals:'+n, null); }
+  r.health = rvHealthSum(r); await rvSetHealthGoal(r, n);
   for (const k of ['goal1','goal2','goal3']){ if (r[k]) await addItem('goals:'+n, r[k]); r[k] = ''; }
   if (r.habMonth && typeof habitMonthLine==='function') r.habLine = habitMonthLine(r.habMonth) || '';
   r.finishedAt = r.finishedAt || Date.now(); delete r.skipped; r.step = 'win'; S.rvEdit = false; await saveList(r);
@@ -1061,8 +1125,7 @@ async function rvAct(a, el){
     r.skipped = true; await saveList(r); for (const [g] of was) await moveItem(g, 'goals:'+n, null); render();
     return toast(was.length ? `Skipped. ${rvPl(was.length,'open goal')} moved to next week` : 'Skipped for this week', async () => { const q = rvGet(w); if (q){ delete q.skipped; await saveList(q); } for (const [g,c] of was) await moveItem(g, c, null); render(); }); }
   const r = rvNow(); if (!r) return render();
-  if (a==='rvmail'){ const n = addDays(r.week,7), g = inC('goals:'+n,false);
-    return emailText(`Weekly review: ${rvLong(r.week)}`, ['THE WEEK IN SHORT', rvSentence(r), ...(rvWin(r)?['','MOST GLAD ABOUT','☐ '+rvWin(r)]:[]), ...(r.lesson?['','THE LESSON','☐ '+r.lesson]:[]), ...(r.cancel?['','CANCELLED','☐ '+r.cancel.title]:[]), ...(g.length?['','GOALS FOR NEXT WEEK',...g.map(x=>'☐ '+x.title)]:[])].join('\n')); }
+  if (a==='rvmail') return r.health ? rvMailSheet(r) : rvMail(r);
   if (a==='rvedit'){ S.rvEdit = true; r.step = 'win'; await rvEnter(r); return top(); }
   if (a==='rvgo'){ const st = rvSteps(r), k = Math.max(0, st.findIndex(s=>s.key===r.step)), j = k + +el.dataset.n; if (j < 0) return;
     if (j > k && r.step==='habits' && S.hbDraft?.pick && !S.hbDraft.asked){ S.hbDraft.asked = true; return toast('Your habit change isn’t saved yet. Tap Save this change, or Next again to skip it'); }
@@ -1074,6 +1137,7 @@ async function rvAct(a, el){
   if (a==='rvareas') return rvAreasSheet(r);
   if (a==='rvwin'){ const i = S.items.get(el.dataset.v); r.win = r.win?.id===el.dataset.v || !i ? null : {id:i.id, title:i.title}; }
   else if (a==='rvset') r[el.dataset.f] = r[el.dataset.f]===el.dataset.v ? '' : el.dataset.v;
+  else if (a==='rvhealth'){ r.healthPick = r.healthPick===el.dataset.v && !r.healthOwn ? '' : el.dataset.v; r.healthOwn = ''; }
   else if (a==='rvlesson'){ r.lessonPick = r.lessonPick===el.dataset.v && !r.lessonOwn ? '' : el.dataset.v; r.lessonOwn = ''; r.lesson = r.lessonPick; }
   else if (a==='rvgoal') r.goalPick = {...(r.goalPick||{}), [el.dataset.id]:el.dataset.v};
   else if (a==='rvcancel'){ const i = S.items.get(el.dataset.id); if (!i) return render(); r.cancel = {id:i.id, title:i.title, where:rvWhere(i), ...(i.calKey?{cal:1}:{})}; S.rvMore = false; await softDelete(i); await saveList(r); render(); return toast('Cancelled', () => rvAct('rvuncancel')); }
@@ -1089,6 +1153,12 @@ async function rvAct(a, el){
     return rvSlipAnswer(r, it, 'Left where it is', async () => {}); }
   await saveList(r); render();
 }
+function rvMail(r, health){ // health numbers, and the goal picked from them, go in only when asked for
+  const n = addDays(r.week,7), g = inC('goals:'+n,false).filter(x => health || x.id!==r.healthGoal);
+  return emailText(`Weekly review: ${rvLong(r.week)}`, ['THE WEEK IN SHORT', rvSentence(r), ...(rvWin(r)?['','MOST GLAD ABOUT','☐ '+rvWin(r)]:[]), ...(health && r.health?['','YOUR HEALTH',...rvHealthRows(r.health).map(x=>'☐ '+x.join(': '))]:[]), ...(r.lesson?['','THE LESSON','☐ '+r.lesson]:[]), ...(r.cancel?['','CANCELLED','☐ '+r.cancel.title]:[]), ...(g.length?['','GOALS FOR NEXT WEEK',...g.map(x=>'☐ '+x.title)]:[])].join('\n')); }
+function rvMailSheet(r){
+  const sc = sheet(`<h2>Email this review</h2><label class="row" style="gap:10px;padding:8px 0;min-height:44px"><input type="checkbox" id="rv-mh" style="width:22px;height:22px;flex:none"><span>Include my health numbers</span></label><p class="note" style="margin:0 0 14px">Left out unless you tick this.</p><div class="row" style="justify-content:flex-end;gap:8px"><button class="btn sec" data-x>Cancel</button><button class="btn" data-ok>Open email</button></div>`);
+  sc.addEventListener('click', e => { if (e.target===sc || e.target.closest('[data-x]')) return sc.remove(); if (e.target.closest('[data-ok]')){ const on = sc.querySelector('#rv-mh').checked; sc.remove(); rvMail(r, on); } }); }
 function rvAreasSheet(r){ // which calendar counts as what
   const cals = new Map([...rvHours(r.week).cals, ...rvHours(addDays(r.week,7)).cals]);
   const sc = sheet(`<h2>Which calendar is which?</h2><p class="note" style="margin:0 0 6px">Used for adding up your hours. It's remembered on every device.</p>${[...cals].map(([c,a])=>`<label class="field"><span>${esc(c)}</span><select data-cal="${esc(c)}">${[...new Set([...RV_AREAS, ...(a==='skip'?[]:[a])])].map(x=>`<option ${x===a?'selected':''}>${esc(x)}</option>`).join('')}<option value="skip" ${a==='skip'?'selected':''}>Don't count it</option></select></label>`).join('')}<div class="row" style="justify-content:flex-end;gap:8px"><button class="btn sec" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>`);
@@ -2521,7 +2591,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 168)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 169)</p>
   </main>`;
 }
 
@@ -4928,7 +4998,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v168';
+const APP_BUILD = 'nuclear-paperless-v169';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
