@@ -468,7 +468,6 @@ main.rvpage{max-width:640px}
 .fd-feel{padding:12px 14px;display:grid;gap:12px}.fd-feel b{display:block;font-size:14px;margin-bottom:6px}.fd-pk{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.fd-pk.four{grid-template-columns:repeat(4,1fr)}.fd-pk button{min-height:42px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);font-size:15px;font-weight:600}.fd-pk button.on{background:var(--hd);border-color:var(--hd);color:#fff}.feel .fd-row>span{font-size:14px}.feel .fd-msg{margin:0 14px 12px}.fd-feel .btn.sec{background:var(--card);border:1px solid var(--line);color:var(--hd-text)}
 .fd-2t{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.fd-hm{display:grid;grid-template-columns:60px repeat(7,minmax(0,1fr));gap:2px;padding:12px 10px 4px 12px;font-size:12px;align-items:center;text-align:center}.fd-hm b{font-size:12px;text-align:left}.fd-hm em{font-style:normal;color:var(--muted);line-height:1.15}.fd-hm i{font-style:normal;height:38px;border-radius:4px;display:grid;place-items:center;font-weight:600;font-size:11px;color:var(--text)}
 i.f0{background:var(--hd-soft);outline:1px solid var(--line);outline-offset:-1px}i.f1{background:#a9b8e6;color:#1b1d22!important}i.f2{background:#1e3a8a;color:#fff!important}:root[data-mode=dark] i.f1{background:#3f5aa8;color:#fff!important}:root[data-mode=dark] i.f2{background:#c3cffa;color:#14161b!important}@media (prefers-color-scheme:dark){:root:not([data-mode=light]) i.f1{background:#3f5aa8;color:#fff!important}:root:not([data-mode=light]) i.f2{background:#c3cffa;color:#14161b!important}}
-@media (min-width:900px){.feel .fd-feel{grid-template-columns:auto 1fr 1fr 1fr;align-items:end;gap:20px}}
 :root{--fdg:#c2410c}:root[data-mode=dark]{--fdg:#fb923c}@media (prefers-color-scheme:dark){:root:not([data-mode=light]){--fdg:#fb923c}}
 @media (min-width:900px){.fd-bars{grid-template-columns:1fr 1fr;gap:28px}.hbpage .fd-bars{grid-template-columns:minmax(0,1fr);gap:12px}.fd-tabs{max-width:460px}.sheet .fd-tabs{max-width:none}.fd-cols{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;align-items:start}}
 </style>
@@ -1517,6 +1516,7 @@ function renderFood(){ const t = today(), d = S.foodDate && S.foodDate<=t ? S.fo
   const mp = f.pLo ? Math.round(f.pLo*.27/5)*5 : 0, next = MAINS.find(k=>!es.some(e=>e.meal===k)), ideas = mp && next ? regulars().filter(r=>(r.n[1]||0)*(r.q||1) >= mp).slice(0,3) : [];
   const sec = (icn, name, n, body) => `<section class="section" style="--sc:var(--hd)"><div class="sec-head"><span class="ic">${ic(icn)}</span><span class="t">${name}</span>${n?`<span class="n">${n}</span>`:''}</div>${body}</section>`;
   let o = healthHead('food') + `<div class="hb-mon"><button class="iconbtn" data-act="fdgo" data-n="-1" aria-label="Previous day">${ic('left')}</button><b>${d===t?'Today':esc(fmtShort(d))}</b><button class="iconbtn" data-act="fdgo" data-n="1" aria-label="Next day" ${d===t?'disabled style="opacity:.3"':''}>${ic('right')}</button></div><div class="fd-cols"><div>`;
+  o += feelCard(d); // on the Health page only (Jason, update 174)
   o += sec('chart-column', d===t?'Today so far':'The day', '', foodTips(d) + foodBars(d) + `<p class="note fd-p">Carbs ${nG(tot[2])} · Fat ${nG(tot[3])} · Fibre ${nG(tot[4])}</p>` + setNudge() + (news ? `<button class="hb-nudge" data-act="fdtargets"><span>${news}</span><b>See new numbers</b></button>` : '')
     + (tot[0] ? `<div class="fd-k"><b>Kinds of food</b><div class="fd-seg">${ks.map((v,k)=>v?`<i style="flex:${v};background:${KINDS[k][1]}"></i>`:'').join('')}${un?`<i style="flex:${un};background:var(--line)"></i>`:''}</div><div class="fd-ks">${ks.map((v,k)=>`<span><i style="background:${KINDS[k][1]}"></i>${KINDS[k][0]} ${num(v)}</span>`).join('')}${un?`<span><i style="background:var(--line)"></i>Not sorted ${num(un)}</span>`:''}</div><p class="note">Calories for the weight of the food. Foods with no weight in grams aren't sorted.</p></div>` : ''));
   if (s.on){ const wk = weekOf(d), st = wk.filter(q=>fday(q).str).length, fb = f.lo ? Math.round((f.lo+f.hi)/2*14/1000) : 0;
@@ -1576,7 +1576,7 @@ const weekLine = w => w?.hard ? `${w.hard.length===1 && w.hard[0]===0 ? 'Dose da
 function feelHtml(sec){ const w = doseWeek(), s = feelSum(), rw = (a,b) => `<div class="rv-l"><span>${a}</span><span class="rv-h fd-v">${b}</span></div>`;
   const grid = w && w.ready>=2 ? `<div class="fd-hm" role="table" aria-label="Your most common answers on each day after a dose"><span></span>${['Dose day','+1','+2','+3','+4','+5','+6'].map(x=>`<em>${x}</em>`).join('')}${FEEL.map(([k,n,ws])=>`<b>${n}</b>`+w.cells[k].map((v,i)=>`<i class="${v===null?'':'f'+v}" title="${n}, ${i?`day ${i} after your dose`:'dose day'}: ${v===null?'nothing logged':ws[v].toLowerCase()}">${v===null?'–':ws[v]}</i>`).join('')).join('')}</div><div class="fd-ks fd-p"><span><i class="f0"></i>Easy</span><span><i class="f1"></i>In between</span><span><i class="f2"></i>Hard</span></div><p class="fd-p fd-line2">${w.hard ? `<b>${weekLine(w)}</b> ${dayRuns(w.easy).replace(/^./,c=>c.toUpperCase())} ${w.easy.length>1?'are':'is'} usually easiest.` : 'No day stands out as harder so far.'}</p>`
     : w ? `<p class="note fd-p">This fills in after two dose weeks with at least four days logged in each. So far: ${w.ready} of 2.</p>` : `<p class="note fd-p">Set the day of your weekly dose to see which days after it are hardest.</p><button class="hb-nudge" data-act="fdsup"><span>Appetite support</span><b>Set my dose day</b></button>`;
-  return `<h2 class="fd-h">How you felt</h2><div class="fd-cols"><div>${sec('cal', `Your usual week${w && w.ready>=2 ? ` · last ${w.n} doses`:''}`, grid)}</div><div>${sec('stethoscope', `For your doctor${s?` · last ${s.span===28?'4 weeks':s.span+(s.span===1?' day':' days')}`:''}`, s ? s.rows.map(([a,b])=>rw(a,b)).join('') + `<button class="hb-nudge" data-act="fdcopy"><span>Counts only, without your notes</span><b>Copy this summary</b></button>` : '<p class="note fd-p">Log how you feel on the Days page and a short summary builds up here.</p>')}</div></div>`; }
+  return `<h2 class="fd-h">How you felt</h2><div class="fd-cols"><div>${sec('cal', `Your usual week${w && w.ready>=2 ? ` · last ${w.n} doses`:''}`, grid)}</div><div>${sec('stethoscope', `For your doctor${s?` · last ${s.span===28?'4 weeks':s.span+(s.span===1?' day':' days')}`:''}`, s ? s.rows.map(([a,b])=>rw(a,b)).join('') + `<button class="hb-nudge" data-act="fdcopy"><span>Counts only, without your notes</span><b>Copy this summary</b></button>` : '<p class="note fd-p">Log how you feel on the Food tab and a short summary builds up here.</p>')}</div></div>`; }
 async function copyFeel(){ const s = feelSum(), w = doseWeek(); if (!s) return; const x = `How I felt, ${fmtShort(s.from)} to ${fmtShort(today())}\n${s.rows.map(([a,b])=>`${a}: ${b}`).join('\n')}${weekLine(w) ? '\n'+weekLine(w) : ''}`; try { await navigator.clipboard.writeText(x); toast('Copied. Paste it into a message or note'); } catch { toast('Couldn\'t copy on this device'); } }
 
 const SIZES = ['S','M','L','XL','2X','3X','4X','5X'], waists = () => recsOf('waist').sort((a,b)=>a.date.localeCompare(b.date));
@@ -1943,7 +1943,7 @@ function renderDay(){
   const allCol = all.every(k=>S.collapsed.has(k));
   out += S.selC===DAYSEL ? (wide ? selectBar(DAYSEL) : `<div class="daytools">${selectBar(DAYSEL)}</div>`) : wide ? '' : `<div class="row daytools" style="gap:6px;margin:2px 2px 10px;flex-wrap:nowrap">${isToday?'':`<button class="pill" data-act="today" style="padding-left:8px;display:inline-flex;align-items:center;gap:2px">${ic('left')}Today</button>`}<span style="flex:1"></span>${tools}</div>`;
   // Four columns on a wide screen: Day Plan | Work | Projects | Personal (one column on a phone, two in between)
-  out += reviewCard(d) + goalsStrip(d) + habitStrip(d) + feelCard(d);
+  out += reviewCard(d) + goalsStrip(d) + habitStrip(d);
   out += `<div class="cols"><div class="col">${renderSection(dayC(d,'plan'), 'Day Plan', 'sun')}</div>`;
   out += `<div class="col">${renderGroup(d, GROUPS[0])}</div><div class="col">${renderProjects(d)}</div>`;
   out += `<div class="col">${renderGroup(d, GROUPS[1])}</div></div>`;
@@ -2760,7 +2760,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 173)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 174)</p>
   </main>`;
 }
 
@@ -5168,7 +5168,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v173';
+const APP_BUILD = 'nuclear-paperless-v174';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
