@@ -17,7 +17,7 @@ A personal daily planner and checklist app that works offline and installs on yo
 - Standing lists such as Groceries, grouped into your own sections
 - End of day: unfinished activities move to Not Yet Filed, and timed Day Plan entries tick themselves off when they end
 - Move or copy list activities into your days: drag one onto a day (hold Ctrl to copy), or use Select in a list. They land in Not Yet Filed; copies tick off together with the original
-- Calendar loading from Outlook and Gmail into Day Plan, automatically on Friday mornings
+- Calendar loading from Outlook and Gmail into Day Plan, automatically: this week and next are always kept up to date (no Friday prompt)
 - Every device reads and writes one shared copy on your own Cloudflare inbox; OneDrive keeps a backup
 - Import your Paperless lists (Settings › Import from Paperless)
 - People columns (set in Settings › People): each person has Connect to Discuss and Follow-up, kept until done. On a PC the day page splits in half, the four day columns on top and a column per person below; on the phone they're a People card. The card also has Other: add any number of people there, each with one simple list of activities. Other stays off the PC's day page; on the PC it's under People: Other in the side menu
