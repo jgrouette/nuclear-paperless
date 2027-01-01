@@ -439,6 +439,7 @@ main.rvpage{max-width:640px}
 .hbm [data-said]{font-size:14px;color:var(--text);min-height:20px}
 /* Food: the Health page and the food half of the day card */
 .fd-tabs{display:flex;gap:3px;background:var(--hd-soft);border:1px solid var(--hd-edge);border-radius:8px;padding:3px;margin:4px 0 12px}.fd-tabs button{flex:1;padding:9px 2px;border-radius:6px;font-size:15px;font-weight:600;color:var(--hd-text)}.fd-tabs .on{background:var(--hd);color:#fff}
+.rv-l .hb-a svg.i{color:inherit}.wt-g{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;text-align:center}.wt-g div{padding:12px 4px}.wt-g div+div{border-left:1px solid var(--line)}.wt-g b{display:block;font-size:20px;line-height:1.2}.wt-g span{font-size:13px;color:var(--muted)}.wt-raw{padding:0 14px 12px;font-size:14px}.wt-raw summary{padding:8px 0;color:var(--hd-text);font-weight:600}.wt-raw pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;color:var(--muted);user-select:text;-webkit-user-select:text}
 .fd-sh{cursor:default}.fd-p{padding:0 14px 12px;margin:0;line-height:1.45}.section>.sec-head+.fd-p,.sub-head+.fd-p,.fd-tabs+.fd-p{padding-top:12px}
 .fd-bars{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:12px 14px}.fd-in{padding:10px 14px;border-top:1px solid var(--line)}
 .fd-l{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.fd-l b{font-size:16px}.fd-l span{font-size:13px;color:var(--muted)}
@@ -957,7 +958,7 @@ function rvHealth(w){
   return {h, wk, feel, waist: wa ? {cm:wa.cm, diff: pw ? wa.cm-pw.cm : null, from: pw ? pw.date : null} : null, shirt: h.shirt ? {size:h.shirt.size, from:h.shirt.from} : null, full, ok, kt, pt, ww, cur, hs, n:full.length, avg: ok ? full.reduce((a,d)=>a+d.kcal,0)/full.length : null,
     inR: ok && kt ? full.filter(d=>d.kcal>=kt.lo && d.kcal<=kt.hi).length : null, pro: ok && pt ? full.filter(d=>d.protein>=pt.lo).length : null,
     diff: cur && prev ? cur[1]-prev[1] : null, gap: prev ? rvDays(prev[0], w)/7 : 0,
-    hab:hs.reduce((n,x)=>n+wk.filter(d=>hmark(x,d)===1).length,0), habOf:hs.reduce((n,x)=>n+hgoal(x),0), any: !!(hs.length || ww.length || feel.length || h.waist || h.shirt || h.days.some(d=>d.kcal!=null)), t};
+    hab:hs.reduce((n,x)=>n+wk.filter(d=>hmark(x,d)===1).length,0), habOf:hs.reduce((n,x)=>n+hgoal(x),0), w: watchWeek(w), any: !!(hs.length || ww.length || feel.length || h.waist || h.shirt || h.days.some(d=>d.kcal!=null) || watchWeek(w)), t};
 }
 const rvDiff = (kg, gap) => { const s = wShow(Math.abs(kg)); return `${s==='0' ? 'about the same as' : `${s} ${wUnit()} ${kg<0?'less':'more'} than`} ${gap===1 ? 'last week' : `${gap} weeks ago`}`; };
 const rvOn = d => esc(parseYmd(d).toLocaleDateString(undefined,{month:'short',day:'numeric'})).replace(/ /g,'\u00a0');
@@ -979,6 +980,8 @@ function rvInsights(w){ // [icon, what, the numbers behind it, a thing to do abo
   if (ok && pt && !told){ const mx = Math.max(...hours), d = mx >= 4 && full.find(x => x.date===wk[hours.indexOf(mx)]), min = Math.min(...full.map(x=>x.protein)), under = full.filter(x=>x.protein<pt.lo);
     if (d && d.protein===min && d.protein < pt.lo) out.push(['cal', 'Your fullest day was your lowest for protein', `${rvName(d.date)}: ${rvNum(mx)} hours booked, ${Math.round(d.protein)} g of protein`, nDay ? `Plan ${nDay}'s protein ahead` : 'Plan protein for my fullest day', nDay ? "It's next week's fullest day" : '']);
     else if (under.length*2 > full.length) out.push(['utensils', `Protein was under ${pt.lo} g on ${under.length} of ${full.length} days`, rvAnd(under.map(x=>rvName(x.date))), 'Plan one higher-protein meal each day']); }
+  const W = H.w, slept = W ? W.sleep.filter(x=>x!==null) : [], big = Math.max(...hours), bi = hours.indexOf(big);
+  if (slept.length >= 4 && big >= 4 && W.sleep[bi]===Math.min(...slept) && W.sleep[bi] < 420) out.push(['moon', 'Your shortest sleep came right before your fullest day', `${rvName(wk[bi])}: ${wHM(W.sleep[bi])} of sleep, ${rvNum(big)} hours booked`, nDay ? `An early night on ${rvName(addDays(weekOf(n)[nx.indexOf(nMax)],-1))}` : 'An early night before my fullest day', nDay ? `${nDay} is next week's fullest day` : '']);
   let hab = null;
   for (const x of hs){ for (const d of wk){ if (hmark(x,d)!==0) continue; const m = [0,7,14,21].filter(k => hmark(x,addDays(d,-k))===0).length, seen = [0,7,14,21].filter(k => hmark(x,addDays(d,-k))!==null).length;
     if (seen===4 && m>=3 && (!hab || m>hab.m)) hab = {m, r:[x.icon||'target', `${x.name} is often missed on ${rvName(d)}s`, `${m} of the last 4`, `Plan ahead for ${rvName(d)}`, `For ${x.name}`]}; } }
@@ -994,8 +997,11 @@ function rvInsights(w){ // [icon, what, the numbers behind it, a thing to do abo
   else if (wMoved && !few) out.push(['ruler', `Your waist is ${wd<0?'down':'up'}`, since]);
   const held = hs.filter(x => wk.filter(d=>hmark(x,d)===1).length >= hgoal(x));
   if (held.length && out.length < 3) out.push(['check', `${rvAnd(held.map(x=>x.name))} held all week`, held.map(x=>`${wk.filter(d=>hmark(x,d)===1).length} of ${hgoal(x)}`).join(', ')]);
+  if (W && W.steps.filter(x=>x!==null).length >= 4 && out.length < 3){ const mx = Math.max(...W.steps.map(x=>x||0)), k = W.steps.indexOf(mx); out.push(['footprints', `${rvName(wk[k])} was your most active day`, `${num(mx)} steps${strOn(wk[k]) ? ' and a strength session' : ''}`]); }
   return out.slice(0,3);
 }
+const rvWatchRows = w => w ? [w.steps!=null && ['footprints','Steps',`${num(w.steps)} a day`], w.ex!=null && ['timer','Exercise',`${w.ex} minutes`], w.str>0 && ['dumbbell','Strength',`${w.str} session${w.str===1?'':'s'}`], w.sleep!=null && ['moon','Sleep',`${wHM(w.sleep)}, ${w.nights} night${w.nights===1?'':'s'}`], w.hr!=null && ['heart','Resting heart rate',`${Math.round(w.hr)}${w.hrWas ? `, was ${Math.round(w.hrWas)}` : ''}`]].filter(Boolean) : [];
+const rvWatchSum = (w, W) => W ? {steps:W.avgSteps, ex:W.exTotal, str:W.str.length, sleep:W.avgSleep, nights:W.nights, hr:W.avgHr, hrWas:watchWeek(addDays(w,-7))?.avgHr ?? null} : null;
 function rvWeightLine(ww){ if (ww.length < 2) return ''; const a = ww[0][0], span = rvDays(a, ww[ww.length-1][0]), v = ww.map(x=>x[1]), hi = Math.max(...v), sp = Math.max(hi-Math.min(...v), .5), x = d => 30+rvDays(a,d)/span*280, y = k => 22+(hi-k)/sp*42;
   return `<svg class="rv-line" viewBox="0 0 340 92" role="img" aria-label="Weekly average weight"><polyline points="${ww.map(([d,k])=>x(d)+','+y(k)).join(' ')}"/>${ww.map(([d,k])=>`<circle cx="${x(d)}" cy="${y(k)}" r="4"/><text class="v" x="${x(d)}" y="${y(k)-9}">${wShow(k)}</text><text x="${x(d)}" y="88">${esc(parseYmd(d).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</text>`).join('')}</svg>`; }
 const rvFoodBars = (days, f, ok) => { const mx = Math.max(1, ...days.map(d=>d.logged ? d[f] : 0)); return `<div class="rv-wk fb">${days.map(d=>`<div><div class="c"><b>${d.logged ? Math.round(d[f]).toLocaleString() : ''}</b><i class="${!d.logged?'no':ok(d[f])?'':'lo'}" style="height:${d.logged ? Math.max(2,Math.round(d[f]/mx*52)) : 14}px"></i></div>${dayLetter(d.date)}</div>`).join('')}</div>`; };
@@ -1009,7 +1015,7 @@ function rvHealthHtml(r){
   const food = h.days.some(d=>d.kcal!=null) ? rvCard('utensils', 'Food', `${H.n} of 7 full days`, H.ok ? `<div class="sub-head">Calories · average ${Math.round(H.avg).toLocaleString()}</div>${kt?`<div class="note rv-n">In your range of ${kt.lo.toLocaleString()} to ${kt.hi.toLocaleString()} on ${H.inR} of ${H.n} days</div>`:''}${rvFoodBars(h.days,'kcal',v=>!kt||(v>=kt.lo&&v<=kt.hi))}<div class="sub-head">Protein, in grams</div>${pt?`<div class="note rv-n">Reached ${pt.lo} g on ${H.pro} of ${H.n} days</div>`:''}${rvFoodBars(h.days,'protein',v=>!pt||v>=pt.lo)}${H.n<7?'<div class="hb-foot">A dashed box is a day not fully logged. It\'s left out of the averages.</div>':''}`
     : `<div class="rv-p">Not enough days for a fair average.<div class="note">It shows from ${RV_MIN} fully logged days.</div></div>`) : '';
   const habs = H.hs.length ? rvCard('target', 'Habits', `${H.hab} of ${H.habOf}`, H.hs.map(x=>`<div class="rv-l"><span>${esc(x.name)}</span><span class="rv-h">${wk.map(d=>`<span class="hd ${markCls(hmark(x,d))}" title="${esc(fmtShort(d))}: ${markWord(hmark(x,d))}"></span>`).join('')}<span class="note">${wk.filter(d=>hmark(x,d)===1).length} of ${hgoal(x)}</span></span></div>`).join('')) : '';
-  return [`<div class="rv-hl"><div>${weight}</div><div class="f">${food}${H.feel.length ? rvFeelCard(H) : ''}</div><div>${habs}</div></div>`,
+  return [`<div class="rv-hl"><div>${weight}</div><div class="f">${food}${H.feel.length ? rvFeelCard(H) : ''}</div><div>${habs}${H.w ? rvCard('watch', 'Activity and sleep', 'from your watch', rvWatchRows(rvWatchSum(r.week, H.w)).map(([i,a,b])=>`<div class="rv-l">${ic(i)}<span>${a}</span><span class="note rv-v">${b}</span></div>`).join('')) : ''}</div></div>`,
     (ins.length ? rvCard('lightbulb', 'What your week shows', '', ins.map(([i,t,s])=>`<div class="rv-l top">${ic(i)}<span>${esc(t)}<small>${esc(s)}</small></span></div>`).join('')) : '')
     + `<h2 class="rv-q">What one thing would help next week?</h2>${acts.length ? `<section class="section">${acts.map(x=>rvPick('rvhealth', x[3], pick===x[3], x[3], x[4]||'')).join('')}${rvPick('rvhealth', rvKeep, pick===rvKeep, rvKeep)}</section>` : ''}${rvInput('healthOwn', r, acts.length ? 'Or write your own' : 'In your own words (optional)')}<p class="note">It becomes a goal for next week.</p>`];
 }
@@ -1020,8 +1026,8 @@ async function rvSetHealthGoal(r, n){ // one goal from the health question; chan
   else if (t && !(g && g.title===t)) r.healthGoal = (await addItem('goals:'+n, t)).id;
 }
 function rvHealthSum(r){ const H = rvHealth(r.week); if (!H.any) return null; // kept with the finished review, so it stays as it was
-  return {kg:H.cur?.[1] ?? null, diff:H.diff, gap:H.gap, avg:H.avg, n:H.n, pro:H.pro, lo:H.pt?.lo ?? null, hab:H.hab, habOf:H.habOf, waist:H.waist, shirt:H.shirt, feel:H.feel.length ? {n:H.feel.length, hard:rvHard(H.feel).n} : null, ins:rvInsights(r.week)[0]?.[1] || ''}; }
-const rvHealthRows = q => [q.kg!=null && ['Weight', `${wShow(q.kg)} ${wUnit()}${q.diff!=null ? `, ${rvDiff(q.diff, q.gap)}` : ''}`], q.waist && ['Waist', rvWaist(q.waist)], q.shirt && ['Shirt size', rvShirt(q.shirt)], q.avg!=null && ['Calories', `${Math.round(q.avg).toLocaleString()} a day, ${q.n} full days`], q.pro!=null && ['Protein', `${q.lo} g reached ${q.pro} of ${q.n} days`], q.feel && ['How you felt', `${q.feel.hard ? rvPl(q.feel.hard,'hard day') : 'No hard days'}, ${q.feel.n} logged`], q.habOf && ['Habits', `${q.hab} of ${q.habOf} done`]].filter(Boolean);
+  return {kg:H.cur?.[1] ?? null, diff:H.diff, gap:H.gap, avg:H.avg, n:H.n, pro:H.pro, lo:H.pt?.lo ?? null, hab:H.hab, habOf:H.habOf, w:rvWatchSum(r.week, H.w), waist:H.waist, shirt:H.shirt, feel:H.feel.length ? {n:H.feel.length, hard:rvHard(H.feel).n} : null, ins:rvInsights(r.week)[0]?.[1] || ''}; }
+const rvHealthRows = q => [q.kg!=null && ['Weight', `${wShow(q.kg)} ${wUnit()}${q.diff!=null ? `, ${rvDiff(q.diff, q.gap)}` : ''}`], q.waist && ['Waist', rvWaist(q.waist)], q.shirt && ['Shirt size', rvShirt(q.shirt)], q.avg!=null && ['Calories', `${Math.round(q.avg).toLocaleString()} a day, ${q.n} full days`], q.pro!=null && ['Protein', `${q.lo} g reached ${q.pro} of ${q.n} days`], q.feel && ['How you felt', `${q.feel.hard ? rvPl(q.feel.hard,'hard day') : 'No hard days'}, ${q.feel.n} logged`], q.habOf && ['Habits', `${q.hab} of ${q.habOf} done`], ...rvWatchRows(q.w).map(x=>x.slice(1))].filter(Boolean);
 
 const RV_STEPS = [
   {key:'win', html:r => { const its = rvDone(r.week), s = rvStats(r), best = Math.max(...s.per), wk = weekOf(r.week), show = S.rvAll ? its : its.slice(0,5);
@@ -1354,7 +1360,7 @@ function habitStrip(d){
   let o = `<section class="section habits" style="--sc:var(--hd)"><div class="sec-head" data-act="collapse" data-c="habits"><span class="ic">${ic(reset?'sunrise':'heart-pulse')}</span><span class="t">${name}</span><button class="hb-open" data-act="fdtab" data-t="habits">Progress</button>${ic(col?'chevr':'chev')}</div>`;
   if (col) return o + '</section>';
   if (d===t && waistDue()) o += `<button class="hb-nudge" data-act="fdwaist"><span>New month: time to measure your waist</span><b>Add it</b></button>`;
-  o += foodCard(d) + `<div class="sub-head fd-sh">Habits</div>`;
+  o += foodCard(d) + watchDay(d) + `<div class="sub-head fd-sh">Habits</div>`;
   if (hs.length) o += coachTop(d);
   o += `<div class="hb-grid">` + hs.map(x=>{ const v = hmark(x,d), sm = smallToday(x,d), why = v===0 ? hlog(x,d).why : null, n = wk.filter(k=>hmark(x,k)===1).length;
     return `<div class="hb">${ic(x.icon||'target')}<div class="hb-b"><div class="hb-n">${esc(x.name)}${htarget(x) && !sm ? ` <span class="hb-t">${esc(htarget(x))}</span>` : ''}</div>${sm ? `<div class="hb-s">Today: ${esc((hsmall(x)||'just get back to it').replace(/^./,c=>c.toLowerCase()))}</div>` : ''}<div class="hb-w">${wk.map(k=>`<span class="hd ${markCls(hmark(x,k))} ${k===d?'sel':''}" title="${esc(fmtShort(k))}: ${markWord(hmark(x,k))}">${dayLetter(k)}</span>`).join('')}<span class="c">${n} of ${hgoal(x)}</span></div>${x===waterHabit() && waterGoal() ? waterStep(d) : ''}</div>
@@ -1504,8 +1510,8 @@ function foodCard(d){ const t = nTot(flogsOn(d)), fin = fday(d).done;
   return `<div class="sub-head fd-sh">Food${fin?'<span class="n">finished</span>':''}</div>${foodTips(d)}${foodBars(d)}<div class="fd-row"><span class="note">Carbs ${nG(t[2])} · Fat ${nG(t[3])}</span><button class="btn" data-act="fdadd" data-d="${d}">Log food</button></div>${setNudge()}`; }
 const waterStep = d => { const g = waterGoal(), n = fday(d).water||0; return `<span class="fd-w"><button data-act="fdwater" data-d="${d}" data-n="-1" aria-label="One cup less" ${n?'':'disabled'}>${ic('minus')}</button><b>${n}</b>${g?` of ${g}`:''} cup${(g||n)===1?'':'s'}<button data-act="fdwater" data-d="${d}" data-n="1" aria-label="One cup more">${ic('plus')}</button></span>`; };
 function healthHead(k){ const plus = k==='habits' ? `<button class="iconbtn" data-act="habadd" aria-label="Add a habit">${ic('plus')}</button>` : `<button class="iconbtn" data-act="fdtargets" aria-label="Targets">${ic('gear')}</button>`;
-  return `<header class="top"><span style="width:38px"></span><h1>Health</h1>${plus}</header><main class="hbpage"><div class="fd-tabs" role="tablist">${[['food','Food'],['habits','Habits'],['progress','Progress']].map(([v,n])=>`<button role="tab" aria-selected="${v===k}" class="${v===k?'on':''}" data-act="fdtab" data-t="${v}">${n}</button>`).join('')}</div>`; }
-function renderHealth(){ const k = S.hTab || 'food'; return k==='habits' ? renderHabits() : k==='progress' ? renderProgress() : renderFood(); }
+  return `<header class="top"><span style="width:38px"></span><h1>Health</h1>${plus}</header><main class="hbpage"><div class="fd-tabs" role="tablist">${[['food','Food'],['watch','Activity'],['habits','Habits'],['progress','Progress']].map(([v,n])=>`<button role="tab" aria-selected="${v===k}" class="${v===k?'on':''}" data-act="fdtab" data-t="${v}">${n}</button>`).join('')}</div>`; }
+function renderHealth(){ const k = S.hTab || 'food'; return k==='habits' ? renderHabits() : k==='progress' ? renderProgress() : k==='watch' ? renderWatch() : renderFood(); }
 function renderFood(){ const t = today(), d = S.foodDate && S.foodDate<=t ? S.foodDate : t, es = flogsOn(d), tot = nTot(es), f = fset(), s = SUP(), fin = fday(d).done, news = d===t ? targetNews() : '';
   const ks = [0,1,2].map(k=>nTot(es.filter(e=>kindOf(e)===k))[0]), un = nTot(es.filter(e=>kindOf(e)<0))[0], on = MEALS.filter(m=>es.some(e=>e.meal===m[0])).length;
   const mp = f.pLo ? Math.round(f.pLo*.27/5)*5 : 0, next = MAINS.find(k=>!es.some(e=>e.meal===k)), ideas = mp && next ? regulars().filter(r=>(r.n[1]||0)*(r.q||1) >= mp).slice(0,3) : [];
@@ -1596,6 +1602,71 @@ function waistSheet(date){ const t = today(), u = wsU(); let d = date || t; cons
 function waistList(){ const sc = sheet(`<h2>Past measurements</h2>${waists().reverse().map(w=>`<button class="fd-e" data-d="${w.date}"><span>${esc(fmtShort(w.date))}</span><span>${wsShow(w.cm)} ${wsU()}</span></button>`).join('')}<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn sec" data-x>Close</button></div>`); closeOn(sc); sc.querySelector('.sheet').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (b){ sc.remove(); waistSheet(b.dataset.d); } }); }
 async function setShirt(size){ const t = today(), id = 'shirt:'+t, old = S.lists.get(id), was = old ? {...old} : null, now = shirts().pop(); if (now?.size===size) return; const r = {id, kind:'shirt', date:t, createdAt:Date.now(), size}; await saveList(r); render();
   toast(`Shirt size: ${size}`, async()=>{ await saveList(was || {...r, deleted:true}); render(); }); }
+
+/* ---- Apple Watch numbers ----
+   A web app can't read Apple Health, so a shortcut on the iPhone sends messages to the inbox that start with "NP watch". Each message has one or more
+   parts: a name (steps, exercise, sleep, heart, weight lb/kg), then the days, then the numbers in the same order. "NP watch strength" ticks today's strength session.
+   'wday:<date>' {steps, ex: minutes, sleep: minutes asleep, for the day you woke up, hr: resting, t:{when each was sent}}   'wset:main' {at, raw: last message, err} */
+const WKEYS = {steps:'steps', exercise:'ex', sleep:'sleep', heart:'hr', weight:'kg'}, WMAX = {steps:[1,100000], ex:[0,1440], sleep:[10,1080], hr:[25,150], kg:[35,350]};
+const wday = d => { const r = S.lists.get('wday:'+d); return r && !r.deleted ? r : {}; }, wset = () => S.lists.get('wset:main') || {}, isWatchMsg = t => /^\s*np watch\b/i.test(t||'');
+const WMON = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+function watchDate(l){ let m = /^(\d{4})-(\d\d)-(\d\d)/.exec(l); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = /^(?:[a-z]+\.?,? )?([a-z]{3,9})\.? (\d{1,2}),? (\d{4})/i.exec(l); let a = m && [m[1], m[2], m[3]]; if (!a){ m = /^(?:[a-z]+\.?,? )?(\d{1,2}) ([a-z]{3,9})\.?,? (\d{4})/i.exec(l); a = m && [m[2], m[1], m[3]]; }
+  const k = a ? WMON.indexOf(a[0].slice(0,3).toLowerCase()) : -1; return k<0 ? null : `${a[2]}-${pad(k+1)}-${pad(+a[1])}`; }
+function watchNum(l, k){ let m = /^(\d{1,2}):(\d\d)(?::(\d\d))?$/.exec(l); if (m) return k==='sleep' ? +m[1]*60 + +m[2] : null;
+  m = /^(\d+) ?h[a-z]*\.?,?(?: ?(\d+) ?m[a-z]*\.?)?/i.exec(l); if (m) return k==='sleep' ? +m[1]*60 + +(m[2]||0) : null;
+  m = /^(\d{1,3}(?:[, ]\d{3})+|\d+)(\.\d+)?(?: ?[a-z/ ]+)?$/i.exec(l); if (!m) return null; const v = +(m[1].replace(/[, ]/g,'') + (m[2]||''));
+  return k!=='sleep' ? v : v>1080 ? v/60 : v>=24 ? v : v*60; } // sleep arrives as seconds, minutes or hours
+function parseWatch(text){ // {parts:[{k, days:Map(date, value), first}], strength, err}
+  const ls = String(text).replace(/[\u00a0\u202f\u2009]/g,' ').replace(/^\s*np watch\b[ :,]*/i,'').split(/\r?\n/).map(l=>l.trim()).filter(Boolean), out = {parts:[], strength:false, err:''}; let cur = null;
+  if (String(text).length >= 1000) out.err = 'The message was too long, so some of it was cut off.';
+  for (const l of ls){ const h = /^(steps|exercise|sleep|heart|weight|strength)\b(?: (lb|kg)s?)?$/i.exec(l);
+    if (h){ const n = h[1].toLowerCase(); if (n==='strength'){ out.strength = true; cur = null; } else out.parts.push(cur = {name:n, k:WKEYS[n], unit:(h[2]||'').toLowerCase(), d:[], v:[]}); continue; }
+    if (!cur){ out.err = out.err || `It didn't understand "${l.slice(0,40)}".`; continue; }
+    const d = watchDate(l), v = d ? null : watchNum(l, cur.k); if (d) cur.d.push(d); else if (v!==null) cur.v.push(v); else out.err = out.err || `It didn't understand "${l.slice(0,40)}".`; }
+  out.parts = out.parts.filter(p => { const say = m => { out.err = out.err || m; return false; };
+    if (!p.d.length && !p.v.length) return say(`There was nothing under ${p.name}.`); if (p.d.length !== p.v.length) return say(`${p.name[0].toUpperCase()+p.name.slice(1)} had ${p.d.length} days but ${p.v.length} numbers.`);
+    if (p.k==='kg' && !p.unit) return say('Weight needs lb or kg after it.');
+    const m = new Map(); p.d.forEach((d,i)=>{ if (!m.has(d)) m.set(d, []); m.get(d).push(p.unit==='lb' ? p.v[i]/LB : p.v[i]); });
+    p.days = new Map([...m].map(([d,v]) => [d, p.k==='kg' ? v[v.length-1] : p.k==='hr' ? v.reduce((a,b)=>a+b,0)/v.length : v.reduce((a,b)=>a+b,0)])); p.first = [...m.keys()].sort()[0]; return true; });
+  if (!out.parts.length && !out.strength && !out.err) out.err = 'The message was empty.'; return out; }
+async function takeWatch(e){ const p = parseWatch(e.text), at = e.at ? new Date(e.at) : new Date(), ts = +at, t = today(), from = addDays(t,-40); let got = 0;
+  for (const {k, days, first} of p.parts) for (const [d, x] of days){ const v = k==='kg' ? Math.round(x*100)/100 : Math.round(x), [lo,hi] = WMAX[k]; if (d>t || d<from || !(v>=lo && v<=hi)) continue; got++;
+    if (k==='kg'){ const r = S.lists.get('weigh:'+d); if (!r || (r.src==='watch' && !r.deleted && r.kg!==v)) await saveList({id:'weigh:'+d, kind:'weigh', date:d, createdAt:Date.now(), kg:v, src:'watch'}); continue; } // a typed weigh-in, or one you deleted, always wins
+    const r = wday(d); if ((r.t?.[k]||0) > ts || r[k]===v) continue;
+    if (d===first && days.size>1 && r[k]>v) continue; // the oldest day is usually only part of a day, so it never lowers a full one
+    await saveList({id:'wday:'+d, kind:'wday', date:d, createdAt:Date.now(), ...r, [k]:v, t:{...r.t, [k]:ts}}); }
+  if (p.strength){ const d = ymd(at); got++; if (fday(d).strIn!==e.id) await saveFday(d, {str:1, strAt:ts, strIn:e.id}); }
+  const was = wset(); if (!got && !p.err) p.err = 'None of the numbers could be used.';
+  if (ts >= (was.sent||0)) await saveList({id:'wset:main', kind:'wset', createdAt:Date.now(), ...was, sent:ts, raw:String(e.text).slice(0,1000), err:p.err, ...(got ? {at:ts} : {})});
+  return p.err ? 'Watch numbers: something didn\'t come through. See Health, Activity' : got && !was.at ? 'Your first watch numbers are in' : ''; }
+const wHM = m => `${Math.floor(Math.round(m)/60)} h ${Math.round(m)%60} min`, wAvg = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : null;
+const strOn = d => !!fday(d).str, strTime = d => fday(d).strAt ? new Date(fday(d).strAt).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : '';
+function watchWeek(monday){ const t = today(), wk = weekOf(monday), rs = wk.map(wday), v = k => rs.map(r => r[k] ?? null), steps = v('steps'), ex = v('ex'), sleep = v('sleep'), hr = v('hr'); // read only, for the Activity tab and the Sunday review
+  if (![steps,ex,sleep,hr].some(a=>a.some(x=>x!==null))) return null;
+  const has = a => a.filter(x=>x!==null), done = steps.filter((x,i)=>x!==null && wk[i]<t); // today isn't over, so it stays out of the steps average
+  return {wk, steps, ex, sleep, hr, avgSteps:wAvg(done), exTotal:has(ex).length ? has(ex).reduce((a,b)=>a+b,0) : null, nights:has(sleep).length, avgSleep:wAvg(has(sleep)), avgHr:wAvg(has(hr)), str:wk.filter(strOn)}; }
+function watchStale(){ const a = wset().at; return a && addDays(today(),-2) >= ymd(new Date(a)) ? new Date(a).toLocaleDateString(undefined,{weekday:'long', month:'short', day:'numeric'}) : ''; }
+function watchDay(d){ const r = wday(d), f = fday(d), x = [[r.steps, num, 'steps'], [r.ex, v=>v+' min', 'exercise'], [r.sleep, v=>`${Math.floor(v/60)} h ${pad(v%60)}`, 'asleep']].filter(a=>a[0]!=null), old = d===today() && watchStale();
+  if (!x.length && !f.strAt && !old) return '';
+  return `<div class="sub-head fd-sh">From your watch</div>${x.length ? `<div class="wt-g">${x.map(([v,s,n])=>`<div><b>${s(v)}</b><span>${n}</span></div>`).join('')}</div>` : ''}`
+    + (f.strAt ? `<div class="rv-l">${ic('dumbbell')}<span>Strength session<small>${f.str ? `Ticked by your watch at ${strTime(d)}` : 'Not counted'}</small></span><span class="rv-h"><button class="hb-a y" data-act="fdstr" data-d="${d}" aria-pressed="${!!f.str}" aria-label="Strength session done">${ic('check')}</button></span></div>` : '')
+    + (old ? `<button class="hb-nudge" data-act="fdtab" data-t="watch"><span>No watch numbers since ${esc(old)}</span><b>How to fix it</b></button>` : ''); }
+function watchBars(wk, v, show, hit, name){ const mx = Math.max(1, ...v.map(x=>x||0)); return `<div class="fd-ch wt-ch">${v.map((x,i)=>`<div title="${esc(fmtShort(wk[i]))}: ${x===null?'no number':show(x)}"><b>${x===null?'–':show(x)}</b><div><i class="${x!==null && hit(x)?'hit':''}" style="height:${x?Math.max(3,x/mx*100):0}%"></i></div><span>${dayLetter(wk[i])}</span></div>`).join('')}</div>`; }
+function renderWatch(){ const t = today(), now = mondayOf(t), mon = S.watchWk && S.watchWk<now ? S.watchWk : now, w = watchWeek(mon), q = wset(), wk = weekOf(mon), str = wk.filter(strOn);
+  const sec = (icn, name, n, body) => `<section class="section" style="--sc:var(--hd)"><div class="sec-head"><span class="ic">${ic(icn)}</span><span class="t">${name}</span>${n?`<span class="n">${n}</span>`:''}</div>${body}</section>`, none = '<p class="note fd-p">No numbers this week.</p>';
+  let o = healthHead('watch');
+  if (q.sent || w || S.watchWk){ const hrs = [21,14,7,0].map(n=>addDays(mon,-n)).map(m=>[m, watchWeek(m)?.avgHr]).filter(x=>x[1]), any = k => w && w[k].some(x=>x!==null);
+    o += `<div class="hb-mon"><button class="iconbtn" data-act="fdwk" data-n="-7" aria-label="Previous week">${ic('left')}</button><b>${mon===now?'This week':`Week of ${esc(fmtShort(mon))}`}</b><button class="iconbtn" data-act="fdwk" data-n="7" aria-label="Next week" ${mon===now?'disabled style="opacity:.3"':''}>${ic('right')}</button></div><div class="fd-cols"><div>`;
+    o += sec('footprints', 'Steps', any('steps') && w.avgSteps ? `${num(w.avgSteps)} a day` : '', any('steps') ? watchBars(wk, w.steps, num, ()=>1) : none);
+    o += sec('timer', 'Exercise minutes', any('ex') ? `${w.exTotal} ${mon===now?'so far':'that week'}` : '', any('ex') ? watchBars(wk, w.ex, num, ()=>1) + `<p class="note fd-p">${w.exTotal>=150 ? 'Past the 150 minutes a week in Canada\'s guideline.' : 'Canada\'s guideline is 150 minutes a week.'}</p>` : none);
+    o += sec('dumbbell', 'Strength', `${str.length} of 3`, str.length ? str.map(d=>`<div class="rv-l"><span>${rvName(d)}</span><span class="note rv-v">${strTime(d) ? 'finished '+strTime(d) : 'ticked by you'}</span></div>`).join('') : '<p class="note fd-p">No strength sessions this week.</p>');
+    o += `</div><div>` + sec('moon', 'Sleep', any('sleep') ? `${wHM(w.avgSleep)} a night` : '', any('sleep') ? watchBars(wk, w.sleep, v=>`${Math.floor(v/60)}:${pad(v%60)}`, v=>v>=420) + `<p class="note fd-p">7 hours or more on ${w.sleep.filter(v=>v>=420).length} of ${w.nights} night${w.nights===1?'':'s'}.${w.nights<7 ? ' Nights with no number are left out.' : ''}</p>` : none);
+    o += sec('heart', 'Resting heart rate', w?.avgHr ? `${Math.round(w.avgHr)} on average` : '', hrs.length ? `<div class="wt-g">${hrs.map(([m,v])=>`<div><b>${Math.round(v)}</b><span>${esc(parseYmd(m).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</span></div>`).join('')}</div>` : none); }
+  else o += '<div class="fd-cols"><div>';
+  const when = x => new Date(x).toLocaleString(undefined,{weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}), old = watchStale();
+  o += sec('watch', q.sent ? 'Connection' : 'Connect your Apple Watch', '', `<p class="fd-p" style="padding-top:12px">${!q.sent ? 'A shortcut on your iPhone sends your numbers here. Your steps come first, as a test.' : q.err ? `<b>The last message had a problem.</b> ${esc(q.err)}` : `Last numbers came in: <b>${esc(when(q.at))}</b>`}${old ? '<br>Unlock your iPhone and open the app that runs your shortcut, then come back here.' : ''}</p>${q.raw ? `<details class="wt-raw"><summary>What came in last</summary><pre>${esc(q.raw)}</pre></details>` : ''}<div class="fd-row"><span class="note">Keep this address private</span><button class="btn" data-act="fdwcopy">Copy shortcut address</button></div>`);
+  return o + `</div></div><p class="note" style="text-align:center">Watch numbers are estimates, and this isn't medical advice. Calories burned are left out on purpose: your calorie range already counts how active you are.</p></main>`; }
 
 /* ---- Weight goal ----
    'wgoal:main' {start: date, startKg, goalKg or null, segs:[{date, kg, pace: kg a week}]}. Changing the pace adds a part that starts from that day's weight.
@@ -1834,6 +1905,8 @@ async function fdAct(a, el){ const t = today(), d = el.dataset.d || t;
   else if (a==='fdmeal') mealMenu(d, el.dataset.m);
   else if (a==='fdwater'){ const n = Math.max(0, (fday(d).water||0) + +el.dataset.n); await saveFday(d, {water:n}); const g = waterGoal(); if (g) await autoMark(waterHabit(), d, n>=g); render(); }
   else if (a==='fdfinish'){ const on = !fday(d).done; await saveFday(d, {done:on}); await foodTick(d); render(); if (on) toast('Day finished'); }
+  else if (a==='fdwk'){ const n = addDays(S.watchWk || mondayOf(t), +el.dataset.n); S.watchWk = n>=mondayOf(t) ? null : n; render(); }
+  else if (a==='fdwcopy'){ const u = (await inboxUrl()).replace(/\/+$/,''); if (!u) return toast('Set your inbox address in Settings first'); try { await navigator.clipboard.writeText(u + '/add'); toast('Address copied'); } catch { toast('This device wouldn\'t copy it. Open the "JG" shortcut and copy the address from there'); } }
   else if (a==='fdstr'){ await saveFday(d, {str:fday(d).str?0:1}); render(); }
   else if (a==='fddose'){ await saveFday(d, {dose:+el.dataset.v}); render(); }
   else if (a==='fdfeel'){ const v = +el.dataset.v, k = el.dataset.k, r = feelOf(d); await saveFeel(d, {[k]: r?.[k]===v ? null : v}); render(); }
@@ -2682,7 +2755,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 171)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 172)</p>
   </main>`;
 }
 
@@ -4674,8 +4747,9 @@ async function drainInbox(){
   try {
     const r = await fetch(base + '/pending'); if (!r.ok) return;
     const {items=[]} = await r.json(); if (!items.length) return;
-    const done = [], marked = []; let added = 0;
+    const done = [], marked = []; let added = 0, wmsg = '';
     for (const e of items){
+      if (isWatchMsg(e.text)){ wmsg = await takeWatch(e) || wmsg; done.push(e.id); continue; } // numbers from the iPhone shortcut, never an activity
       if (e.action==='remove'){ // Claude taking back an activity it added; never touches anything else
         const t = live().find(i=>i.inboxId===e.target && /claude/i.test(i.from||''));
         if (t) await softDelete(t);
@@ -4695,7 +4769,7 @@ async function drainInbox(){
       done.push(e.id); added++;
     }
     await fetch(base + '/ack', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ids:done})});
-    render(); if (added || marked.length) toast([marked.length ? 'Habits: ' + marked.join(', ') : '', added ? `${added} new from Siri / Claude` : ''].filter(Boolean).join(' · '));
+    render(); if (added || marked.length || wmsg) toast([marked.length ? 'Habits: ' + marked.join(', ') : '', added ? `${added} new from Siri / Claude` : '', wmsg].filter(Boolean).join(' · '));
   } catch {} finally { draining = false; }
 }
 /* Read-aloud: leave a private copy of the coming week's open activities in the voice inbox */
@@ -5089,7 +5163,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v171';
+const APP_BUILD = 'nuclear-paperless-v172';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();

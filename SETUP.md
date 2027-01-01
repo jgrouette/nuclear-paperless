@@ -92,6 +92,15 @@ Everything you add with Siri lands in **Not Yet Filed** at the bottom of every d
 
 **Habits:** say a habit's name to mark it, with "missed" or "yesterday" if you need to: "Water Target", "missed Logged Food", "No Booze yesterday", "Water Target and Logged Food done". It's marked the next time the app is open, for the day you said it. If any other words are in there, it's added as a normal activity instead.
 
+### Apple Watch numbers (test with steps first)
+On your iPhone, open Nuclear Paperless › Health › Activity and tap **Copy shortcut address**. Then, in the Shortcuts app, create a shortcut named **Watch numbers** with four actions:
+1. **Find Health Samples**: Type is **Steps**, Start Date is in the last **7 days**, Group By **Day**
+2. **Text**, with three lines: `NP watch steps`, then the Health Samples variable set to **Start Date**, then the Health Samples variable set to **Value**
+3. **URL**: paste the address you copied
+4. **Get Contents of URL**: Method POST, Request Body File, File is the Text from action 2
+
+Run it once and allow what it asks for. The numbers show in Health › Activity within a minute, and **What came in last** there shows exactly what was sent. Health data can't be read while the iPhone is locked, so once it works, run it from an automation that starts when you open an app you use every day (Nuclear Paperless itself can't be picked).
+
 ### Siri reads your lists ("Hey Siri, what's on my list?")
 Create a second shortcut named **What's on my list** with three actions:
 1. **URL**: your inbox address followed by `/read`
