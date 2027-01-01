@@ -405,7 +405,7 @@ main.rvpage{max-width:640px}
 .rv-pr{display:flex;gap:5px;margin:0 2px 14px}.rv-pr i{flex:1;height:5px;border-radius:3px;background:var(--hd-edge)}.rv-pr i.on{background:var(--rvb)}
 .rvpage,.dayview{--rvb:var(--hd)}
 .rvpage .section,.rvpage .hb-tiles{margin:0 0 12px}.rvpage .hb-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}#rv-hab{padding:14px}
-.rv-l.top{align-items:flex-start}.rv-n{padding:8px 14px 0}.rv-v{margin-left:auto;text-align:right;font-weight:400;font-size:14px}.rv-kv{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.rv-line{display:block;width:100%;max-width:420px;margin:8px auto 0}.rv-line polyline{fill:none;stroke:var(--rvb);stroke-width:2.5}.rv-line circle{fill:var(--rvb)}.rv-line text{font-size:11px;text-anchor:middle;fill:var(--muted)}.rv-line text.v{font-size:12px;font-weight:700;fill:var(--text)}
+.rv-fw{display:grid;grid-template-columns:72px repeat(7,1fr);gap:4px;padding:12px 14px 6px;align-items:center;text-align:center;font-size:13px}.rv-fw b{text-align:left;font-size:14px}.rv-fw em{font-style:normal;color:var(--muted)}.rv-fw i{height:26px;border-radius:5px}.rv-fw i.no{border:1.5px dashed var(--muted);height:14px;margin:0 4px}.rv-fk{padding:4px 14px 12px}.rv-l.top{align-items:flex-start}.rv-n{padding:8px 14px 0}.rv-v{margin-left:auto;text-align:right;font-weight:400;font-size:14px}.rv-kv{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.rv-line{display:block;width:100%;max-width:420px;margin:8px auto 0}.rv-line polyline{fill:none;stroke:var(--rvb);stroke-width:2.5}.rv-line circle{fill:var(--rvb)}.rv-line text{font-size:11px;text-anchor:middle;fill:var(--muted)}.rv-line text.v{font-size:12px;font-weight:700;fill:var(--text)}
 .rv-wk.fb{gap:4px;padding:6px 10px 10px}.rv-wk.fb .c{height:76px}.rv-wk.fb b{font-size:12px}.rv-wk .c i.lo{background:color-mix(in srgb,var(--rvb) 38%,var(--card))}.rv-wk .c i.no{background:none;border:1.5px dashed var(--muted);border-radius:4px}
 @media (min-width:1300px){main.rvpage:has(.rv-hl){max-width:1240px}.rv-cols.two:has(.rv-hl){grid-template-columns:2fr 1.1fr}.rv-hl:has(.f .section){display:grid;grid-template-columns:1fr 1fr;gap:0 20px;align-items:start;grid-template-rows:auto 1fr}.rv-hl .f{grid-column:2;grid-row:1/span 2}}
 .rv-q{font-size:21px;line-height:1.25;margin:16px 2px 10px}.rv-big{font-size:18px;font-weight:700;line-height:1.35}.rv-p{padding:12px 14px;margin:0;text-align:left}
@@ -953,18 +953,30 @@ const RV_MIN = 4, rvKeep = 'Keep going as I am', rvAnd = a => a.length < 2 ? a.j
 function rvHealth(w){
   const h = healthWeek(w), t = today(), wk = weekOf(w), full = h.days.filter(d => d.logged), {kcal:kt, protein:pt} = h.targets, ok = full.length >= RV_MIN;
   const ww = weekWeights().filter(x => x[0]>=addDays(w,-28) && x[0]<=w), cur = ww.find(x=>x[0]===w), prev = ww.filter(x=>x[0]<w).pop();
-  const hs = habits().filter(x => wk.some(d => hmark(x,d)!==null));
-  return {h, wk, full, ok, kt, pt, ww, cur, hs, n:full.length, avg: ok ? full.reduce((a,d)=>a+d.kcal,0)/full.length : null,
+  const hs = habits().filter(x => wk.some(d => hmark(x,d)!==null)), feel = h.feel || [], wa = h.waist, pw = wa && waists().filter(x=>x.date<wa.date).pop();
+  return {h, wk, feel, waist: wa ? {cm:wa.cm, diff: pw ? wa.cm-pw.cm : null, from: pw ? pw.date : null} : null, shirt: h.shirt ? {size:h.shirt.size, from:h.shirt.from} : null, full, ok, kt, pt, ww, cur, hs, n:full.length, avg: ok ? full.reduce((a,d)=>a+d.kcal,0)/full.length : null,
     inR: ok && kt ? full.filter(d=>d.kcal>=kt.lo && d.kcal<=kt.hi).length : null, pro: ok && pt ? full.filter(d=>d.protein>=pt.lo).length : null,
     diff: cur && prev ? cur[1]-prev[1] : null, gap: prev ? rvDays(prev[0], w)/7 : 0,
-    hab:hs.reduce((n,x)=>n+wk.filter(d=>hmark(x,d)===1).length,0), habOf:hs.reduce((n,x)=>n+hgoal(x),0), any: !!(hs.length || ww.length || h.days.some(d=>d.kcal!=null)), t};
+    hab:hs.reduce((n,x)=>n+wk.filter(d=>hmark(x,d)===1).length,0), habOf:hs.reduce((n,x)=>n+hgoal(x),0), any: !!(hs.length || ww.length || feel.length || h.waist || h.shirt || h.days.some(d=>d.kcal!=null)), t};
 }
 const rvDiff = (kg, gap) => { const s = wShow(Math.abs(kg)); return `${s==='0' ? 'about the same as' : `${s} ${wUnit()} ${kg<0?'less':'more'} than`} ${gap===1 ? 'last week' : `${gap} weeks ago`}`; };
+const rvOn = d => esc(parseYmd(d).toLocaleDateString(undefined,{month:'short',day:'numeric'})).replace(/ /g,'\u00a0');
+const rvWaist = q => `${wsShow(q.cm)} ${wsU()}${q.diff==null ? '' : wsShow(Math.abs(q.diff))==='0' ? `, same as ${rvOn(q.from)}` : `, ${wsShow(Math.abs(q.diff))} ${wsU()} ${q.diff<0?'less':'more'} than ${rvOn(q.from)}`}`;
+const rvShirt = q => `${q.size}, was ${q.from}`;
+/* How the week felt: the days with a hard answer, and the hardest of them. Needs 3 days logged. Typed notes are never read here. */
+function rvHard(feel){ const hard = feel.filter(x => FEEL.some(([k])=>x[k]===2)), sc = x => FEEL.reduce((n,[k])=>n+(x[k]||0),0), mx = Math.max(0, ...hard.map(sc));
+  return {n:hard.length, top: feel.length>=3 ? hard.filter(x=>sc(x)===mx) : []}; }
+const rvFeelWords = x => { const a = [x.n===2?'a lot of nausea':'', x.a===2&&x.e===2?'low appetite and energy':x.a===2?'low appetite':x.e===2?'low energy':''].filter(Boolean); return rvAnd(a).replace(/^./,c=>c.toUpperCase()); };
 function rvInsights(w){ // [icon, what, the numbers behind it, a thing to do about it]
   const H = rvHealth(w), {full, ok, kt, pt, ww, wk, hs} = H, out = [], hours = rvHours(w).days, n = addDays(w,7), nx = rvHours(n).days, nMax = Math.max(...nx), nDay = nMax >= 4 ? rvName(weekOf(n)[nx.indexOf(nMax)]) : '';
   const low = ok ? full.filter(d => d.kcal < (kt ? kt.lo : 1200)) : [], few = ok && (low.length >= 3 || full.filter(d=>d.kcal<1200).length >= 2);
   if (few) out.push(['utensils', kt ? `You ate under your range on ${low.length} of ${full.length} days` : `You logged very little on ${low.length} of ${full.length} days`, `${rvAnd(low.map(d=>rvName(d.date)))}. If your appetite is very low or you feel unwell, talk to your care team.`, 'Plan easy meals for low-appetite days']);
-  if (ok && pt){ const mx = Math.max(...hours), d = mx >= 4 && full.find(x => x.date===wk[hours.indexOf(mx)]), min = Math.min(...full.map(x=>x.protein)), under = full.filter(x=>x.protein<pt.lo);
+  const {top} = rvHard(H.feel), one = top.length===1 && top[0]; let told = false; // told: the hardest day already covers the fullest-day protein point
+  if (top.length){ const mx = Math.max(...hours), fullest = one && mx>=4 && hours[wk.indexOf(one.date)]===mx, f = one && ok && pt && full.find(x=>x.date===one.date), least = f && f.protein < pt.lo && f.protein===Math.min(...full.map(x=>x.protein)); told = !!(fullest && least);
+    const also = [fullest ? 'your fullest day' : '', least ? `your lowest for protein, ${Math.round(f.protein)}\u00a0g` : ''].filter(Boolean), food = top.some(x=>x.n===2||x.a===2);
+    out.push(['smile', top.length>2 ? `${top.length} days felt equally hard` : `${rvAnd(top.map(x=>rvName(x.date)))} ${one?'was your hardest day':'were your hardest days'}`, one ? `${rvFeelWords(one)}.${also.length ? ` It was also ${rvAnd(also)}.` : ''}` : top.length>2 ? rvAnd(top.map(x=>rvName(x.date))) : top.map(x=>`${rvName(x.date)}: ${rvFeelWords(x).toLowerCase()}`).join('. '),
+      few ? '' : told ? (nDay ? `Plan ${nDay}'s protein ahead` : 'Plan protein for my fullest day') : food ? 'Keep easy meals ready for hard days' : 'Leave some room to rest on hard days', told && nDay ? "It's next week's fullest day" : '']); }
+  if (ok && pt && !told){ const mx = Math.max(...hours), d = mx >= 4 && full.find(x => x.date===wk[hours.indexOf(mx)]), min = Math.min(...full.map(x=>x.protein)), under = full.filter(x=>x.protein<pt.lo);
     if (d && d.protein===min && d.protein < pt.lo) out.push(['cal', 'Your fullest day was your lowest for protein', `${rvName(d.date)}: ${rvNum(mx)} hours booked, ${Math.round(d.protein)} g of protein`, nDay ? `Plan ${nDay}'s protein ahead` : 'Plan protein for my fullest day', nDay ? "It's next week's fullest day" : '']);
     else if (under.length*2 > full.length) out.push(['utensils', `Protein was under ${pt.lo} g on ${under.length} of ${full.length} days`, rvAnd(under.map(x=>rvName(x.date))), 'Plan one higher-protein meal each day']); }
   let hab = null;
@@ -975,8 +987,11 @@ function rvInsights(w){ // [icon, what, the numbers behind it, a thing to do abo
     if (mx >= 2 && hard.length <= 2) hab = {r:['target', `${rvAnd(hard.map(rvName))} ${hard.length>1?'were':'was'} the hardest for habits`, hard.map(d=>`${rvName(d)}: ${rvAnd(per[wk.indexOf(d)].map(x=>x.name))}`).join('. ')+' missed', `Plan ahead for ${rvAnd(hard.map(rvName))}`]};
     else if (weak) hab = {r:[weak[0].icon||'target', `${weak[0].name} was missed on ${weak[1].length} days`, rvAnd(weak[1].map(rvName)), `Plan ahead for ${weak[0].name}`]}; }
   if (hab) out.push(hab.r);
+  const wd = H.waist?.diff, wMoved = wd!=null && Math.abs(wd) >= 1, since = wMoved ? `${wsShow(Math.abs(wd))} ${wsU()} since ${rvOn(H.waist.from)}` : '';
   if (H.cur && ww.length >= 3 && !few){ const a = ww[0], df = H.cur[1]-a[1], k = rvDays(a[0],w)/7, g = H.h.goal, line = g?.onTarget===true ? ' On your target line.' : g?.onTarget===false ? ' Above your target line this week.' : '';
-    out.push(['scale', Math.abs(df) < .45 ? 'Your weight is holding steady' : `Your weight is trending ${df<0?'down':'up'}`, `${Math.abs(df)<.03 ? 'No change' : `${df<0?'Down':'Up'} ${wShow(Math.abs(df))} ${wUnit()}`} over ${k} weeks.${line} One week on its own says little.`]); }
+    const both = wMoved && Math.abs(df) >= .45 && (df<0)===(wd<0);
+    out.push(['scale', both ? `Your weight and waist are both ${df<0?'down':'up'}` : Math.abs(df) < .45 ? 'Your weight is holding steady' : `Your weight is trending ${df<0?'down':'up'}`, `${Math.abs(df)<.03 ? 'No change' : `${df<0?'Down':'Up'} ${wShow(Math.abs(df))} ${wUnit()}`} over ${k} weeks${both ? `, and ${since}` : wMoved ? `. Waist ${wd<0?'down':'up'} ${since}` : ''}.${line} One week on its own says little.`]); }
+  else if (wMoved && !few) out.push(['ruler', `Your waist is ${wd<0?'down':'up'}`, since]);
   const held = hs.filter(x => wk.filter(d=>hmark(x,d)===1).length >= hgoal(x));
   if (held.length && out.length < 3) out.push(['check', `${rvAnd(held.map(x=>x.name))} held all week`, held.map(x=>`${wk.filter(d=>hmark(x,d)===1).length} of ${hgoal(x)}`).join(', ')]);
   return out.slice(0,3);
@@ -984,13 +999,17 @@ function rvInsights(w){ // [icon, what, the numbers behind it, a thing to do abo
 function rvWeightLine(ww){ if (ww.length < 2) return ''; const a = ww[0][0], span = rvDays(a, ww[ww.length-1][0]), v = ww.map(x=>x[1]), hi = Math.max(...v), sp = Math.max(hi-Math.min(...v), .5), x = d => 30+rvDays(a,d)/span*280, y = k => 22+(hi-k)/sp*42;
   return `<svg class="rv-line" viewBox="0 0 340 92" role="img" aria-label="Weekly average weight"><polyline points="${ww.map(([d,k])=>x(d)+','+y(k)).join(' ')}"/>${ww.map(([d,k])=>`<circle cx="${x(d)}" cy="${y(k)}" r="4"/><text class="v" x="${x(d)}" y="${y(k)-9}">${wShow(k)}</text><text x="${x(d)}" y="88">${esc(parseYmd(d).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</text>`).join('')}</svg>`; }
 const rvFoodBars = (days, f, ok) => { const mx = Math.max(1, ...days.map(d=>d.logged ? d[f] : 0)); return `<div class="rv-wk fb">${days.map(d=>`<div><div class="c"><b>${d.logged ? Math.round(d[f]).toLocaleString() : ''}</b><i class="${!d.logged?'no':ok(d[f])?'':'lo'}" style="height:${d.logged ? Math.max(2,Math.round(d[f]/mx*52)) : 14}px"></i></div>${dayLetter(d.date)}</div>`).join('')}</div>`; };
+const rvKv = (a, b) => `<div class="rv-l"><span>${a}</span><span class="rv-v note">${b}</span></div>`;
+function rvFeelCard(H){ const on = Object.fromEntries(H.feel.map(x=>[x.date,x])); // a hard week says who to call, in the same words as the daily card
+  return rvCard('smile', 'How you felt', `${H.feel.length} of 7 days`, `${H.wk.some(d=>feelWarn(d)) ? FEEL_MSG : ''}<div class="rv-fw"><span></span>${H.wk.map(d=>`<em>${dayLetter(d)}</em>`).join('')}${FEEL.map(([k,n,ws])=>`<b>${n}</b>`+H.wk.map(d=>{ const v = on[d]?.[k] ?? null, t = `${n}, ${rvName(d)}: ${v===null ? 'not logged' : ws[v].toLowerCase()}`; return `<i class="${v===null?'no':'f'+v}" role="img" aria-label="${t}" title="${t}"></i>`; }).join('')).join('')}</div><div class="fd-ks rv-fk"><span><i class="f0"></i>Easy</span><span><i class="f1"></i>In between</span><span><i class="f2"></i>Hard</span></div>`); }
 function rvHealthHtml(r){
   const H = rvHealth(r.week), {h, wk, kt, pt} = H, ins = rvInsights(r.week), acts = ins.filter(x=>x[3]).slice(0,2), pick = r.healthOwn ? '' : r.healthPick;
-  const weight = H.ww.length ? rvCard('scale', 'Weight', 'weekly average', `<div class="rv-p">${H.cur ? `<div class="rv-kv"><b>${wShow(H.cur[1])} ${wUnit()} this week</b>${H.diff!=null ? `<span class="note">${rvDiff(H.diff, H.gap)}</span>` : ''}</div>${H.diff==null ? '<div class="note">Two weeks with a weigh-in are needed to compare.</div>' : ''}` : 'No weigh-in this week.'}${H.cur ? rvWeightLine(H.ww) : ''}</div>`) : '';
+  const size = (H.waist ? rvKv('Waist', rvWaist(H.waist)) : '') + (H.shirt ? rvKv('Shirt size', rvShirt(H.shirt)) : '');
+  const weight = H.ww.length || size ? rvCard(H.ww.length ? 'scale' : 'ruler', !H.ww.length ? 'Size' : size ? 'Weight and size' : 'Weight', H.ww.length ? 'weekly average' : '', (H.ww.length ? `<div class="rv-p">${H.cur ? `<div class="rv-kv"><b>${wShow(H.cur[1])} ${wUnit()} this week</b>${H.diff!=null ? `<span class="note">${rvDiff(H.diff, H.gap)}</span>` : ''}</div>${H.diff==null ? '<div class="note">Two weeks with a weigh-in are needed to compare.</div>' : ''}` : 'No weigh-in this week.'}${H.cur ? rvWeightLine(H.ww) : ''}</div>` : '') + size) : '';
   const food = h.days.some(d=>d.kcal!=null) ? rvCard('utensils', 'Food', `${H.n} of 7 full days`, H.ok ? `<div class="sub-head">Calories · average ${Math.round(H.avg).toLocaleString()}</div>${kt?`<div class="note rv-n">In your range of ${kt.lo.toLocaleString()} to ${kt.hi.toLocaleString()} on ${H.inR} of ${H.n} days</div>`:''}${rvFoodBars(h.days,'kcal',v=>!kt||(v>=kt.lo&&v<=kt.hi))}<div class="sub-head">Protein, in grams</div>${pt?`<div class="note rv-n">Reached ${pt.lo} g on ${H.pro} of ${H.n} days</div>`:''}${rvFoodBars(h.days,'protein',v=>!pt||v>=pt.lo)}${H.n<7?'<div class="hb-foot">A dashed box is a day not fully logged. It\'s left out of the averages.</div>':''}`
     : `<div class="rv-p">Not enough days for a fair average.<div class="note">It shows from ${RV_MIN} fully logged days.</div></div>`) : '';
   const habs = H.hs.length ? rvCard('target', 'Habits', `${H.hab} of ${H.habOf}`, H.hs.map(x=>`<div class="rv-l"><span>${esc(x.name)}</span><span class="rv-h">${wk.map(d=>`<span class="hd ${markCls(hmark(x,d))}" title="${esc(fmtShort(d))}: ${markWord(hmark(x,d))}"></span>`).join('')}<span class="note">${wk.filter(d=>hmark(x,d)===1).length} of ${hgoal(x)}</span></span></div>`).join('')) : '';
-  return [`<div class="rv-hl"><div>${weight}</div><div class="f">${food}</div><div>${habs}</div></div>`,
+  return [`<div class="rv-hl"><div>${weight}</div><div class="f">${food}${H.feel.length ? rvFeelCard(H) : ''}</div><div>${habs}</div></div>`,
     (ins.length ? rvCard('lightbulb', 'What your week shows', '', ins.map(([i,t,s])=>`<div class="rv-l top">${ic(i)}<span>${esc(t)}<small>${esc(s)}</small></span></div>`).join('')) : '')
     + `<h2 class="rv-q">What one thing would help next week?</h2>${acts.length ? `<section class="section">${acts.map(x=>rvPick('rvhealth', x[3], pick===x[3], x[3], x[4]||'')).join('')}${rvPick('rvhealth', rvKeep, pick===rvKeep, rvKeep)}</section>` : ''}${rvInput('healthOwn', r, acts.length ? 'Or write your own' : 'In your own words (optional)')}<p class="note">It becomes a goal for next week.</p>`];
 }
@@ -1001,8 +1020,8 @@ async function rvSetHealthGoal(r, n){ // one goal from the health question; chan
   else if (t && !(g && g.title===t)) r.healthGoal = (await addItem('goals:'+n, t)).id;
 }
 function rvHealthSum(r){ const H = rvHealth(r.week); if (!H.any) return null; // kept with the finished review, so it stays as it was
-  return {kg:H.cur?.[1] ?? null, diff:H.diff, gap:H.gap, avg:H.avg, n:H.n, pro:H.pro, lo:H.pt?.lo ?? null, hab:H.hab, habOf:H.habOf, ins:rvInsights(r.week)[0]?.[1] || ''}; }
-const rvHealthRows = q => [q.kg!=null && ['Weight', `${wShow(q.kg)} ${wUnit()}${q.diff!=null ? `, ${rvDiff(q.diff, q.gap)}` : ''}`], q.avg!=null && ['Calories', `${Math.round(q.avg).toLocaleString()} a day, ${q.n} full days`], q.pro!=null && ['Protein', `${q.lo} g reached ${q.pro} of ${q.n} days`], q.habOf && ['Habits', `${q.hab} of ${q.habOf} done`]].filter(Boolean);
+  return {kg:H.cur?.[1] ?? null, diff:H.diff, gap:H.gap, avg:H.avg, n:H.n, pro:H.pro, lo:H.pt?.lo ?? null, hab:H.hab, habOf:H.habOf, waist:H.waist, shirt:H.shirt, feel:H.feel.length ? {n:H.feel.length, hard:rvHard(H.feel).n} : null, ins:rvInsights(r.week)[0]?.[1] || ''}; }
+const rvHealthRows = q => [q.kg!=null && ['Weight', `${wShow(q.kg)} ${wUnit()}${q.diff!=null ? `, ${rvDiff(q.diff, q.gap)}` : ''}`], q.waist && ['Waist', rvWaist(q.waist)], q.shirt && ['Shirt size', rvShirt(q.shirt)], q.avg!=null && ['Calories', `${Math.round(q.avg).toLocaleString()} a day, ${q.n} full days`], q.pro!=null && ['Protein', `${q.lo} g reached ${q.pro} of ${q.n} days`], q.feel && ['How you felt', `${q.feel.hard ? rvPl(q.feel.hard,'hard day') : 'No hard days'}, ${q.feel.n} logged`], q.habOf && ['Habits', `${q.hab} of ${q.habOf} done`]].filter(Boolean);
 
 const RV_STEPS = [
   {key:'win', html:r => { const its = rvDone(r.week), s = rvStats(r), best = Math.max(...s.per), wk = weekOf(r.week), show = S.rvAll ? its : its.slice(0,5);
@@ -2663,7 +2682,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 170)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 171)</p>
   </main>`;
 }
 
@@ -5070,7 +5089,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v170';
+const APP_BUILD = 'nuclear-paperless-v171';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
