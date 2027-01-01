@@ -1036,6 +1036,7 @@ async function rvAct(a, el){
     return emailText(`Weekly review: ${rvLong(r.week)}`, ['THE WEEK IN SHORT', rvSentence(r), ...(rvWin(r)?['','MOST GLAD ABOUT','☐ '+rvWin(r)]:[]), ...(r.lesson?['','THE LESSON','☐ '+r.lesson]:[]), ...(r.cancel?['','CANCELLED','☐ '+r.cancel.title]:[]), ...(g.length?['','GOALS FOR NEXT WEEK',...g.map(x=>'☐ '+x.title)]:[])].join('\n')); }
   if (a==='rvedit'){ S.rvEdit = true; r.step = 'win'; await rvEnter(r); return top(); }
   if (a==='rvgo'){ const st = rvSteps(r), k = Math.max(0, st.findIndex(s=>s.key===r.step)), j = k + +el.dataset.n; if (j < 0) return;
+    if (j > k && r.step==='habits' && S.hbDraft?.pick && !S.hbDraft.asked){ S.hbDraft.asked = true; return toast('Your habit change isn’t saved yet. Tap Save this change, or Next again to skip it'); }
     if (j >= st.length){ if (S.rvBusy) return; S.rvBusy = true; try { await rvFinish(r); } finally { S.rvBusy = false; } top(); return toast('Review finished'); }
     r.step = st[j].key; await rvEnter(r); return top(); }
   if (a==='rvall'){ S.rvAll = true; return render(); }
@@ -1182,13 +1183,19 @@ function habitMonthHtml(m){ const f = monthFacts(m), top = Math.max(1, ...f.rec.
     <div class="hb-chips" data-picks>${Object.entries(MONTH_PICK).map(([k,n])=>`<button type="button" data-pick="${k}" class="${S.lists.get('hcheck:'+m)?.pick===k?'on':''}">${n}</button>`).join('')}</div>
     <div data-form="smaller" hidden><label class="field"><span>Which habit?</span><select data-f="h">${opt}</select></label><label class="field"><span>New goal</span><select data-f="g">${[7,6,5,4,3,2,1].map(n=>`<option value="${n}">${n===7?'Every day':n+(n===1?' day':' days')+' a week'}</option>`).join('')}</select></label><label class="field"><span>What counts as done</span><input data-f="t" placeholder="e.g. 6 cups"></label><button type="button" class="btn" data-save="smaller">Save this change</button></div>
     <div data-form="swap" hidden><label class="field"><span>Stop tracking</span><select data-f="h">${opt}</select></label><label class="field"><span>Track this instead</span><input data-f="n" placeholder="e.g. 10 minute walk"></label><button type="button" class="btn" data-save="swap">Save this change</button></div>
-    <p class="note" data-said aria-live="polite"></p></div>`; }
+    <p class="note" data-said aria-live="polite">${S.lists.get('hcheck:'+m)?.said ? 'Saved: '+esc(S.lists.get('hcheck:'+m).said) : ''}</p></div>`; }
 function habitMonthWire(root, m){ const box = root.querySelector('.hbm'), $ = q => box.querySelector(q), form = k => box.querySelector(`[data-form="${k}"]`);
-  const keep = async (pick, said, more={}) => { await saveList({id:'hcheck:'+m, kind:'hcheck', month:m, createdAt:Date.now(), ...(S.lists.get('hcheck:'+m)||{}), pick, said, ...more}); $('[data-said]').textContent = 'Saved: ' + said; };
+  // What's been filled in but not saved yet is kept aside, because the review page can redraw at any moment
+  if (S.hbDraft?.m!==m) S.hbDraft = {m}; const D = S.hbDraft, forms = ['smaller','swap'];
+  const note = () => { for (const k of forms) D[k] = Object.fromEntries([...form(k).querySelectorAll('[data-f]')].map(x=>[x.dataset.f, x.value])); };
+  const show = k => { box.querySelectorAll('[data-pick]').forEach(x=>x.classList.toggle('on', x.dataset.pick===k)); for (const q of forms) form(q).hidden = q!==k; $('[data-said]').textContent = ''; };
+  const keep = async (pick, said, more={}) => { S.hbDraft = null; for (const k of ['pick','asked',...forms]) delete D[k]; await saveList({id:'hcheck:'+m, kind:'hcheck', month:m, createdAt:Date.now(), ...(S.lists.get('hcheck:'+m)||{}), pick, said, ...more}); $('[data-said]').textContent = 'Saved: ' + said; };
   const load = () => { const x = S.lists.get(form('smaller').querySelector('[data-f=h]').value); if (x){ form('smaller').querySelector('[data-f=g]').value = hgoal(x); form('smaller').querySelector('[data-f=t]').value = htarget(x); } };
-  form('smaller').querySelector('[data-f=h]').onchange = load; load();
+  form('smaller').querySelector('[data-f=h]').onchange = () => { load(); note(); }; load();
+  if (D.pick){ show(D.pick); for (const k of forms) for (const [f,v] of Object.entries(D[k]||{})) form(k).querySelector(`[data-f="${f}"]`).value = v; }
+  box.addEventListener('input', () => { S.hbDraft = D; note(); });
   box.addEventListener('click', async e => { const b = e.target.closest('[data-pick]'), s = e.target.closest('[data-save]'), next = monthName(nextMonth(m));
-    if (b){ const k = b.dataset.pick; box.querySelectorAll('[data-pick]').forEach(x=>x.classList.toggle('on', x===b)); for (const q of ['smaller','swap']) form(q).hidden = q!==k; $('[data-said]').textContent = '';
+    if (b){ const k = b.dataset.pick; show(k); if (forms.includes(k)){ S.hbDraft = D; D.pick = k; note(); }
       if (k==='nights') await saveHset({nights:true}); else if (k==='keep' && hset().nights) await saveHset({nights:false});
       if (k==='keep') await keep(k, `Keep your habits as they are in ${next}.`); if (k==='nights') await keep(k, `Plan big nights sooner in ${next}. The app will ask every Thursday and Friday.`); }
     if (s){ const k = s.dataset.save, F = form(k), x = S.lists.get(F.querySelector('[data-f=h]').value); if (!x) return;
@@ -1197,7 +1204,7 @@ function habitMonthWire(root, m){ const box = root.querySelector('.hbm'), $ = q 
         await saveList({id:uid(), kind:'habit', name:n, icon:guessIcon(n)||'target', goal:7, from:today(), order:x.order||0, createdAt:Date.now()}); x.deleted = true; await saveList(x); await keep(k, `${n} replaces ${x.name}.`); } } }); }
 const habitMonthLine = m => { const c = S.lists.get('hcheck:'+m), r = c ? bigNightRecovery(m).filter(x=>x.n) : []; return c ? `${c.said}${r.length ? ` Your last big night took ${r[r.length-1].n} day${r[r.length-1].n===1?'':'s'} to get back on track.` : ''}` : ''; };
 function monthSheet(m){ const sc = sheet(`<h2>Monthly habit check</h2>${habitMonthHtml(m)}<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn sec" id="hm-ok">Close</button></div>`); habitMonthWire(sc, m);
-  const close = () => { sc.remove(); render(); }; sc.querySelector('#hm-ok').onclick = close; sc.addEventListener('click', e => { if (e.target===sc) close(); }); }
+  const close = () => { S.hbDraft = null; sc.remove(); render(); }; sc.querySelector('#hm-ok').onclick = close; sc.addEventListener('click', e => { if (e.target===sc) close(); }); }
 // A habit counts from the day it was added, or from the earliest day filled in before that
 function habitStarts(){ const m = new Map(habits().map(x=>[x.id, x.from || today()]));
   for (const r of S.lists.values()) if (r.kind==='hlog' && r.v!=null && m.has(r.habitId) && r.date < m.get(r.habitId)) m.set(r.habitId, r.date);
@@ -2119,7 +2126,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 164)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 165)</p>
   </main>`;
 }
 
@@ -4515,7 +4522,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v164';
+const APP_BUILD = 'nuclear-paperless-v165';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
