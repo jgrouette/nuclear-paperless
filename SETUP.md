@@ -90,6 +90,8 @@ In the Shortcuts app on your iPhone, create a new shortcut named **Add to Paperl
 
 Everything you add with Siri lands in **Not Yet Filed** at the bottom of every day page, for you to drag where it belongs. If you name a list ("must do call the dentist", "add milk to groceries"), the app notes it on the activity. Saying "dash" types " - ", and every word starts with a capital letter. Activities Claude adds go straight to the list you asked for.
 
+**Habits:** say a habit's name to mark it, with "missed" or "yesterday" if you need to: "Water Target", "missed Logged Food", "No Booze yesterday", "Water Target and Logged Food done". It's marked the next time the app is open, for the day you said it. If any other words are in there, it's added as a normal activity instead.
+
 ### Siri reads your lists ("Hey Siri, what's on my list?")
 Create a second shortcut named **What's on my list** with three actions:
 1. **URL**: your inbox address followed by `/read`
@@ -99,7 +101,7 @@ Create a second shortcut named **What's on my list** with three actions:
 Variations: add `?day=tomorrow`, `?list=must` or `?list=groceries` to the address, for example a third shortcut called "What's tomorrow". The app refreshes this private copy whenever it's open and online.
 
 ### Claude Desktop (private, recommended)
-Run the one-line installer in [claude-desktop/README.md](claude-desktop/README.md). It sets up a connector on your own PC only, so it is never shared with your Claude workspace. Claude can then do anything you can do in the app: add, change, tick off, delete, move and copy activities, and manage lists, list sections and projects. After an inbox update, quit and reopen Claude Desktop to get any new abilities.
+Run the one-line installer in [claude-desktop/README.md](claude-desktop/README.md). It sets up a connector on your own PC only, so it is never shared with your Claude workspace. Claude can then do anything you can do in the app: add, change, tick off, delete, move and copy activities, manage lists, list sections and projects, and read and mark your habits. After an inbox update, quit and reopen Claude Desktop to get any new abilities.
 
 ### Claude and Claude Duet (custom connector)
 Only add this to a personal Claude account. In a Team or Enterprise workspace, a custom connector added by an owner can be visible to other members.

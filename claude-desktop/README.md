@@ -54,6 +54,8 @@ Claude Desktop ──stdio──> nuclear-paperless-mcp.ps1 (your PC) ──HTTP
 | --- | --- |
 | `get_lists` | Overview: day sections, projects, Not Yet Filed, and every list by list section |
 | `get_activities` | A day or range of days, one list/project/section, Not Yet Filed, overdue, or a word search (with `#ids`) |
+| `get_habits` | How each habit is going: the week day by day, and the month |
+| `mark_habits` | Mark habits done or missed for a day, or clear them |
 | `add_activities` | Add one or more activities to a day section, project, list or Not Yet Filed |
 | `update_activity` | Change an activity's title or details |
 | `complete_activities` | Tick off (or untick) activities; linked copies tick together |

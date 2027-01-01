@@ -828,7 +828,37 @@ const habits = () => [...S.lists.values()].filter(l=>!l.deleted && l.kind==='hab
 const hlogId = (x, d) => `hlog:${x.id}:${d}`;
 const hmark = (x, d) => S.lists.get(hlogId(x,d))?.v ?? null;
 const hgoal = x => Math.min(7, Math.max(1, +x.goal||7));
-async function setMark(x, d, v){ const id = hlogId(x,d), r = S.lists.get(id) || {id, kind:'hlog', habitId:x.id, date:d, createdAt:Date.now()}; r.v = v; await saveList(r); }
+async function setMark(x, d, v, inboxId){ const id = hlogId(x,d), r = S.lists.get(id) || {id, kind:'hlog', habitId:x.id, date:d, createdAt:Date.now()}; r.v = v; if (inboxId) r.inboxId = inboxId; await saveList(r); }
+/* Saying a habit to Siri marks it: "Water Target", "missed Logged Food", "No Booze yesterday", "Water Target and Logged Food done".
+   Only when every word is a habit's name, done/missed or a day; anything else ("walk the dog") stays a normal activity.
+   "now" is the day it was said, so yesterday's words still count for yesterday if the app opens later. Returns null if it isn't about habits. */
+const HAB_DONE = new Set('done yes yep hit met did complet finish check achiev'.split(' ')), HAB_MISS = new Set("miss didnt not fail skip no".split(' '));
+const HAB_FILL = new Set('mark log habit i my the a as for on is was it today'.split(' '));
+const habWord = w => w.replace(/(?:g)?ged$/,'g').replace(/(?:ed|ing|es|s)$/, m => w.length - m.length > 2 ? '' : m);
+const habWords = t => String(t||'').toLowerCase().replace(/[’']/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim().split(' ').filter(Boolean).map(habWord);
+function parseHabitSpeech(text, now){
+  const hs = habits().map(x=>({x, ws:habWords(x.name)})).filter(o=>o.ws.length).sort((a,b)=>b.ws.length-a.ws.length); if (!hs.length) return null;
+  const days = WEEK_WORDS.map(habWord), raw = String(text||'').split(/\s*(?:,|;|&|\band\b|\bbut\b)\s*/i).filter(x=>x.trim());
+  const one = part => { let ws = habWords(part), found = null, v = null, day = null;
+    if (ws.join(' ')==='all habit done') return {xs:hs.map(o=>o.x), v:1, day};
+    for (const o of hs){ const left = [...ws]; if (o.ws.every(w=>{ const k = left.indexOf(w); if (k<0) return false; left.splice(k,1); return true; })){ found = o.x; ws = left; break; } }
+    if (!found) return null;
+    for (const w of ws){ const s = HAB_DONE.has(w) ? 1 : HAB_MISS.has(w) ? 0 : null, wd = days.indexOf(w);
+      if (s!==null){ if (v===null || s===0) v = s; if (s===0 && v===1) v = 0; }
+      else if (w==='yesterday') day = addDays(now,-1);
+      else if (w==='today') day = now;
+      else if (wd>=0) day = addDays(now, -((parseYmd(now).getDay()-wd+7)%7));
+      else if (!HAB_FILL.has(w)) return null; }
+    if (ws.some(w=>days.includes(w)) && v===null) return null; // "Workout Monday" may be a plan, not an answer
+    if (ws.includes('not') && ws.includes('miss') || ws.includes('didnt') && ws.includes('miss')) return null; // "didn't miss": don't guess
+    return {xs:[found], v, day}; };
+  let parts = [one(text)]; if (!parts[0]) parts = raw.length > 1 ? raw.map(one) : [null];
+  if (parts.some(p=>!p)) return null;
+  if (parts.some(p=>p.v===0) && parts.some(p=>p.v===null)) return null; // unclear which one was missed
+  const said = [...new Set(parts.map(p=>p.day).filter(Boolean))], all = said.length===1 ? said[0] : now;
+  return parts.flatMap(p => p.xs.map(x => ({x, v:p.v ?? 1, day:p.day || all})));
+}
+const WEEK_WORDS = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
 // A habit counts from the day it was added, or from the earliest day filled in before that
 function habitStarts(){ const m = new Map(habits().map(x=>[x.id, x.from || today()]));
   for (const r of S.lists.values()) if (r.kind==='hlog' && r.v!=null && m.has(r.habitId) && r.date < m.get(r.habitId)) m.set(r.habitId, r.date);
@@ -1703,7 +1733,7 @@ function renderSettings(){
   </section>
   <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('people')}</span><span class="t">Add by voice (Siri &amp; Claude)</span></div>
-    <p class="note">Say "Hey Siri, add to Paperless", then say the activity. Everything from Siri lands in <b>Not Yet Filed</b> at the bottom of each day, unless you say where it goes. If you name a section or list ("work must do, call Bob", "add milk to groceries"), it goes straight there. Ask "Hey Siri, what's on my list?" to hear today read out.</p>
+    <p class="note">Say "Hey Siri, add to Paperless", then say the activity. Everything from Siri lands in <b>Not Yet Filed</b> at the bottom of each day, unless you say where it goes. If you name a section or list ("work must do, call Bob", "add milk to groceries"), it goes straight there. Ask "Hey Siri, what's on my list?" to hear today read out. Say a habit by name ("Water Target", "missed Logged Food", "No Booze yesterday") to mark it.</p>
     <div class="row"><button class="btn sec" data-act="inbox">Set inbox address…</button></div>
   </section>
   <section class="section" style="padding:14px">
@@ -1744,7 +1774,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 161)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 162)</p>
   </main>`;
 }
 
@@ -3720,7 +3750,7 @@ async function drainInbox(){
   try {
     const r = await fetch(base + '/pending'); if (!r.ok) return;
     const {items=[]} = await r.json(); if (!items.length) return;
-    const done = []; let added = 0;
+    const done = [], marked = []; let added = 0;
     for (const e of items){
       if (e.action==='remove'){ // Claude taking back an activity it added; never touches anything else
         const t = live().find(i=>i.inboxId===e.target && /claude/i.test(i.from||''));
@@ -3728,6 +3758,10 @@ async function drainInbox(){
         done.push(e.id); continue;
       }
       if (live().some(i=>i.inboxId===e.id)){ done.push(e.id); continue; } // already collected on another device
+      const hab = (!e.source || /siri/i.test(e.source)) && !e.list && !e.date ? parseHabitSpeech(e.text, e.at ? ymd(new Date(e.at)) : today()) : null;
+      if (hab){ for (const m of hab){ if (S.lists.get(hlogId(m.x,m.day))?.inboxId===e.id) continue; // already marked on another device
+          await setMark(m.x, m.day, m.v, e.id); marked.push(`${m.x.name} ${m.v ? 'done' : 'missed'}${m.day===today() ? '' : ' ('+relDay(m.day)+')'}`); }
+        done.push(e.id); continue; }
       const p = parseVoice(e); if (!p.title) { done.push(e.id); continue; }
       const siri = !e.source || /siri/i.test(e.source); // Siri items wait in Not Yet Filed; Claude's go straight to their list
       if (siri) p.title = siriFormat(p.title);
@@ -3737,7 +3771,7 @@ async function drainInbox(){
       done.push(e.id); added++;
     }
     await fetch(base + '/ack', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ids:done})});
-    render(); if (added) toast(`${added} new from Siri / Claude`);
+    render(); if (added || marked.length) toast([marked.length ? 'Habits: ' + marked.join(', ') : '', added ? `${added} new from Siri / Claude` : ''].filter(Boolean).join(' · '));
   } catch {} finally { draining = false; }
 }
 /* Read-aloud: leave a private copy of the coming week's open activities in the voice inbox */
@@ -4125,7 +4159,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v161';
+const APP_BUILD = 'nuclear-paperless-v162';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();

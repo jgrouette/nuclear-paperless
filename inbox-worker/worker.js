@@ -406,9 +406,47 @@ const CLAUDE_TOOLS = [
     inputSchema:{type:'object', properties:{action:S('string','create, rename, move or delete', {enum:['create','rename','move','delete']}), section:S('string','The section (or new name for create)'), new_name:S('string','For rename'), position:S('number','For move: 1 = top')}, required:['action','section']}},
   {name:'manage_project', annotations:W, description:'Create, rename, reorder or delete a project. Projects show the same on every day until deleted.',
     inputSchema:{type:'object', properties:{action:S('string','create, rename, move (reorder) or delete', {enum:['create','rename','move','delete']}), project:S('string','Project name'), new_name:S('string','For rename'), position:S('number','For move: new position, 1 = top')}, required:['action','project']}},
+  {name:'get_habits', annotations:{readOnlyHint:true}, description:"Jason's daily habits (e.g. Water Target, Logged Food, No Booze): done, missed or not updated for each day of a week, plus the month so far. Use it for questions about how the habits are going.",
+    inputSchema:{type:'object', properties:{date:S('string','Any day in the week and month to show (default today).')}}},
+  {name:'mark_habits', annotations:W, description:'Mark one or more daily habits done or missed for a day (or clear the answer). Only mark what Jason actually said; ask if it is unclear whether a habit was done. Habits are added and edited in the app.',
+    inputSchema:{type:'object', properties:{habits:S('array','Habit names, e.g. ["Water Target"]', {items:{type:'string'}}), status:S('string','done, missed or clear', {enum:['done','missed','clear']}), date:S('string','YYYY-MM-DD, today, yesterday or a weekday that has just passed (default today). Not a future day.')}, required:['habits','status']}},
 ];
 
 const T = {};
+// ---- Habits (app update 161): a record of kind 'habit' each, and one small 'hlog:<habit>:<day>' record per answer (v: 1 done, 0 missed, null cleared) ----
+// The app makes the first three by itself on every device without sending them here, so they are filled in the same way.
+const HABIT_SEED = [['water','Water Target','droplet'], ['food','Logged Food','utensils'], ['booze','No Booze','wine-off']];
+function habitsOf(ctx){
+  const at = 1798700000000;
+  HABIT_SEED.forEach(([id,name,icon], k) => { const x = {id:'habit-seed-'+id, kind:'habit', name, icon, goal:7, from:'2027-01-01', order:k, createdAt:at, updatedAt:at}; if (!ctx.lists.has(x.id)) ctx.lists.set(x.id, x); });
+  return [...ctx.lists.values()].filter(l => !l.deleted && l.kind==='habit').sort((a,b)=>(a.order||0)-(b.order||0));
+}
+const habitMark = (ctx, x, d) => ctx.lists.get(`hlog:${x.id}:${d}`)?.v ?? null;
+function habitDate(ctx, w){ // a weekday means the one that has just passed
+  const q = String(w||'').trim().toLowerCase().replace(/^(last|on|this)\s+/,''), i = q.length>=3 ? WDAYS.findIndex(d => d.startsWith(q.slice(0,3)) && /^[a-z]+$/.test(q)) : -1;
+  if (i>=0){ const dow = new Date(ctx.today+'T12:00:00Z').getUTCDay(); return addDaysStr(ctx.today, -((dow-i+7)%7)); }
+  return resolveDate(ctx, w);
+}
+T.get_habits = (ctx, a) => {
+  const hs = habitsOf(ctx), d = habitDate(ctx, a.date), t = ctx.today; if (!hs.length) return 'There are no habits yet. Jason adds them on the Habits page in the app.';
+  const mon = addDaysStr(d, -((new Date(d+'T12:00:00Z').getUTCDay()+6)%7)), word = v => v===1 ? 'done' : v===0 ? 'missed' : 'not updated';
+  const out = [`Week of ${mon}:`];
+  for (const x of hs){ const g = Math.min(7, Math.max(1, +x.goal||7)), days = [0,1,2,3,4,5,6].map(k=>addDaysStr(mon,k)).filter(k=>k<=t);
+    const logs = [...ctx.lists.values()].filter(r => r.kind==='hlog' && r.habitId===x.id && r.v!=null), m = d.slice(0,7), inM = logs.filter(r=>r.date.startsWith(m));
+    const first = [x.from || t, ...logs.map(r=>r.date)].sort()[0];
+    out.push(`${x.name} (goal: ${g===7 ? 'every day' : g + ' days a week'}): ${days.map(k=>`${new Date(k+'T12:00:00Z').toLocaleDateString('en-CA',{weekday:'short', timeZone:'UTC'})} ${k<first ? 'not tracked yet' : word(habitMark(ctx,x,k))}`).join(', ') || 'nothing yet'}. ${days.filter(k=>habitMark(ctx,x,k)===1).length} of ${g} this week. Month ${m}: ${inM.filter(r=>r.v===1).length} done, ${inM.filter(r=>r.v===0).length} missed.`); }
+  return out.join('\n');
+};
+T.mark_habits = (ctx, a) => {
+  const hs = habitsOf(ctx), d = habitDate(ctx, a.date), names = (Array.isArray(a.habits) ? a.habits : [a.habits]).filter(Boolean), list = hs.map(x=>x.name).join(', ') || 'none yet';
+  const v = {done:1, missed:0, clear:null}[String(a.status||'').toLowerCase()]; if (v===undefined) fail('status must be done, missed or clear.');
+  if (!names.length) fail(`Say which habits. They are: ${list}.`);
+  if (d > ctx.today) fail('That day has not happened yet, so its habits cannot be marked.');
+  const picked = names.map(n => { const q = norm(n), same = hs.filter(x=>norm(x.name)===q), near = same.length ? same : hs.filter(x=>norm(x.name).includes(q) || q.includes(norm(x.name)));
+    if (near.length!==1) fail(near.length ? `"${n}" could be ${near.map(x=>x.name).join(' or ')}. Which one?` : `There is no habit called "${n}". The habits are: ${list}.`); return near[0]; });
+  for (const x of new Set(picked)){ const id = `hlog:${x.id}:${d}`, r = ctx.lists.get(id) || {id, kind:'hlog', habitId:x.id, date:d, createdAt:Date.now()}; r.v = v; touch(ctx, r, 'lists'); }
+  return `${dayLabel(ctx, d)}: ${[...new Set(picked)].map(x=>x.name).join(', ')} ${v===1 ? 'marked done' : v===0 ? 'marked missed' : 'cleared'}.`;
+};
 T.get_lists = ctx => {
   const out = ['Day sections (every day has these): ' + SECS.map(s=>s.name).join(', ') + '.'];
   const t = ctx.today, cnt = c => inC(ctx, c).length;
@@ -565,7 +603,7 @@ T.manage_project = (ctx, a) => {
   fail('action must be create, rename, move or delete.');
 };
 
-const CLAUDE_HINT = "Nuclear Paperless is Jason's own to-do and planner app and his main to-do list: use it (not Outlook or Microsoft To Do) for his tasks, reminders, lists and daily plan. You can read, add, change, tick off, delete (restorable), move and copy activities, and create, rename, move and delete lists, list sections and projects. Read first to get the #ids, then act. Each day has Day Plan, Work Must/Should/Want to Do and Personal Must/Should/Want to Do, plus projects; standing lists are grouped in list sections; Not Yet Filed holds items still to be sorted.";
+const CLAUDE_HINT = "Nuclear Paperless is Jason's own to-do and planner app and his main to-do list: use it (not Outlook or Microsoft To Do) for his tasks, reminders, lists and daily plan. You can read, add, change, tick off, delete (restorable), move and copy activities, and create, rename, move and delete lists, list sections and projects. Read first to get the #ids, then act. Each day has Day Plan, Work Must/Should/Want to Do and Personal Must/Should/Want to Do, plus projects; standing lists are grouped in list sections; Not Yet Filed holds items still to be sorted. Daily habits (Water Target, No Booze and so on) are separate from activities: read them with get_habits and mark them with mark_habits.";
 async function runClaudeTool(env, name, args){
   const ctx = await loadShared(env);
   if (!ctx.any) return {text:'Your lists are not in the shared copy yet. Open Nuclear Paperless on the phone or PC once while online, then try again.', error:true};
