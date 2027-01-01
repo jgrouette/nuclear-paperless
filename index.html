@@ -325,7 +325,7 @@ body.listsmode .content main .section > .sec-head{background:#fff!important;colo
 body.listsmode .content main .section > .sec-head *{color:#1e3a8a!important}
 body.listsmode .content .pill{background:#fff!important;color:#1e3a8a!important}
 
-/* Master sections on the Lists page (update 160): a navy heading bar like People, holding list sections */
+/* Master sections on the Lists page (update 165): a navy heading bar like People, holding list sections */
 .nav-master{border:1px solid var(--line);border-radius:var(--radius);margin:10px 0;overflow:hidden;background:var(--card)}
 .mst-h{display:flex;align-items:center;gap:10px;background:var(--hd,#1e3a8a);color:#fff;min-height:44px;padding:0 10px 0 14px;cursor:pointer;touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .mst-h .t{flex:1;font-weight:700;font-size:16px;color:#fff}.mst-h .n{color:#fff;opacity:.85;font-size:13px}
@@ -336,7 +336,7 @@ body.listsmode .nav-master{background:rgba(255,255,255,.07);border-color:rgba(25
 body.listsmode .mst-h{background:#15296a}
 body.listsmode .mst-body > .mst-add,body.listsmode .mst-body > .mst-add .ic,body.listsmode .lst-adds .nav-item{color:#fff!important}
 
-/* Move sheet, List tab (update 160): master section › section › list */
+/* Move sheet, List tab (update 165): master section › section › list */
 .wk-mst{margin:16px 0 4px;padding:8px 12px;border-radius:6px;background:var(--hd,#1e3a8a);color:#fff;font-weight:700;font-size:15px}
 .wk-wk.wk-in{margin-left:10px}.wk-grid.wk-in{margin-left:10px}
 
@@ -749,7 +749,7 @@ let renderWanted = false, renderHeldSince = 0, lastUserAct = 0;
   if (t==='keydown' ? ['Enter','Tab','Escape'].includes(e.key) : !e.target?.closest?.('input,textarea')) lastUserAct = Date.now(); }, true));
 const typingNow = () => { const a = document.activeElement; return !!a && ($app.contains(a) || !!a.closest('.scrim')) && (a.tagName==='TEXTAREA' || (a.tagName==='INPUT' && /^(text|search|email|url)?$/.test(a.getAttribute('type')||''))) && Date.now() - lastUserAct > 1500; };
 document.addEventListener('focusout', () => setTimeout(() => { if (renderWanted && !typingNow() && !window.gestureBusy?.()) render(); }, 80), true);
-// Every typing box in the app (pages and pop-up sheets) asks the iPhone for autocorrect, spelling and word suggestions (update 160)
+// Every typing box in the app (pages and pop-up sheets) asks the iPhone for autocorrect, spelling and word suggestions (update 165)
 document.addEventListener('focusin', e => { const a = e.target; if (!a.matches?.('textarea, input:not([type]), input[type=text], input[type=search]') || a.id==='i-url' || a.dataset.ac) return;
   a.dataset.ac = 1; a.setAttribute('autocorrect','on'); a.setAttribute('spellcheck','true'); if (!a.hasAttribute('autocapitalize')) a.setAttribute('autocapitalize','sentences'); a.removeAttribute('autocomplete'); }, true);
 function render(){
@@ -1299,6 +1299,7 @@ function renderDay(){
   </header>${dayStrip()}<main class="dayview">`;
   if (S.needLink) out += `<section class="section" style="padding:14px;border-color:var(--accent)"><div class="row"><span style="color:var(--accent)">${ic('link')}</span><b style="flex:1">Link this device to see your lists</b></div>
     <p class="note" style="margin:6px 0 10px">On your PC: Settings › Show code. Then tap Scan code here.</p><div class="row"><button class="btn" data-act="linkscan">Scan code</button></div></section>`;
+  if (isToday && S.signIn?.length) out += S.signIn.map(a => `<section class="section" style="padding:12px 14px;border-color:var(--accent)"><div class="row" style="gap:10px"><span style="color:var(--accent)">${ic('cal')}</span><span style="flex:1"><b>${esc(a.label)}</b> ${esc(a.email)} needs you to sign in again to keep its events up to date</span><button class="btn" data-act="resign" data-id="${esc(a.id)}">Sign in</button></div></section>`).join('');
   if (fridayDue && isToday) out += `<section class="section" style="padding:14px;border-color:var(--accent)"><div class="row"><span style="color:var(--accent)">${ic('cal')}</span><b style="flex:1">It's Friday: load next week's calendar</b></div>
     <p class="note" style="margin:6px 0 10px">Bring next week's Outlook and Gmail events into Day Plan.</p>
     <div class="row"><button class="btn" data-act="loadnext">Load next week</button><button class="btn sec" data-act="fridaylater">Not this week</button></div></section>`;
@@ -1663,7 +1664,7 @@ function emailFor(k){
 }
 /* Sections inside a list (Jason, update 120), e.g. months in Season tasks: capital headings like the rest of the app.
    The list keeps its sections (l.secs, in order) and each activity remembers its own (it.lsec). An activity with no section,
-   or whose section was removed, shows under No section at the bottom (update 160). */
+   or whose section was removed, shows under No section at the bottom (update 165). */
 const listOf = c => c.startsWith('list:') ? S.lists.get(c.slice(5)) : null;
 const secsOf = l => (l && !l.mirror && l.secs) || [];
 const lsecOf = it => secsOf(listOf(it.container)).some(x=>x.id===it.lsec) ? it.lsec : '';
@@ -2119,7 +2120,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 164)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 165)</p>
   </main>`;
 }
 
@@ -2236,6 +2237,9 @@ $app.addEventListener('click', async e => {
     await saveTheme(id==='custom' ? {...t, id, c1:t.c1||getComputedStyle(document.documentElement).getPropertyValue('--c1').trim(), c2:t.c2||getComputedStyle(document.documentElement).getPropertyValue('--c2').trim()} : {...t, id, ...(t.modeSet?{}:{mode:'auto'})}); }
   else if (a==='mode'){ await saveTheme({...currentTheme(), mode:el.dataset.m, modeSet:el.dataset.m!=='auto'}); }
   else if (a==='loadnext'){ if (cloudReady() && (await getAccounts()).length) loadNextWeekInteractive(); else openImport(); }
+  else if (a==='resign'){ const acc = (await getAccounts()).find(x=>x.id===el.dataset.id); if (!acc) return;
+    try { acc.type==='ms' ? await connectMicrosoft(acc.kind) : await connectGoogle(acc.email); } catch(err){ return toast(err.message); }
+    S.signIn = (S.signIn||[]).filter(x=>x.id!==acc.id); localStorage.setItem('np-cal-ok-'+acc.id, String(Date.now())); localStorage.removeItem('np-cal-build'); render(); autoRefreshCalendars(); toast('Signed in. Updating your calendars…'); }
   else if (a==='fridaylater'){ await DB.put('meta',{key:'fridayDismissed',value:weekBounds('next')[0]}); fridayDue=false; render(); }
 });
 $app.addEventListener('change', async e => { const inp = e.target.closest('.pp-name'); if (!inp) return; // rename a person
@@ -3072,7 +3076,7 @@ function unfinishedPast(){
 }
 function pastSections(){
   const t = today();
-  return []; // projects no longer belong to a day (update 160), so nothing moves at day end
+  return []; // projects no longer belong to a day (update 165), so nothing moves at day end
 }
 // Day end: anything unfinished from earlier days moves into Not Yet Filed (calendar events and dinners stay on their day).
 // Project sections move to today with their activities, so they stay together.
@@ -3434,7 +3438,7 @@ function calTitle(o){
 }
 async function importOccurrences(occ, calName, log, range){
   let added = 0, updated = 0, skipped = 0;
-  // An entry already here for this calendar, day and name (deleted or moved by you) is the same event, even if its id changed (update 160)
+  // An entry already here for this calendar, day and name (deleted or moved by you) is the same event, even if its id changed (update 165)
   { const keys = new Set([...S.items.values()].filter(i=>i.calKey && !i.wiped).map(i=>i.calKey));
     const occKeys = new Set(occ.map(o=>o.key));
     for (const o of occ){ if (keys.has(o.key)) continue; const title = calTitle(o).toLowerCase();
@@ -3450,7 +3454,7 @@ async function importOccurrences(occ, calName, log, range){
       const notes = calNotes(o);
       if (o.end && ex.endAt !== o.end && !ex.userEdited){ ex.endAt = o.end; await saveItem(ex); }
       if (o.mins==null && !ex.allDay){ ex.allDay = true; await saveItem(ex); }
-      const pc = parseC(ex.container), keepC = pc.type==='day' && pc.date!==o.day ? c : ex.container; // moved to Work/Personal on the same day: it stays there (update 160)
+      const pc = parseC(ex.container), keepC = pc.type==='day' && pc.date!==o.day ? c : ex.container; // moved to Work/Personal on the same day: it stays there (update 165)
       if (!ex.done && !ex.userEdited && (ex.title!==title || ex.container!==keepC || (ex.notes||'')!==notes)){ ex.title = title; ex.notes = notes; await moveItem(ex, keepC, null); updated++; log?.push({title, where:'updated, '+containerName(c)}); }
       else { skipped++; log?.push({title, where:(ex.done?'done, ':'')+containerName(ex.container)}); }
       continue;
@@ -3525,7 +3529,7 @@ async function checkFriday(){
   const done = iw === ns;
   const dismissed = (await DB.get('meta','fridayDismissed'))?.value === ns;
   const was = fridayDue;
-  fridayDue = d.getDay()===5 && !done && !dismissed;
+  fridayDue = false; // no more Friday card: this week and next load by themselves (Jason, update 165)
   if (was!==fridayDue && S.view==='day') render();
 }
 
@@ -3731,7 +3735,7 @@ async function loadLinkedNow(from, to){
     const res = await fetch(`${base}/links?i=${c.i}`).catch(() => null); if (!res || !res.ok){ log.push({title:c.name, where:'could not be read'}); continue; } // one broken link doesn't stop the others
     let evs = parseIcs(await res.text());
     if (c.app){ const sums = evs.map(e => e.summary||''), code = sportsCode(sums, c.name), home = sportsHome(sums, code); // a team calendar added in Settings
-      evs = evs.map(e => { const f = sportsFormat(e.summary, e.description, c.name, code, home); return {...e, uid: `team:${c.name}:${e.start ? wallKey(e.start.w)+pad(e.start.w.hh)+pad(e.start.w.mi) : ''}:${f.title}`, summary: f.title, location: '', description: f.notes, sportsNotes: f.notes}; }); } // the team site gives events a new id on every download, so key them by team, time and name (update 160)
+      evs = evs.map(e => { const f = sportsFormat(e.summary, e.description, c.name, code, home); return {...e, uid: `team:${c.name}:${e.start ? wallKey(e.start.w)+pad(e.start.w.hh)+pad(e.start.w.mi) : ''}:${f.title}`, summary: f.title, location: '', description: f.notes, sportsNotes: f.notes}; }); } // the team site gives events a new id on every download, so key them by team, time and name (update 165)
     const until = c.app && to < addDays(today(), 400) ? addDays(today(), 400) : to; // team calendars: the whole season ahead (Jason, update 156)
     const occ = occurrences(evs, from, until).sort((a,b)=>a.day.localeCompare(b.day)||(a.mins??-1)-(b.mins??-1));
     const x = await importOccurrences(occ, c.name, log, {from, to: until}); for (const k in tot) tot[k]+=x[k];
@@ -3747,7 +3751,7 @@ function allDayOcc(out, base, start, endExcl, from, to){
 function accLabel(acc){ return acc.type==='link' ? 'Calendar links' : acc.type==='g' ? 'Gmail' : acc.kind==='work' ? 'Outlook (work)' : 'Outlook'; }
 // One calendar load at a time, so two loads can't both add the same event.
 let calQueue = Promise.resolve();
-// A calendar that never answers (e.g. a stuck sign-in) holds the next load for at most 2 minutes (update 160)
+// A calendar that never answers (e.g. a stuck sign-in) holds the next load for at most 2 minutes (update 165)
 function calNext(run){ return Promise.race([run.catch(()=>{}), new Promise(ok => setTimeout(ok, 120000))]); }
 function loadCalendars(...args){ const run = calQueue.then(() => loadCalendarsNow(...args)); calQueue = calNext(run); return run; }
 async function loadCalendarsNow(from, to, interactive, only){
@@ -3782,12 +3786,18 @@ async function autoRefreshCalendars(){
   if (links) localStorage.setItem(CAL_KEYS.link, String(now));
   localStorage.setItem('np-cal-build', APP_BUILD);
   calRefreshing = true; try {
-  const [ns, ne] = weekBounds('next'), [, te] = weekBounds('this');
-  const to = (await DB.get('meta','importedWeek'))?.value === ns ? ne : te;
+  const [ns, ne] = weekBounds('next'), to = ne; // always this week and next, so nothing needs loading by hand (Jason, update 165)
   const tot = {added:0, updated:0};
   if (links) try { const r = await loadLinkedCalendars(today(), to); if (r){ tot.added += r.tot.added; tot.updated += r.tot.updated; } } catch {} // links first: team calendars don't wait on Outlook/Gmail
   if (tot.added || tot.updated) render();
-  if (accs.length){ const {tot:t} = await loadCalendars(today(), to, false, accs); tot.added += t.added; tot.updated += t.updated; }
+  if (accs.length){ const {tot:t, problems} = await loadCalendars(today(), to, false, accs); tot.added += t.added; tot.updated += t.updated;
+    // An account whose sign-in keeps failing for over a day is named on the day page, with one button to sign in again
+    const bad = new Set(problems.filter(pr => pr.needsSignIn || /sign-in|blocked|closed/i.test(pr.msg||'')).map(pr => pr.acc.id));
+    for (const a of accs) if (!bad.has(a.id)) localStorage.setItem('np-cal-ok-'+a.id, String(now)); else if (!localStorage.getItem('np-cal-ok-'+a.id)) localStorage.setItem('np-cal-ok-'+a.id, String(now));
+    const before = JSON.stringify(S.signIn||[]);
+    S.signIn = (await getAccounts()).filter(a => bad.has(a.id) ? now - +localStorage.getItem('np-cal-ok-'+a.id) > 24*60*60*1000 : (S.signIn||[]).some(x => x.id===a.id) && !accs.some(y => y.id===a.id)).map(a => ({id:a.id, label:accLabel(a), email:a.email||''}));
+    if (JSON.stringify(S.signIn) !== before) render();
+    if (!problems.length) await DB.put('meta',{key:'importedWeek',value:ns}); }
   if (tot.added || tot.updated) render();
   } finally { calRefreshing = false; }
 }
@@ -3883,7 +3893,7 @@ function workerSync(){ if (!wSyncing) wSyncing = workerSyncNow().finally(()=>{ w
 async function workerSyncNow(){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || wMissing || !navigator.onLine) return null;
   // 1) bring in what other devices changed (everything once per app start, to heal any gap)
-  // Look back 2 minutes each time: the shared copy can take up to a minute to show a change everywhere (update 160)
+  // Look back 2 minutes each time: the shared copy can take up to a minute to show a change everywhere (update 165)
   const since = wFullDone ? Math.max(0, +((await DB.get('meta','wsync'))?.value || 0) - 120000) : 0;
   const r = await fetch(`${base}/sync?since=${since}`, {cache:'no-store'});
   if (r.status===404){ wMissing = true; return null; } // inbox code not updated yet
@@ -4431,7 +4441,7 @@ async function mergeGroups(){
     for (const l of [...S.lists.values()].filter(l=>!l.deleted && l.groupId===g.id)){ l.groupId = keep.id; l.order = sortedLists().filter(x=>x.groupId===keep.id).length; await saveList(l); }
     g.deleted = true; await saveList(g); n++;
   }
-  // Jason (update 160): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
+  // Jason (update 165): the section holding the AnyList lists is called "Sync'd Lists" (once; rename it freely after)
   for (const g of sortedGroups()) if (g.name==='My lists' && !g.syncNamed && sortedLists().some(l=>l.groupId===g.id && l.mirror)){ g.name = "Sync'd Lists"; g.syncNamed = true; await saveList(g); n++; }
   if (n) render();
 }
@@ -4515,7 +4525,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v164';
+const APP_BUILD = 'nuclear-paperless-v165';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
@@ -4536,7 +4546,7 @@ async function checkForUpdate(){
   try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}
   await checkFriday(); render(); keepAwake(); await mergeGroups(); await freshStart(); await autoFinish(); carryOver(false); tidyTeams(); generateRepeats();
   if (cloudReady()){ syncNow(false); autoFriday().then(autoRefreshCalendars); addEventListener('online', ()=>syncNow(false)); }
-  setTimeout(autoRefreshCalendars, 3000); // calendar links (team calendars) refresh on every open, even without OneDrive signed in (update 160)
+  setTimeout(autoRefreshCalendars, 3000); // calendar links (team calendars) refresh on every open, even without OneDrive signed in (update 165)
   inboxUrl().then(u => { S.needLink = IS_PHONE && !u; if (S.needLink) render(); });
   drainInbox(); syncAnyList(); scheduleSnapshot(); refreshPush(); setTimeout(offerReminders, 2500); addEventListener('online', ()=>{ drainInbox(); syncAnyList(true); scheduleSnapshot(); });
   setInterval(()=>{ if (!document.hidden) syncAnyList(); }, 15*60*1000);
