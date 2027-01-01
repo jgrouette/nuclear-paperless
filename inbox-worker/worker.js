@@ -374,7 +374,7 @@ const PLACE = {
   list: S('string','A standing list by name, e.g. Groceries (instead of a day).'),
   project: S('string','A project by name (it lives on its current day).'),
   not_yet_filed: S('boolean','Put it in Not Yet Filed.'),
-  person: S('string','A person by name (from the People columns), e.g. Pat Purdy.'),
+  person: S('string','A person by name (from the People columns), e.g. Alex Smith.'),
   part: S('string','With person: Connect to Discuss (default) or Follow-up. Not used for people under Other.'),
 };
 const IDS = S('array','Activity ids as shown after # (e.g. "3f9a12bc"). One or many.', {items:{type:'string'}});
