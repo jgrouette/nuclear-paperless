@@ -27,6 +27,7 @@ A personal daily planner and checklist app that works offline and installs on yo
 - Move or copy list activities into your days: drag one onto a day (hold Ctrl to copy), or use Select in a list. They land in Not Yet Filed; copies tick off together with the original
 - Calendar loading from Outlook and Gmail into Day Plan, automatically: this week and next are always kept up to date (no Friday prompt)
 - Every device reads and writes one shared copy on your own Cloudflare inbox; OneDrive keeps a backup
+- Optional scrambling (Settings › Online privacy, off until you turn it on): Cloudflare and OneDrive then only hold copies your own devices can open. Each device, Siri, the Watch shortcut and Claude gets its own key you can cut off
 - Import your Paperless lists (Settings › Import from Paperless)
 - People columns (set in Settings › People): each person has Connect to Discuss and Follow-up, kept until done. On a PC the day page splits in half, the four day columns on top and a column per person below; on the phone they're a People card. The card also has Other: add any number of people there, each with one simple list of activities. Other stays off the PC's day page; on the PC it's under People: Other in the side menu
 - Link a phone or iPad to your PC by scanning a QR code (Settings › Link phone and PC); no signing in on the phone

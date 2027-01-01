@@ -838,8 +838,9 @@ function render(){
   if (rvKeep){ const el = $app.querySelector(`.rvpage [data-rvf="${rvKeep[0]}"]`); if (el){ el.value = rvKeep[1]; el.focus({preventScroll:true}); try { el.setSelectionRange(rvKeep[2], rvKeep[2]); } catch {} } }
   hydratePhotos($app);
   const accEl = document.getElementById('accounts'); if (accEl) renderAccountsInto(accEl);
+  safePaint();
   const clEl = document.getElementById('callinks'); if (clEl) renderCalLinks(clEl);
-  const sb = document.getElementById('storebadge'); if (sb) inboxUrl().then(u => u && fetch(u.replace(/\/+$/,'') + '/storage?check=1', {cache:'no-store'})).then(r => r ? r.json().catch(() => ({store:'?', error:'inbox said ' + r.status})) : null).then(j => { if (!j) return;
+  const sb = document.getElementById('storebadge'); if (sb) inboxUrl().then(u => u && nfetch(u.replace(/\/+$/,'') + '/storage?check=1', {cache:'no-store'})).then(r => r ? r.json().catch(() => ({store:'?', error:'inbox said ' + r.status})) : null).then(j => { if (!j) return;
     sb.textContent = j.store==='d1' ? (j.error ? 'Shared copy: Cloudflare D1 has a problem: ' + j.error : `Shared copy: kept in Cloudflare D1 (room for 100,000 saves a day). ${j.shared?.items ?? '?'} activities stored, ${j.waiting ?? 0} waiting from Siri/Claude.`) : 'Shared copy: kept in Cloudflare KV (1,000 saves a day). Moving it to D1 gives far more room; see SETUP.md.'; }).catch(()=>{});
 }
 
@@ -2006,7 +2007,7 @@ async function fdAct(a, el){ const t = today(), d = el.dataset.d || t;
   else if (a==='fdwater'){ const n = Math.max(0, (fday(d).water||0) + +el.dataset.n); await saveFday(d, {water:n}); const g = waterGoal(); if (g) await autoMark(waterHabit(), d, n>=g); render(); }
   else if (a==='fdfinish'){ const on = !fday(d).done; await saveFday(d, {done:on}); await foodTick(d); render(); if (on) toast('Day finished'); }
   else if (a==='fdwk'){ const n = addDays(S.watchWk || mondayOf(t), +el.dataset.n); S.watchWk = n>=mondayOf(t) ? null : n; render(); }
-  else if (a==='fdwcopy'){ const u = (await inboxUrl()).replace(/\/+$/,''); if (!u) return toast('Set your inbox address in Settings first'); try { await navigator.clipboard.writeText(u + '/add'); toast('Address copied'); } catch { toast('This device wouldn\'t copy it. Open the "JG" shortcut and copy the address from there'); } }
+  else if (a==='fdwcopy'){ let u; try { u = await addAddress('watch'); } catch(e){ return toast(e.message); } if (!u) return toast('Set your inbox address in Settings first'); try { await navigator.clipboard.writeText(u); toast('Address copied'); } catch { toast('This device wouldn\'t copy it. Open the "JG" shortcut and copy the address from there'); } }
   else if (a==='fdstr'){ await saveFday(d, {str:fday(d).str?0:1}); render(); }
   else if (a==='fddose'){ if (el.dataset.v==='1') doseSheet(d); else { const r = {id:'dose:'+d, kind:'dose', date:d, createdAt:Date.now(), miss:1, mg:null, time:'', site:'', note:'', deleted:false}; await saveList(r); render(); toast('Marked as missed', async()=>{ await saveList({...r, deleted:true}); render(); }); } }
   else if (a==='fddoselog') doseSheet(el.dataset.d); else if (a==='fddoseall'){ S.doseAll = !S.doseAll; render(); } else if (a==='fdvisit') visitSheet();
@@ -2033,8 +2034,8 @@ function renderDay(){
     <h1>${esc(parseYmd(d).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}))}${dayTag(d)}</h1>
     <button class="iconbtn" data-act="day" data-n="1" aria-label="Next day">${ic('right')}</button>
   </header>${dayStrip()}<main class="dayview">`;
-  if (S.needLink) out += `<section class="section" style="padding:14px;border-color:var(--accent)"><div class="row"><span style="color:var(--accent)">${ic('link')}</span><b style="flex:1">Link this device to see your lists</b></div>
-    <p class="note" style="margin:6px 0 10px">On your PC: Settings › Show code. Then tap Scan code here.</p><div class="row"><button class="btn" data-act="linkscan">Scan code</button></div></section>`;
+  if (S.needLink) out += `<section class="section" style="padding:14px;border-color:var(--accent)"><div class="row"><span style="color:var(--accent)">${ic('link')}</span><b style="flex:1">${S.needSafe ? 'Link this device again' : 'Link this device to see your lists'}</b></div>
+    <p class="note" style="margin:6px 0 10px">${S.needSafe ? 'Your online copies are scrambled now. ' : ''}On your PC: Settings › Show code. Then tap Scan code here.</p><div class="row"><button class="btn" data-act="linkscan">Scan code</button></div></section>`;
   if (isToday && S.signIn?.length) out += S.signIn.map(a => `<section class="section" style="padding:12px 14px;border-color:var(--accent)"><div class="row" style="gap:10px"><span style="color:var(--accent)">${ic('cal')}</span><span style="flex:1"><b>${esc(a.label)}</b> ${esc(a.email)} needs you to sign in again to keep its events up to date</span><button class="btn" data-act="resign" data-id="${esc(a.id)}">Sign in</button></div></section>`).join('');
   if (fridayDue && isToday) out += `<section class="section" style="padding:14px;border-color:var(--accent)"><div class="row"><span style="color:var(--accent)">${ic('cal')}</span><b style="flex:1">It's Friday: load next week's calendar</b></div>
     <p class="note" style="margin:6px 0 10px">Bring next week's Outlook and Gmail events into Day Plan.</p>
@@ -2805,6 +2806,7 @@ function renderSettings(){
     <p class="note" style="margin-top:14px">Bring in your lists from the Paperless app (its .xml files, or the combined import file). You'll see them before anything is added.</p>
     <button class="btn sec" data-act="paperless">Import from Paperless</button>
   </section>
+  ${safeHtml()}
   <section class="section" style="padding:14px">
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('people')}</span><span class="t">Add by voice (Siri &amp; Claude)</span></div>
     <p class="note">Say "Hey Siri, add to Paperless", then say the activity. Everything from Siri lands in <b>Not Yet Filed</b> at the bottom of each day, unless you say where it goes. If you name a section or list ("work must do, call Bob", "add milk to groceries"), it goes straight there. Ask "Hey Siri, what's on my list?" to hear today read out. Say a habit by name ("Water Target", "missed Logged Food", "No Booze yesterday") to mark it.</p>
@@ -2854,7 +2856,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 177)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 178)</p>
   </main>`;
 }
 
@@ -2968,6 +2970,7 @@ $app.addEventListener('click', async e => {
   else if (a==='ppup'){ const ps = people(), k = ps.findIndex(x=>x.id===el.dataset.id); if (k<1) return; [ps[k-1], ps[k]] = [ps[k], ps[k-1]];
     for (const [j,x] of ps.entries()) if (x.order!==j){ x.order = j; await saveList(x); } render(); }
   else if (a==='linkscan'){ linkScan(); }
+  else if (/^sf(on|code|show|claude|siri|cut|off|clean)$/.test(a)){ safeAct(a, el); }
   else if (a==='theme'){ const t = currentTheme(); const id = el.dataset.id;
     await saveTheme(id==='custom' ? {...t, id, c1:t.c1||getComputedStyle(document.documentElement).getPropertyValue('--c1').trim(), c2:t.c2||getComputedStyle(document.documentElement).getPropertyValue('--c2').trim()} : {...t, id, ...(t.modeSet?{}:{mode:'auto'})}); }
   else if (a==='mode'){ await saveTheme({...currentTheme(), mode:el.dataset.m, modeSet:el.dataset.m!=='auto'}); }
@@ -3491,11 +3494,11 @@ const LINK_PREFIX = 'np-link:';
 let qrLibP = null;
 const qrLib = () => qrLibP ||= new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'qr-lib.js'; sc.onload = ok; sc.onerror = () => { qrLibP = null; no(new Error('Could not load the code reader. Check the connection.')); }; document.head.appendChild(sc); });
 async function linkShow(){
-  const url = await inboxUrl();
+  const url = S.needSafe ? '' : await inboxUrl();
   if (!url){ toast('This device is not linked yet. Scan the code from a device that is.'); return linkScan(); }
-  try { await qrLib(); } catch(e){ return toast(e.message); }
-  const q = qrcode(0, 'M'); q.addData(LINK_PREFIX + url); q.make();
-  const sc = sheet(`<h2>Link a phone</h2><p class="note">On the phone: open Nuclear Paperless › Settings › <b>Scan code</b>, and point it at this code. Keep this code private: it opens your lists.</p>
+  let text; try { await qrLib(); text = (await safeCfg()) ? await safeLinkText() : LINK_PREFIX + url; } catch(e){ return toast(e.message); }
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  const sc = sheet(`<h2>Link a phone</h2><p class="note">On the phone: open Nuclear Paperless › Settings › <b>Scan code</b>, and point it at this code. Keep this code private: it opens your lists.${(await safeCfg()) ? ' It works for 15 minutes, for one device. Make a new one for each.' : ''}</p>
     <div class="qrbox">${q.createSvgTag({cellSize:6, margin:3, scalable:true})}</div>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="lk-done">Done</button></div>`);
   sc.addEventListener('click', e => { if (e.target===sc || e.target.id==='lk-done') sc.remove(); });
@@ -3517,6 +3520,7 @@ async function linkScan(){
     if (stop) return;
     if (v.readyState >= 2 && v.videoWidth){ const w = Math.min(640, v.videoWidth), hgt = Math.round(v.videoHeight * w / v.videoWidth); cv.width = w; cv.height = hgt;
       cx.drawImage(v, 0, 0, w, hgt); const code = jsQR(cx.getImageData(0, 0, w, hgt).data, w, hgt, {inversionAttempts:'dontInvert'});
+      if (code && code.data.startsWith('np-safe:')){ const p = code.data.slice(8).split('.'); close(); await safeLink({master:p[0], host:td.decode(b64d(p[1]||'')), token:p[2]}); return; }
       if (code && code.data.startsWith(LINK_PREFIX)){ const url = code.data.slice(LINK_PREFIX.length).trim();
         if (/^https:\/\/[^\s]+$/.test(url)){ close(); await linkWith(url); return; } msg('That code is not a Nuclear Paperless link.'); } }
     requestAnimationFrame(tick);
@@ -4411,7 +4415,7 @@ function loadLinkedCalendars(...args){ const run = calQueue.then(() => loadLinke
    The addresses are kept privately on your Cloudflare inbox, not in the app's code. */
 async function renderCalLinks(el){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base){ el.innerHTML = ''; return; }
-  let cals = []; try { const r = await fetch(base + '/links', {cache:'no-store'}); if (r.ok) cals = (await r.json()).calendars || []; } catch {}
+  let cals = []; try { const r = await nfetch(base + '/links', {cache:'no-store'}); if (r.ok) cals = (await r.json()).calendars || []; } catch {}
   el.innerHTML = `<div class="sec-head" style="padding:0 0 6px"><span class="ic">${ic('cal')}</span><span class="t">Calendars by link (sports teams, iCloud…)</span></div>
     ${cals.length ? cals.map(c => `<div class="row" style="gap:8px;margin:4px 0"><b style="flex:1">${esc(c.name)}</b><span class="note">${c.app ? esc(c.host||'') : 'set up in Cloudflare'}</span>${c.app ? `<button class="iconbtn" data-cldel="${esc(c.name)}" aria-label="Remove ${esc(c.name)}">${ic('x')}</button>` : ''}</div>`).join('') : '<p class="note" style="margin:0">None yet.</p>'}
     <label class="field"><span>Name</span><input id="cl-name" placeholder="e.g. U16AA" autocorrect="on" spellcheck="true"></label>
@@ -4422,7 +4426,7 @@ async function renderCalLinks(el){
     const name = el.querySelector('#cl-name').value.trim(), url = el.querySelector('#cl-url').value.trim();
     if (!name) return el.querySelector('#cl-name').focus(); if (!url) return el.querySelector('#cl-url').focus();
     msg('Checking the calendar…');
-    try { const r = await fetch(base + '/links', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({add:{name, url}})});
+    try { const r = await nfetch(base + '/links', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({add:{name, url}})});
       const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) return msg(j.error || (r.status===404 ? 'Update the inbox code first (see SETUP.md)' : 'Could not add it (' + r.status + ')'));
       msg('Added. Bringing in its events…'); const [, ne] = weekBounds('next'); const res = await loadLinkedCalendars(today(), ne).catch(() => null);
       render(); toast(`${name} added${res ? `: ${res.tot.added} new in your Day Plans` : ''}`); }
@@ -4430,7 +4434,7 @@ async function renderCalLinks(el){
   };
   el.querySelectorAll('[data-cldel]').forEach(b => b.onclick = async () => { const name = b.dataset.cldel;
     if (!(await ask(`Stop bringing in ${name}? Events already in your Day Plans stay.`, 'Remove'))) return;
-    await fetch(base + '/links', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({remove:name})}).catch(() => {}); renderCalLinks(el); });
+    await nfetch(base + '/links', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({remove:name})}).catch(() => {}); renderCalLinks(el); });
 }
 // Sports team calendar wording (Jason, update 152): "7:00 PM - U16AA / Practice", "… U16AA / Game vs Waterloo", "… U16AA / Dryland", details below
 function sportsHome(sums, code){ const n = {}; for (const s of sums){ const p = s.split('\n')[0].split(' @ '); if (p.length >= 3) for (const x of p.slice(0,2)){ const club = x.replace(new RegExp('\\s*' + code + '\\s*', 'i'), ' ').trim(); if (club) n[club] = (n[club]||0) + 1; } }
@@ -4464,10 +4468,10 @@ const sportsCode = (sums, name) => { const n = {}; for (const s of sums) for (co
 async function loadLinkedNow(from, to){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base) return null;
   const tot = {added:0, updated:0, skipped:0}, cals = [], log = [];
-  const r = await fetch(base + '/links'); if (!r.ok) throw new Error('Inbox needs the latest code for calendar links');
+  const r = await nfetch(base + '/links'); if (!r.ok) throw new Error('Inbox needs the latest code for calendar links');
   const {calendars=[]} = await r.json(); if (!calendars.length) return null;
   for (const c of calendars){
-    const res = await fetch(`${base}/links?i=${c.i}`).catch(() => null); if (!res || !res.ok){ log.push({title:c.name, where:'could not be read'}); continue; } // one broken link doesn't stop the others
+    const res = await nfetch(`${base}/links?i=${c.i}`).catch(() => null); if (!res || !res.ok){ log.push({title:c.name, where:'could not be read'}); continue; } // one broken link doesn't stop the others
     let evs = parseIcs(await res.text());
     if (c.app){ const sums = evs.map(e => e.summary||''), code = sportsCode(sums, c.name), home = sportsHome(sums, code); // a team calendar added in Settings
       evs = evs.map(e => { const f = sportsFormat(e.summary, e.description, c.name, code, home); return {...e, uid: `team:${c.name}:${e.start ? wallKey(e.start.w)+pad(e.start.w.hh)+pad(e.start.w.mi) : ''}:${f.title}`, summary: f.title, location: '', description: f.notes, sportsNotes: f.notes}; }); } // the team site gives events a new id on every download, so key them by team, time and name (update 165)
@@ -4630,7 +4634,7 @@ async function workerSyncNow(){
   // 1) bring in what other devices changed (everything once per app start, to heal any gap)
   // Look back 2 minutes each time: the shared copy can take up to a minute to show a change everywhere (update 165)
   const since = wFullDone ? Math.max(0, +((await DB.get('meta','wsync'))?.value || 0) - 120000) : 0;
-  const r = await fetch(`${base}/sync?since=${since}`, {cache:'no-store'});
+  const r = await nfetch(`${base}/sync?since=${since}`, {cache:'no-store'});
   if (r.status===404){ wMissing = true; return null; } // inbox code not updated yet
   if (!r.ok) throw new Error('Inbox said ' + r.status);
   const {now, buckets={}} = await r.json();
@@ -4648,6 +4652,10 @@ async function workerSyncNow(){
     if (x.updatedAt === cur.base) return false; return conflictWinner(x, cur) === x; };
   for (const x of inI){ const cur = S.items.get(x.id); if (takeRemote(x, cur)){ x.base = x.updatedAt; S.items.set(x.id, x); await DB.put('items', x); changed = true; } else if (cur && cur.updatedAt===x.updatedAt && cur.base!==cur.updatedAt){ cur.base = cur.updatedAt; await DB.put('items', cur); } }
   for (const x of inL){ const cur = S.lists.get(x.id); if (takeRemote(x, cur)){ x.base = x.updatedAt; S.lists.set(x.id, x); await DB.put('lists', x); changed = true; } else if (cur && cur.updatedAt===x.updatedAt && cur.base!==cur.updatedAt){ cur.base = cur.updatedAt; await DB.put('lists', cur); } }
+  // Once after switching to or from the scrambled copy: send anything the other place doesn't have, or has an older version of
+  const heal = since===0 && (await DB.get('meta','wheal'))?.value;
+  if (heal){ const rem = new Map([...inI, ...inL].map(x=>[x.id, x.updatedAt||0]));
+    for (const cur of [...S.items.values(), ...S.lists.values()]) if (!rem.has(cur.id) || rem.get(cur.id) < (cur.updatedAt||0)){ if (rem.has(cur.id)) cur.base = rem.get(cur.id); else delete cur.base; resend.add(cur); } }
   for (const cur of resend) await DB.put(S.items.get(cur.id)===cur ? 'items' : 'lists', cur);
   // 2) send what changed here (recent changes are re-sent for a while; the inbox ignores anything it already has)
   const lastPush = +((await DB.get('meta','wpush'))?.value || 0), from = lastPush ? lastPush - 10*60*1000 : 0, t0 = Date.now();
@@ -4661,25 +4669,25 @@ async function workerSyncNow(){
   const sentAt = new Map(); for (const pt of parts.values()) for (const r of [...pt.items, ...pt.lists]) sentAt.set(r, r.updatedAt);
   const markSent = async body => { for (const r of [...body.items, ...body.lists]) if (r.base !== r.updatedAt && r.updatedAt === sentAt.get(r)){ r.base = r.updatedAt; await DB.put(body.items.includes(r) ? 'items' : 'lists', r); } };
   if (parts.size && wBatch !== false){ // changed parts a few at a time (update 140: one huge send after a day offline could be too much for the inbox)
-    const all = [...parts.values()];
-    for (let i = 0; i < all.length && wBatch !== false; i += 4){ const chunk = all.slice(i, i+4);
-      const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:chunk})});
+    const all = [...parts.values()], step = safeC ? 2 : 4;
+    for (let i = 0; i < all.length && wBatch !== false; i += step){ const chunk = all.slice(i, i+step);
+      const w = await nfetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({parts:chunk})});
       if (w.ok){ wBatch = true; for (const body of chunk){ await markSent(body); parts.delete(body.b); } }
       else if (w.status===400) wBatch = false; else break; } // anything not sent goes one part at a time below
   }
   for (const body of parts.values()){ // older inbox code: one part at a time
-    const w = await fetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    const w = await nfetch(`${base}/sync`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
     if (!w.ok) throw new Error('Inbox said ' + w.status);
     await markSent(body);
   }
-  await DB.put('meta', {key:'wpush', value:t0});
+  await DB.put('meta', {key:'wpush', value:t0}); if (heal) await DB.put('meta', {key:'wheal', value:0});
   await DB.put('meta', {key:'wsync', value:now}); wFullDone = true;
   // 3) photos
   const have = new Set((await DB.all('photos')).map(p=>p.id)), sent = new Set((await DB.get('meta','wphotos'))?.value || []);
   for (const it of S.items.values()){ if (it.deleted) continue;
     for (const id of it.photos||[]){
-      if (have.has(id) && !sent.has(id)){ const ph = await DB.get('photos', id); const u = await fetch(`${base}/photo?id=${encodeURIComponent(id)}`, {method:'POST', body:ph.blob}); if (u.ok) sent.add(id); }
-      else if (!have.has(id)){ const d = await fetch(`${base}/photo?id=${encodeURIComponent(id)}`); if (d.ok){ await DB.put('photos', {id, blob:await d.blob()}); have.add(id); sent.add(id); changed = true; } }
+      if (have.has(id) && !sent.has(id)){ const ph = await DB.get('photos', id); const u = await nfetch(`${base}/photo?id=${encodeURIComponent(id)}`, {method:'POST', body:ph.blob}); if (u.ok) sent.add(id); }
+      else if (!have.has(id)){ const d = await nfetch(`${base}/photo?id=${encodeURIComponent(id)}`); if (d.ok){ await DB.put('photos', {id, blob:await d.blob()}); have.add(id); sent.add(id); changed = true; } }
     } }
   await DB.put('meta', {key:'wphotos', value:[...sent]});
   if (changed && !document.querySelector('.sheet')) render();
@@ -4692,6 +4700,10 @@ async function syncNow(interactive){
     renderSyncBadge(); return; }
   if (syncing){ syncAgain = true; return; }
   syncing = true; S.sync.state='syncing'; renderSyncBadge();
+  if (await safeCfg()){ // scrambled mode: OneDrive only ever gets a scrambled backup
+    try { await safeDrive(acc); S.sync = wres?.ok ? {state:'ok', at:Date.now(), msg:''} : {state:'error', at:S.sync.at, msg:wres?.err || 'the shared copy could not be reached'}; scheduleSnapshot(); }
+    catch(e){ S.sync = wres?.ok ? {state:'ok', at:Date.now(), msg:''} : {state:'error', at:S.sync.at, msg:e.message}; }
+    syncing = false; renderSyncBadge(); if (S.view!=='settings') render(); if (syncAgain){ syncAgain = false; scheduleSync(); } return; }
   try {
     for (let attempt=0; attempt<3; attempt++){
       // 1) read remote
@@ -4793,6 +4805,238 @@ document.addEventListener('click', async e => {
   const el = document.getElementById('accounts'); if (el) renderAccountsInto(el);
 });
 
+/* ---------- Scrambled mode (Jason, Jan 2027) ----------
+   Off until someone presses the button in Settings. When it's on, everything that leaves this device for the shared copy or the
+   OneDrive backup is scrambled first (AES-256), with a key that only your own devices and your recovery code hold. nfetch() does it
+   for every call to the inbox, so the rest of the app works the same either way.
+   meta 'safe' = {on, host, token, master, pub}; the old address stays in meta 'inboxUrl' until the old copies are removed. */
+const te = new TextEncoder(), td = new TextDecoder();
+const b64e = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i+8192)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
+const b64d = t => Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/') + '==='.slice((t.length+3)%4)), c => c.charCodeAt(0));
+const bjoin = (...a) => { const o = new Uint8Array(a.reduce((n,x)=>n+x.length,0)); let i = 0; for (const x of a){ o.set(x,i); i += x.length; } return o; };
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+async function hkdfBits(ikm, salt, info){ const k = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']); return new Uint8Array(await crypto.subtle.deriveBits({name:'HKDF', hash:'SHA-256', salt, info:te.encode(info)}, k, 256)); }
+const safeToken = async t => b64e(new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(t))));
+let safeC; // undefined = not read yet, null = off
+async function safeCfg(){ if (safeC === undefined) await safeLoad(); return safeC; }
+async function safeLoad(){ const c = (await DB.get('meta','safe'))?.value; safeC = c?.on ? await safeKeys(c) : null; return safeC; }
+async function safeKeys(c){ const m = b64d(c.master), none = new Uint8Array(0);
+  const dk = await crypto.subtle.importKey('raw', await hkdfBits(m, none, 'np-data'), 'AES-GCM', false, ['encrypt','decrypt']);
+  const hk = await crypto.subtle.importKey('raw', await hkdfBits(m, none, 'np-ids'), {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
+  return {...c, dk, hk, ids:new Map()}; }
+async function safeId(c, id){ let v = c.ids.get(id); if (!v){ v = b64e(new Uint8Array(await crypto.subtle.sign('HMAC', c.hk, te.encode(String(id))))).slice(0,24); c.ids.set(id, v); } return v; }
+async function sealB(c, bytes, tag){ const iv = rnd(12); return bjoin(iv, new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv, additionalData:te.encode(tag)}, c.dk, bytes))); }
+async function openB(c, b, tag){ return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM', iv:b.subarray(0,12), additionalData:te.encode(tag)}, c.dk, b.subarray(12))); }
+const sealT = async (c, text, tag) => b64e(await sealB(c, te.encode(text), tag));
+const openT = async (c, x, tag) => td.decode(await openB(c, b64d(x), tag));
+// One activity or list: only its scrambled id, when it changed and which copy it came from can be seen
+async function sealRec(c, r){ const id = await safeId(c, r.id), {base, _s, ...rest} = r; return {id, updatedAt:r.updatedAt||0, ...(r.ph ? {ph:1} : {}), ...(base !== undefined ? {base} : {}), x:await sealT(c, JSON.stringify(rest), id)}; }
+async function openRec(c, e){ const r = JSON.parse(await openT(c, e.x, e.id)); r._s = e._s; return r; }
+async function openPriv(c, x){ const b = b64d(x), ep = b.subarray(0,65);
+  if (!c.privK) c.privK = await crypto.subtle.importKey('jwk', JSON.parse(await openT(c, c.priv, 'priv')), {name:'ECDH', namedCurve:'P-256'}, false, ['deriveBits']);
+  const sh = new Uint8Array(await crypto.subtle.deriveBits({name:'ECDH', public:await crypto.subtle.importKey('raw', ep, {name:'ECDH', namedCurve:'P-256'}, false, [])}, c.privK, 256));
+  const k = await crypto.subtle.importKey('raw', await hkdfBits(sh, ep, 'np-seal'), 'AES-GCM', false, ['decrypt']);
+  return td.decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:b.subarray(65,77)}, k, b.subarray(77))); }
+const jres = o => new Response(JSON.stringify(o), {headers:{'Content-Type':'application/json'}});
+async function safeCall(c, path, opts={}){ return fetch(c.host + '/s' + path, {cache:'no-store', ...opts, headers:{...(opts.headers||{}), Authorization:'Bearer ' + c.token}}); }
+const safePost = (c, path, body) => safeCall(c, path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body||{})});
+async function nfetch(url, opts={}){
+  const c = await safeCfg();
+  if (!c || !url.startsWith(c.host + '/s/')){
+    const r = await fetch(url, opts);
+    if (r.status===423 && !c){ // another device switched scrambling on: this one has to be linked again (its own changes are kept and sent then)
+      if (await safeLoad()) { wFullDone = false; await DB.put('meta',{key:'wheal', value:1}); setTimeout(()=>syncNow(false), 50); } // switched on in another window of this device
+      else if (!S.needLink){ S.needLink = S.needSafe = true; if (!document.querySelector('.sheet')) render(); } }
+    return r; }
+  const r = await safeFetch(c, url.slice((c.host + '/s').length), opts);
+  if (r.status===423) await safeWentOff();
+  if (r.status===401 && !S.needLink){ S.needLink = S.needSafe = true; render(); }
+  return r;
+}
+async function safeFetch(c, path, opts){
+  const post = (opts.method||'GET')==='POST', name = path.split(/[/?]/)[1], q = new URLSearchParams(path.split('?')[1]||'');
+  if (name==='snapshot') return jres({ok:true}); // the readable copy for Siri's read-aloud is never made
+  if (name==='sync' && post){ const b = JSON.parse(opts.body), seal = a => Promise.all((a||[]).map(r => sealRec(c, r))), out = [];
+    for (const p of b.parts || [b]) out.push({b:p.b, items:await seal(p.items), lists:await seal(p.lists)});
+    return safePost(c, '/sync', {parts:out}); }
+  if (name==='sync'){ const r = await safeCall(c, path, opts); if (!r.ok) return r;
+    const j = await r.json(), since = +q.get('since')||0, buckets = {};
+    for (const [n, k] of Object.entries(j.buckets||{})){ const o = buckets[n] = {i:{}, l:{}};
+      for (const kind of ['i','l']) for (const x of await Promise.all(Object.values(k[kind]||{}).filter(e => (e._s||0) > since).map(e => openRec(c, e)))) o[kind][x.id] = x; }
+    return jres({now:j.now, buckets}); }
+  if (name==='photo'){ const id = await safeId(c, 'photo:' + q.get('id'));
+    if (post) return safeCall(c, '/photo?id=' + id, {method:'POST', body:await sealB(c, new Uint8Array(await opts.body.arrayBuffer()), id)});
+    const r = await safeCall(c, '/photo?id=' + id); return r.ok ? new Response(new Blob([await openB(c, new Uint8Array(await r.arrayBuffer()), id)], {type:'image/jpeg'})) : r; }
+  if (name==='pending'){ const r = await safeCall(c, path, opts); if (!r.ok) return r; const items = [];
+    for (const e of (await r.json()).items||[]){ if (!e.x){ items.push(e); continue; } try { items.push(JSON.parse(await openPriv(c, e.x))); } catch {} }
+    return jres({items}); }
+  if (name==='reminders'){ const out = []; for (const m of JSON.parse(opts.body)) out.push({id:await safeId(c, m.id), at:m.at, x:await sealT(c, m.title, 'rem')}); return safePost(c, path, out); }
+  return safeCall(c, path, opts);
+}
+// Scrambling was switched off on another device: go back to the old shared copy by itself
+async function safeWentOff(){ const v = (await DB.get('meta','safe'))?.value; if (!v?.on) return; await DB.put('meta',{key:'safe', value:{...v, on:false}}); await safeMode(); setTimeout(()=>syncNow(false), 50); }
+// After a switch this device compares everything once, so nothing it changed in between is lost
+async function safeMode(){ await DB.put('meta',{key:'wheal', value:1}); lastRem = ''; lastSnap = ''; lastSnapAt = 0; try { localStorage.removeItem('np-lastrem'); localStorage.removeItem('np-od-backup'); } catch {} wFullDone = false; wMissing = false; S.needLink = S.needSafe = false; await safeLoad(); }
+const safeHost = u => { try { return new URL(u).origin; } catch { return ''; } };
+const recoveryCode = c => `NPR1.${c.master}.${b64e(te.encode(c.host))}`;
+const readCode = (t, tag) => { const p = String(t||'').replace(/\s+/g,'').split('.'); if (p[0]!==tag || p.length<3) return null; try { const host = td.decode(b64d(p[2])); return b64d(p[1]).length===32 && /^https:\/\/[^/]+$/.test(host) ? {master:p[1], host, token:p[3]} : null; } catch { return null; } };
+const ownerToken = async master => b64e(await hkdfBits(b64d(master), new Uint8Array(0), 'np-recovery'));
+async function wsSync(){ const r = await workerSync(); if (r?.ok) return r; return workerSync(); } // (a sync already under way may have started before the switch)
+
+/* Turning it on. Nothing changes for any device until the very last step, and any problem before that leaves everything as it was. */
+async function safeTurnOn(){
+  const old = (await DB.get('meta','inboxUrl'))?.value?.replace(/\/+$/,''); if (!old) return toast('Link this device first (Settings › Link phone and PC)');
+  let st = null; try { const r = await fetch(old + '/storage', {cache:'no-store'}); st = await r.json(); } catch {}
+  if (!st) return toast('Could not reach Cloudflare. Check your connection and try again');
+  if (!st.safe) return toast(st.store==='d1' ? 'Paste the new code into Cloudflare first, then try again' : 'This needs the D1 database first (see the setup guide)');
+  const master = b64e(rnd(32)), host = safeHost(old), token = b64e(rnd(32)), c0 = {on:false, host, token, master};
+  const code = recoveryCode(c0), tail = code.slice(-4);
+  const sc = sheet(`<h2>Scramble my online copies</h2><div id="sf-b"><p class="note">This is your <b>recovery code</b>. If you ever lose every device, it's the only way to get your lists back. Save it in your password manager, not in this app.</p>
+    <textarea readonly id="sf-c" rows="4" style="width:100%;font:14px/1.4 ui-monospace,Consolas,monospace;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text)">${code}</textarea>
+    <div class="row"><button class="btn sec" id="sf-copy">Copy the code</button></div>
+    <label class="field" style="margin-top:12px"><span>Saved it? Open it in your password manager and type its last 4 characters</span><input id="sf-t" maxlength="4" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label></div>
+    <p class="note" id="sf-m" role="status"></p>
+    <div class="row" style="justify-content:flex-end"><button class="btn sec" id="sf-x">Cancel</button><button class="btn" id="sf-go">Turn on</button></div>`);
+  const q = s => sc.querySelector(s), say = m => q('#sf-m').textContent = m;
+  q('#sf-copy').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Code copied'); } catch { q('#sf-c').select(); toast('Press Ctrl+C to copy it'); } };
+  q('#sf-x').onclick = () => sc.remove();
+  q('#sf-go').onclick = async () => {
+    if (q('#sf-t').value.trim() !== tail) return say('Those aren\'t the last 4 characters of the code. Capitals matter.');
+    q('#sf-go').disabled = q('#sf-x').disabled = true; q('#sf-b').hidden = true;
+    try { await safeDoTurnOn(c0, old, say); sc.remove(); render(); toast('Done. Your online copies are scrambled'); pushSnapshot(); syncNow(false); }
+    catch(e){ say(`It didn't finish, so nothing was changed: ${e.message}. Your app works as before. You can close this and try again.`); q('#sf-x').disabled = false; q('#sf-x').textContent = 'Close'; }
+  };
+}
+async function safeDoTurnOn(c0, old, say){
+  say('1 of 4: getting the latest from your other devices…');
+  wFullDone = false; if (!(await wsSync())?.ok) throw new Error('the shared copy could not be reached'); await drainInbox();
+  const kp = await crypto.subtle.generateKey({name:'ECDH', namedCurve:'P-256'}, true, ['deriveBits']);
+  const pub = b64e(new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)));
+  const k = await safeKeys(c0), priv = await sealT(k, JSON.stringify(await crypto.subtle.exportKey('jwk', kp.privateKey)), 'priv'), full = {...c0, pub, priv};
+  const r = await fetch(old + '/safe', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({pub, priv, keys:[
+    {h:await safeToken(await ownerToken(c0.master)), role:'device', name:'Recovery code', fixed:1}, {h:await safeToken(c0.token), role:'device', name:deviceName()}]})});
+  if (!r.ok) throw new Error((await r.json().catch(()=>({}))).message || 'Cloudflare said ' + r.status);
+  const wasPhotos = (await DB.get('meta','wphotos'))?.value || [], wasPush = (await DB.get('meta','wpush'))?.value || 0;
+  try {
+    say('2 of 4: sending a scrambled copy…');
+    await DB.put('meta',{key:'wphotosOld', value:wasPhotos}); await DB.put('meta',{key:'wphotos', value:[]});
+    await DB.put('meta',{key:'safe', value:{...full, on:true}}); await safeMode();
+    if (!(await wsSync())?.ok) throw new Error('the scrambled copy could not be sent');
+    say('3 of 4: reading it back to check every item…');
+    await safeVerify();
+    say('4 of 4: switching over…');
+    const on = await safePost(safeC, '/on'); if (!on.ok) throw new Error('Cloudflare said ' + on.status);
+  } catch(e){ // back to exactly how it was
+    await DB.put('meta',{key:'safe', value:null}); await DB.put('meta',{key:'wphotos', value:wasPhotos}); await DB.put('meta',{key:'wpush', value:wasPush}); await safeMode(); setTimeout(()=>syncNow(false), 500);
+    throw e; }
+}
+// Downloads the scrambled copy and compares it with this device, item by item
+async function safeVerify(){
+  const r = await nfetch(safeC.host + '/s/sync?since=0'); if (!r.ok) throw new Error('the copy could not be read back');
+  const got = new Map(); for (const b of Object.values((await r.json()).buckets)) for (const k of ['i','l']) for (const x of Object.values(b[k])) got.set(x.id, x);
+  const strip = ({base, _s, ...x}) => JSON.stringify(Object.entries(x).filter(([,v])=>v!==undefined).sort((a,b)=>a[0]<b[0]?-1:1));
+  let bad = 0; for (const x of [...S.items.values(), ...S.lists.values()]){ const g = got.get(x.id); if (!g || ((g.updatedAt||0) === (x.updatedAt||0) ? strip(g) !== strip(x) : (g.updatedAt||0) < (x.updatedAt||0) && Date.now() - x.updatedAt > 60000)) bad++; }
+  if (bad) throw new Error(`${bad} item${bad>1?'s':''} didn't match`);
+  const have = new Set((await DB.all('photos')).map(p=>p.id)), sent = new Set((await DB.get('meta','wphotos'))?.value || []);
+  const miss = new Set([...S.items.values()].filter(i=>!i.deleted).flatMap(i=>i.photos||[]).filter(id => have.has(id) && !sent.has(id))); if (miss.size) throw new Error(`${miss.size} photo${miss.size>1?'s':''} could not be sent`);
+}
+const deviceName = () => /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) || (IS_PHONE && /Mac/.test(navigator.userAgent)) ? 'iPad' : IS_PHONE ? 'Phone' : /Windows/.test(navigator.userAgent) ? 'Windows PC' : 'Computer';
+// The way back: brings the old shared copy up to date first, then switches every device back to it
+async function safeTurnOff(){
+  const c = await safeCfg(); if (!c) return;
+  if (!(await ask('Go back to how it was? Your lists are copied back to the old shared copy, readable again, and your other devices switch back by themselves. The new Claude file and the new Siri and Watch addresses stop working.','Go back'))) return;
+  toast('Going back…');
+  try {
+    wFullDone = false; if (!(await wsSync())?.ok) throw new Error('Could not reach the shared copy');
+    const parts = new Map(); for (const [m, kind] of [[S.items,'items'],[S.lists,'lists']]) for (const x of m.values()){ const b = syncPart(x.id); if (!parts.has(b)) parts.set(b, {b, items:[], lists:[]}); parts.get(b)[kind].push(x); }
+    const all = [...parts.values()]; for (let i = 0; i < all.length; i += 2){ const w = await safePost(c, '/oldsync', {parts:all.slice(i, i+2)}); if (!w.ok) throw new Error('Cloudflare said ' + w.status); }
+    const sent = new Set((await DB.get('meta','wphotosOld'))?.value || []);
+    for (const it of S.items.values()) if (!it.deleted) for (const id of it.photos||[]) if (!sent.has(id)){ const p = await DB.get('photos', id); if (p){ const w = await safeCall(c, '/oldphoto?id=' + encodeURIComponent(id), {method:'POST', body:p.blob}); if (!w.ok) throw new Error('A photo could not be copied back'); sent.add(id); } }
+    const off = await safePost(c, '/off'); if (!off.ok) throw new Error((await off.json().catch(()=>({}))).message || 'Cloudflare said ' + off.status);
+    const v = (await DB.get('meta','safe')).value; await DB.put('meta',{key:'wphotos', value:[...sent]}); await DB.put('meta',{key:'safe', value:{...v, on:false}}); await DB.put('meta',{key:'safeAdd', value:null}); await safeMode(); await syncNow(false); render(); toast('Back to how it was');
+  } catch(e){ toast('Nothing was switched: ' + e.message); }
+}
+// Link this device with what a code holds: from the PC's square code, or the recovery code
+async function safeLink(cfg){
+  const k = await safeKeys({...cfg, on:true}); let r; try { r = await safeCall(k, '/hello'); } catch { return toast('Could not reach Cloudflare. Check your connection and try again'); }
+  if (!r.ok) return toast(r.status===423 ? 'Scrambling is switched off right now' : 'That code no longer works. Show a new one on your PC');
+  const hi = await r.json(); try { await openT(k, hi.priv, 'priv'); } catch { return toast('That code doesn\'t match your lists'); }
+  if (cfg.recovery){ const token = b64e(rnd(32)); const a = await safePost(k, '/keys', {add:{h:await safeToken(token), role:'device', name:deviceName()}}); if (!a.ok) return toast('Could not link this device'); cfg = {master:cfg.master, host:cfg.host, token}; }
+  await DB.put('meta',{key:'safe', value:{on:true, host:cfg.host, token:cfg.token, master:cfg.master, pub:hi.pub, priv:hi.priv}});
+  await safeMode(); toast('Linked. Bringing in your lists…'); render();
+  try { await wsSync(); } catch {} drainInbox(); syncAnyList(true); if (remindOn()) { try { await subscribePush(await inboxUrl()); } catch {} } scheduleSnapshot(); render();
+}
+async function safeNewKey(role, name, exp){ const token = b64e(rnd(role==='add' ? 18 : 32)); const r = await safePost(await safeCfg(), '/keys', {add:{h:await safeToken(token), role, name, exp}}); if (!r.ok) throw new Error('Could not make a new key'); return token; }
+async function safeLinkText(){ const c = await safeCfg(); return `np-safe:${c.master}.${b64e(te.encode(c.host))}.${await safeNewKey('device', 'Phone or tablet, linked ' + fmtShort(today()), 15*60*1000)}`; }
+// Siri's and the Watch shortcut's own address. Its key can only add things; it can't read anything.
+async function addAddress(which){
+  const c = await safeCfg(); if (!c){ const u = (await inboxUrl()).replace(/\/+$/,''); return u && u + '/add'; }
+  const have = (await DB.get('meta','safeAdd'))?.value || {};
+  if (!have[which]){ have[which] = await safeNewKey('add', which==='watch' ? 'Watch shortcut' : 'Siri shortcut'); await DB.put('meta',{key:'safeAdd', value:have}); }
+  return `${c.host}/a/${have[which]}/add`;
+}
+async function copyText(t, done){ try { await navigator.clipboard.writeText(t); toast(done); } catch { const sc = sheet(`<h2>Copy this</h2><textarea readonly rows="5" style="width:100%;font-size:14px">${esc(t)}</textarea><div class="row" style="justify-content:flex-end"><button class="btn">Done</button></div>`); sc.querySelector('textarea').select(); sc.querySelector('button').onclick = () => sc.remove(); } }
+async function safeAct(a, el){
+  const c = await safeCfg();
+  if (a==='sfon') return safeTurnOn();
+  if (a==='sfcode'){ const sc = sheet(`<h2>Use the recovery code</h2><label class="field"><span>Paste the code from your password manager</span><textarea id="sr-c" rows="4" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></label><div class="row" style="justify-content:flex-end"><button class="btn sec" id="sr-x">Cancel</button><button class="btn" id="sr-ok">Link this device</button></div>`);
+    sc.querySelector('#sr-x').onclick = () => sc.remove();
+    sc.querySelector('#sr-ok').onclick = async () => { const k = readCode(sc.querySelector('#sr-c').value, 'NPR1'); if (!k) return toast('That isn\'t a full recovery code'); sc.remove(); await safeLink({master:k.master, host:k.host, token:await ownerToken(k.master), recovery:true}); }; return; }
+  if (!c) return;
+  try {
+    if (a==='sfshow') return void copyText(recoveryCode(c), 'Recovery code copied. Paste it into your password manager');
+    if (a==='sfclaude') return void copyText(`NPC1.${c.master}.${b64e(te.encode(c.host))}.${await safeNewKey('claude', 'Claude Desktop, ' + fmtShort(today()))}`, 'Code for Claude copied');
+    if (a==='sfsiri') return void copyText(await addAddress('siri'), 'Siri address copied');
+    if (a==='sfcut'){ if (!(await ask(`Cut off "${el.dataset.n}"? It can't reach your lists any more until it's linked again.`,'Cut off'))) return; await safePost(c, '/keys', {remove:el.dataset.id}); const have = (await DB.get('meta','safeAdd'))?.value || {}; for (const [w,n] of [['siri','Siri shortcut'],['watch','Watch shortcut']]) if (el.dataset.n===n) delete have[w]; await DB.put('meta',{key:'safeAdd', value:have}); return safePaint(); }
+    if (a==='sfoff') return safeTurnOff();
+    if (a==='sfclean') return safeCleanup();
+  } catch(e){ toast(e.message); }
+}
+// Removes the old readable copies. Only after a clear yes, because there is no way back from it.
+async function safeCleanup(){
+  const c = await safeCfg(), hi = await (await safeCall(c, '/hello')).json(), used = +hi.oldUsed;
+  const warn = used ? ` The old address was last used ${new Date(used).toLocaleString([], {weekday:'long', hour:'numeric', minute:'2-digit'})}: make sure Siri and the Watch shortcut have their new addresses first.` : '';
+  if (!(await ask('Remove the old readable copies from Cloudflare and OneDrive, and retire the old address? After this you can\'t go back to how it was.' + warn,'Remove them'))) return;
+  toast('Removing…'); let more = true, n = 0;
+  while (more && n++ < 50){ const r = await safePost(c, '/cleanup'); if (!r.ok) throw new Error('Cloudflare said ' + r.status); more = (await r.json()).more; }
+  const acc = await driveAccount(); let od = !acc;
+  if (acc) try { if (!(await safeDrive(acc, true))) throw 0; od = true; for (const f of ['dayline-data.json','np-config.json','photos']){ const d = await api(acc, `${DRIVE}:/${f}:`, {method:'DELETE'}, false); if (!d.ok && d.status!==404) od = false; } } catch { od = false; }
+  await DB.del('meta','inboxUrl'); safePaint(); toast(od ? 'Old copies removed. Now empty the OneDrive recycle bin' : 'Removed from Cloudflare. OneDrive needs another try: press it again');
+}
+// The OneDrive backup, scrambled: one data file plus photos, in the app's own folder
+let safeDriveAt = null;
+async function safeDrive(acc, force){
+  const c = await safeCfg(), newest = Math.max(0, ...[...S.items.values(), ...S.lists.values()].map(x=>x.updatedAt||0));
+  const sent = new Set((await DB.get('meta','sdphotos'))?.value || []), want = new Set([...S.items.values()].filter(i=>!i.deleted).flatMap(i=>i.photos||[]));
+  for (const id of want) if (!sent.has(id)){ const p = await DB.get('photos', id); if (!p) continue; const sid = await safeId(c, 'photo:'+id);
+    const u = await api(acc, `${DRIVE}:/scrambled/photos/${sid}.np:/content`, {method:'PUT', headers:{'Content-Type':'application/octet-stream'}, body:await sealB(c, new Uint8Array(await p.blob.arrayBuffer()), sid)}, false); if (u.ok) sent.add(id); }
+  await DB.put('meta',{key:'sdphotos', value:[...sent]});
+  if (!force && newest <= +(localStorage.getItem('np-od-backup')||0)) return true;
+  const body = JSON.stringify({app:'dayline-scrambled', version:1, savedAt:new Date().toISOString(), x:await sealT(c, JSON.stringify({app:'dayline', version:1, items:[...S.items.values()], lists:[...S.lists.values()], photos:[]}), 'backup')});
+  const w = await api(acc, `${DRIVE}:/scrambled/nuclear-paperless-backup.json:/content`, {method:'PUT', headers:{'Content-Type':'application/json'}, body}, false);
+  if (!w.ok) throw new Error(`OneDrive said ${w.status}`); localStorage.setItem('np-od-backup', String(newest)); return true;
+}
+async function openScrambledBackup(data){ let c = await safeCfg(); const tryOpen = async k => JSON.parse(await openT(k, data.x, 'backup'));
+  if (c) try { return await tryOpen(c); } catch {}
+  const t = prompt('This backup is scrambled. Paste your recovery code to open it:'), k = t && readCode(t, 'NPR1'); if (!k) return null;
+  try { return await tryOpen(await safeKeys({...k, on:true})); } catch { return null; } }
+function safeHtml(){ return `<section class="section" style="padding:14px"><div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('link')}</span><span class="t">Online privacy</span></div><div id="safebox"><p class="note">Checking…</p></div></section>`; }
+async function safePaint(){
+  const el = document.getElementById('safebox'); if (!el) return; const c = await safeCfg();
+  if (!c){ const u = (await DB.get('meta','inboxUrl'))?.value?.replace(/\/+$/,''); let st = null;
+    if (u && !S.needSafe) try { st = await (await fetch(u + '/storage', {cache:'no-store'})).json(); } catch {}
+    const link = `<div class="row"><button class="btn ${S.needSafe?'':'sec'}" data-act="linkscan">Scan code</button><button class="btn sec" data-act="sfcode">Use recovery code</button></div>`;
+    el.innerHTML = S.needSafe || st?.error && !st.store ? `<p class="note">Your lists are scrambled. Link this device to open them: on your PC, press Show code.</p>${link}`
+      : !st?.safe ? `<p class="note">Scrambling your online copies is ready to set up, but it's switched off. It needs the new Cloudflare code first.</p>${u ? '' : link}`
+      : `<p class="note">Scrambling is <b>off</b>. When you turn it on, Cloudflare and OneDrive only hold copies that your own devices can open. Do this on your PC, then link your other devices.</p><div class="row"><button class="btn" data-act="sfon">Scramble my online copies</button></div>`;
+    return; }
+  let hi = {}, keys = []; try { hi = await (await safeCall(c, '/hello')).json(); keys = (await (await safeCall(c, '/keys')).json()).keys || []; } catch {}
+  el.innerHTML = `<p class="note">Scrambling is <b>on</b>. Cloudflare and OneDrive only get copies that your own devices can open.</p>
+    <div class="row" style="flex-wrap:wrap"><button class="btn" data-act="linkshow">Link a phone or tablet</button><button class="btn sec" data-act="sfclaude">Copy code for Claude</button><button class="btn sec" data-act="sfsiri">Copy Siri address</button><button class="btn sec" data-act="sfshow">Copy recovery code</button></div>
+    <p class="note" style="margin:14px 0 4px"><b>What can reach your lists</b></p>${keys.map(k=>`<div class="row" style="gap:6px;margin:4px 0"><span style="flex:1">${esc(k.name)}${k.me?' (this device)':''}<span class="note"> · ${k.role==='add'?'can only add':k.fixed?'for emergencies':'can read and change'}</span></span>${k.me||k.fixed?'':`<button class="iconbtn" data-act="sfcut" data-id="${esc(k.id)}" data-n="${esc(k.name)}" aria-label="Cut off ${esc(k.name)}">${ic('x')}</button>`}</div>`).join('')}
+    ${hi.on && !hi.oldOff ? `<p class="note" style="margin-top:14px">The old readable copies are still there, so you can go back. Remove them once everything works.</p><div class="row" style="flex-wrap:wrap"><button class="btn sec" data-act="sfoff">Go back to how it was</button><button class="btn danger" data-act="sfclean">Remove old readable copies…</button></div>` : hi.oldOff ? '<p class="note" style="margin-top:14px">The old readable copies are removed.</p><div class="row"><button class="btn sec" data-act="sfclean">Run the removal again</button></div>' : ''}`;
+}
+
 /* ---------- Voice inbox (Siri / Claude) ---------- */
 // The inbox address (with its secret key) is kept on this device and in your private OneDrive data, never in the app's code.
 const WEEKDAYS = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
@@ -4838,13 +5082,13 @@ function siriFormat(t){
   return String(t||'').replace(/\s*\bdash\b\s*/gi,' - ').replace(/\s+[-–—]\s+/g,' - ').replace(/\s{2,}/g,' ').trim()
     .replace(/(^|[\s(\/"])(\p{Ll})/gu, (_,pre,ch)=>pre+ch.toUpperCase());
 }
-async function inboxUrl(){ return (await DB.get('meta','inboxUrl'))?.value || ''; }
+async function inboxUrl(){ const s = await safeCfg(); return s ? s.host + '/s' : (await DB.get('meta','inboxUrl'))?.value || ''; }
 let draining = false;
 async function drainInbox(){
   const base = (await inboxUrl()).replace(/\/+$/,''); if (!base || draining || !navigator.onLine) return;
   draining = true;
   try {
-    const r = await fetch(base + '/pending'); if (!r.ok) return;
+    const r = await nfetch(base + '/pending'); if (!r.ok) return;
     const {items=[]} = await r.json(); if (!items.length) return;
     const done = [], marked = []; let added = 0, wmsg = '';
     for (const e of items){
@@ -4867,7 +5111,7 @@ async function drainInbox(){
       await addItem(toNyf ? 'unfiled' : p.container, p.title, {notes:p.notes, inboxId:e.id, from:e.source||'Voice', ...(toNyf && p.day ? {forDay:p.day} : {})});
       done.push(e.id); added++;
     }
-    await fetch(base + '/ack', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ids:done})});
+    await nfetch(base + '/ack', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ids:done})});
     render(); if (added || marked.length || wmsg) toast([marked.length ? 'Habits: ' + marked.join(', ') : '', added ? `${added} new from Siri / Claude` : '', wmsg].filter(Boolean).join(' · '));
   } catch {} finally { draining = false; }
 }
@@ -4903,8 +5147,8 @@ const unb64u = t => Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/') +
 async function subscribePush(base){
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
-  if (!sub){ const {key} = await (await fetch(base + '/vapid')).json(); sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:unb64u(key)}); }
-  const r = await fetch(base + '/pushsub', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sub:sub.toJSON(), device: IS_PHONE ? 'Phone' : 'PC'})});
+  if (!sub){ const {key} = await (await nfetch(base + '/vapid')).json(); sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:unb64u(key)}); }
+  const r = await nfetch(base + '/pushsub', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sub:sub.toJSON(), device: IS_PHONE ? 'Phone' : 'PC'})});
   if (!r.ok) throw new Error('inbox');
   localStorage.setItem('np-remind-at', today());
 }
@@ -4919,11 +5163,11 @@ async function enableReminders(){
 }
 async function disableReminders(){
   try { const base = (await inboxUrl()).replace(/\/+$/,''); const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
-    if (sub){ await fetch(base + '/pushsub', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sub:sub.toJSON(), off:true})}); await sub.unsubscribe(); } } catch {}
+    if (sub){ await nfetch(base + '/pushsub', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sub:sub.toJSON(), off:true})}); await sub.unsubscribe(); } } catch {}
   localStorage.setItem('np-remind','off'); render(); toast('Reminders are off on this device');
 }
 async function testReminder(){
-  try { const base = (await inboxUrl()).replace(/\/+$/,''); const r = await (await fetch(base + '/testpush', {method:'POST'})).json();
+  try { const base = (await inboxUrl()).replace(/\/+$/,''); const r = await (await nfetch(base + '/testpush', {method:'POST'})).json();
     toast(r.ok ? 'Test sent: it should arrive in a few seconds' : 'The test didn\'t go through. The inbox may need its newest code'); }
   catch { toast('The test didn\'t go through. Check your connection'); }
 }
@@ -4941,7 +5185,7 @@ async function pushReminders(base){
     list.push({id:'habits-'+d, at:q.getTime(), title:'Evening check-in: mark your habits and decide how tonight ends'}); }
   list.push(...foodReminders());
   const body = JSON.stringify(list); if (body === lastRem) return;
-  try { const r = await fetch(base + '/reminders', {method:'POST', headers:{'Content-Type':'application/json'}, body}); if (r.ok){ lastRem = body; try { localStorage.setItem('np-lastrem', body); } catch {} } } catch {}
+  try { const r = await nfetch(base + '/reminders', {method:'POST', headers:{'Content-Type':'application/json'}, body}); if (r.ok){ lastRem = body; try { localStorage.setItem('np-lastrem', body); } catch {} } } catch {}
 }
 // One-time offer on the phone
 function offerReminders(){
@@ -4987,7 +5231,7 @@ async function pushSnapshot(){
   if (content===lastSnap) return; // unchanged: don't rewrite it (each write uses up part of the inbox's daily allowance)
   if (Date.now()-lastSnapAt < 5*60*1000){ clearTimeout(snapTimer); snapTimer = setTimeout(pushSnapshot, 5*60*1000 - (Date.now()-lastSnapAt) + 500); return; } // at most every 5 minutes (fewer saves on Cloudflare)
   const body = JSON.stringify({at:new Date().toLocaleString(), atIso:new Date().toISOString(), ...JSON.parse(content)});
-  try { const r = await fetch(base + '/snapshot', {method:'POST', headers:{'Content-Type':'application/json'}, body}); if (r.ok){ lastSnap = content; lastSnapAt = Date.now(); } } catch {}
+  try { const r = await nfetch(base + '/snapshot', {method:'POST', headers:{'Content-Type':'application/json'}, body}); if (r.ok){ lastSnap = content; lastSnapAt = Date.now(); } } catch {}
 }
 let snapTimer; function scheduleSnapshot(){ clearTimeout(snapTimer); snapTimer = setTimeout(pushSnapshot, 4000); }
 /* AnyList meal plan -> one "Dinner: …" activity per day in Day Plan (via the voice inbox, which holds the private AnyList link) */
@@ -5029,9 +5273,9 @@ async function syncAnyList(force){
   if (Date.now() - last < 60*60*1000) return; // at most once an hour per device, even across reloads ("force" no longer skips this)
   localStorage.setItem('np-al-last', String(Date.now()));
   let data; try {
-    const st = await fetch(base + '/alstatus'); if (!st.ok) return; const s = await st.json();
+    const st = await nfetch(base + '/alstatus'); if (!st.ok) return; const s = await st.json();
     if (s.v !== 2 || !s.enabled || (s.paused && !s.at)) return;
-    const r = await fetch(base + '/anylist'); if (!r.ok) return; data = await r.json(); } catch { return; }
+    const r = await nfetch(base + '/anylist'); if (!r.ok) return; data = await r.json(); } catch { return; }
   if (Array.isArray(data.meals) && await applyMeals(data.meals)) render();
   const want = ((await DB.get('meta','anylistName'))?.value || '').toLowerCase().trim();
   const src = (data.lists||[]).find(l => want ? l.name.toLowerCase()===want : /grocer/i.test(l.name)) || (!want && data.lists?.[0]);
@@ -5053,6 +5297,7 @@ async function syncAnyList(force){
   if (changed) render();
 }
 async function editInbox(){
+  if (await safeCfg()) return toast('Your lists are scrambled: use Online privacy above to link devices and copy the Siri address');
   const cur = await inboxUrl();
   const sc = sheet(`<h2>Voice inbox</h2>
     <p class="note">Paste the private inbox address here. Activities you add with Siri or Claude are collected whenever Nuclear Paperless opens.</p>
@@ -5147,6 +5392,7 @@ function importBackup(){
   inp.onchange = async () => {
     const f = inp.files[0]; if (!f) return;
     let data; try { data = JSON.parse(await f.text()); } catch { return toast('That file is not a Nuclear Paperless backup'); }
+    if (data.app==='dayline-scrambled'){ data = await openScrambledBackup(data); if (!data) return toast('That recovery code doesn\'t open this backup'); }
     if (data.app!=='dayline') return toast('That file is not a Nuclear Paperless backup');
     if (!(await ask('Replace everything on this device with this backup?','Restore'))) return;
     for (const s of ['items','lists','photos']) await DB.clear(s);
@@ -5262,7 +5508,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v177';
+const APP_BUILD = 'nuclear-paperless-v178';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
@@ -5284,7 +5530,7 @@ async function checkForUpdate(){
   await checkFriday(); render(); keepAwake(); await mergeGroups(); await freshStart(); await autoFinish(); carryOver(false); tidyTeams(); generateRepeats();
   if (cloudReady()){ syncNow(false); autoFriday().then(autoRefreshCalendars); addEventListener('online', ()=>syncNow(false)); }
   setTimeout(autoRefreshCalendars, 3000); // calendar links (team calendars) refresh on every open, even without OneDrive signed in (update 165)
-  inboxUrl().then(u => { S.needLink = IS_PHONE && !u; if (S.needLink) render(); });
+  inboxUrl().then(u => { if (S.needSafe) return; S.needLink = IS_PHONE && !u; if (S.needLink) render(); });
   drainInbox(); syncAnyList(); scheduleSnapshot(); refreshPush(); setTimeout(offerReminders, 2500); addEventListener('online', ()=>{ drainInbox(); syncAnyList(true); scheduleSnapshot(); });
   setInterval(()=>{ if (!document.hidden) syncAnyList(); }, 15*60*1000);
   document.addEventListener('visibilitychange', ()=>{ if (!document.hidden) onWake(); });

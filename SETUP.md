@@ -109,6 +109,16 @@ Create a second shortcut named **What's on my list** with three actions:
 
 Variations: add `?day=tomorrow`, `?list=must` or `?list=groceries` to the address, for example a third shortcut called "What's tomorrow". The app refreshes this private copy whenever it's open and online.
 
+### Scramble your online copies (optional, off until you turn it on)
+Needs the D1 database and the inbox code from update 178 or later.
+1. On your PC: **Settings › Online privacy › Scramble my online copies**. Save the recovery code in your password manager, type its last 4 characters, and click **Turn on**. If anything goes wrong partway, nothing changes.
+2. Link each phone or tablet again: **Link a phone or tablet** on the PC, then **Settings › Scan code** on the phone. Each code works for one device, for 15 minutes.
+3. Claude Desktop: install `claude-desktop/nuclear-paperless-scrambled.mcpb` and paste the code from **Copy code for Claude**.
+4. Siri: **Copy Siri address** on the iPhone, and paste it over the old address in your shortcut. It already ends in `/add`. The Watch shortcut's address comes from **Health › Activity › Copy shortcut address**. Both can only add things.
+5. When everything works, **Remove old readable copies** deletes the old ones and retires the old address. Until then, **Go back to how it was** undoes everything.
+
+Asking Siri to read your lists aloud doesn't work while scrambling is on. If you lose the recovery code and every linked device, nobody can open your lists.
+
 ### Claude Desktop (private, recommended)
 Run the one-line installer in [claude-desktop/README.md](claude-desktop/README.md). It sets up a connector on your own PC only, so it is never shared with your Claude workspace. Claude can then do anything you can do in the app: add, change, tick off, delete, move and copy activities, manage lists, list sections and projects, and read and mark your habits. After an inbox update, quit and reopen Claude Desktop to get any new abilities.
 

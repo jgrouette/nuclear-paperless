@@ -22,6 +22,11 @@ The owner expects every finished change to be live without having to ask. When a
 
 - `inbox-worker/worker.js` runs on Cloudflare. After changing it, tell the owner to paste the new code into the worker (Edit code › Deploy), as in `SETUP.md`.
 - `claude-desktop/` is installed on the owner's PC; say when it needs reinstalling.
+- Claude's tools live in `inbox-worker/worker.js`. In scrambled mode they run on the owner's PC instead, so after changing them also run `node claude-desktop/scrambled/build.js`, and the owner has to reinstall `nuclear-paperless-scrambled.mcpb`.
+
+## Scrambled mode
+
+- Everything sent to the inbox goes through `nfetch()` in `index.html`, which scrambles it when the mode is on. Never call the inbox with plain `fetch()`.
 
 ## Conventions
 

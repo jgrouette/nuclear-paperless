@@ -21,11 +21,16 @@
 //   GET  /<KEY>/sync?since=N  shared copy of all lists for every device (changed parts since N)
 //   POST /<KEY>/sync       {b, items, lists}: save changes for one of 32 parts (newest change wins per activity/list)
 //   GET|POST /<KEY>/photo?id=…  activity photos shared between devices
+// Scrambled mode (app update 178+, off until it's turned on in the app's Settings): the same actions live under /s/<action>, and the key
+//   travels in a header (Authorization: Bearer <key>) instead of the address. Siri and the Watch shortcut use /a/<key>/add, and their keys
+//   can only add. Each device, Siri, the Watch shortcut and
+//   Claude has its own key that can be cut off; only a fingerprint of each key is kept here. Lists, notes, photos and reminder names
+//   arrive already scrambled and this worker can't read them. What Siri sends is scrambled here before it is stored.
 // Setup: KV namespace bound as INBOX, secret SECRET_KEY (a long random string).
 // Optional (recommended): a D1 database bound as DB. Everything except photos is then kept in D1, which allows
 // 100,000 saves a day on the free plan instead of KV's 1,000. The first request copies what's in KV across by itself.
 
-const CORS = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Accept,Mcp-Session-Id,Mcp-Protocol-Version'};
+const CORS = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'Authorization,Content-Type,Accept,Mcp-Session-Id,Mcp-Protocol-Version'};
 const json = (o, status=200) => new Response(JSON.stringify(o), {status, headers:{'Content-Type':'application/json', ...CORS}});
 const LISTS = 'Day Plan, Work, Must Do, Should Do, Want to Do, or the name of one of your own lists (e.g. Groceries)';
 
@@ -35,7 +40,8 @@ async function add(env, {text, list, date, source, action, target}){
   const id = `${Date.now().toString(36)}-${crypto.randomUUID().slice(0,8)}`;
   const entry = {id, text, list: list ? String(list).slice(0,80) : '', date: date ? String(date).slice(0,20) : '', source: String(source||'').slice(0,40), at: new Date().toISOString()};
   if (action === 'remove') Object.assign(entry, {action:'remove', target:String(target||'').slice(0,80)});
-  await env.INBOX.put('item:'+id, JSON.stringify(entry), {expirationTtl: 60*60*24*60}); // kept up to 60 days
+  const kept = env.safe?.on ? {id, x: await sealFor(env.safe.pub, JSON.stringify(entry))} : entry; // scrambled mode: only your devices can open it
+  await env.INBOX.put('item:'+id, JSON.stringify(kept), {expirationTtl: 60*60*24*60}); // kept up to 60 days
   await env.INBOX.put('inbox:flag', '1'); // tells the app's check there is something waiting (saves a costly list every minute)
   return entry;
 }
@@ -247,10 +253,10 @@ function tidyTitle(title, container){
   const t = parseTime(title); return t ? `${clock(t.mins)}${t.rest ? ' - '+t.rest : ''}` : title;
 }
 
-async function loadShared(env){
-  const idx = JSON.parse(await env.INBOX.get('sync:index') || '{}');
+async function loadShared(env, pre='sync:'){
+  const idx = JSON.parse(await env.INBOX.get(pre+'index') || '{}');
   const items = new Map(), lists = new Map();
-  await Promise.all(Object.keys(idx).map(async b => { const raw = await env.INBOX.get('sync:b'+b); if (!raw) return; const j = JSON.parse(raw);
+  await Promise.all(Object.keys(idx).map(async b => { const raw = await env.INBOX.get(pre+'b'+b); if (!raw) return; const j = JSON.parse(raw);
     for (const x of Object.values(j.i||{})) items.set(x.id, x); for (const x of Object.values(j.l||{})) lists.set(x.id, x); }));
   return {env, items, lists, touched:new Map(), today: localDate(env.TZ, 0), any: Object.keys(idx).length>0};
 }
@@ -693,7 +699,7 @@ async function sendReminders(env){
     for (let n = 0; n < 2; n++){ // two dings
       if (n) await new Promise(ok => setTimeout(ok, 1500));
       for (const s of subs){ if (dead.includes(s.endpoint)) continue;
-        try { const res = await webPush(env, s, {title:'In 2 minutes', body:r.title, tag: tag + '-' + n, ding: n});
+        try { const res = await webPush(env, s, {title:'In 2 minutes', body:r.title||'', ...(r.x ? {x:r.x} : {}), tag: tag + '-' + n, ding: n});
           if (res.status === 404 || res.status === 410) dead.push(s.endpoint); } catch {} }
     }
   }
@@ -723,13 +729,14 @@ async function d1CopyFromKV(env){ const kv = env.KV_RAW || env.INBOX; // one tim
 }
 function withStore(env){
   if (!env.DB) return env;
-  const kv = env.INBOX, db = env.DB, now = () => Date.now();
+  const kv = env.INBOX, db = env.DB, now = () => Date.now(), flags = {rest:false};
   const store = {
     async get(k, type){ if (k.startsWith('photo:')) return kv.get(k, type); await d1Setup(env);
       const row = await db.prepare('SELECT v, exp FROM kv WHERE k = ?').bind(k).first();
-      if (row && !(row.exp && row.exp < now())) return type === 'json' ? JSON.parse(row.v) : row.v;
+      if (row && !(row.exp && row.exp < now())){ const v = row.v.startsWith(REST_MARK) ? await restOpen(env, row.v) : row.v; return type === 'json' ? JSON.parse(v) : v; }
       return row || d1Moved ? null : kv.get(k, type); },
     async put(k, v, opt = {}){ if (k.startsWith('photo:')) return kv.put(k, v, opt); await d1Setup(env);
+      if (flags.rest && REST_KEYS.test(k)) v = await restSeal(env, typeof v === 'string' ? v : JSON.stringify(v));
       const exp = opt.expirationTtl ? now() + opt.expirationTtl*1000 : opt.expiration ? opt.expiration*1000 : null;
       await db.prepare('INSERT OR REPLACE INTO kv (k, v, exp) VALUES (?, ?, ?)').bind(k, typeof v === 'string' ? v : JSON.stringify(v), exp).run(); },
     async delete(k){ if (k.startsWith('photo:')) return kv.delete(k); await d1Setup(env); await db.prepare('DELETE FROM kv WHERE k = ?').bind(k).run(); },
@@ -737,11 +744,77 @@ function withStore(env){
       const {results} = await db.prepare('SELECT k, exp FROM kv WHERE k >= ? AND k < ? AND (exp IS NULL OR exp > ?) ORDER BY k LIMIT ?').bind(prefix, prefix + '\uffff', now(), limit).all();
       return {keys: results.map(r => ({name:r.k, ...(r.exp ? {expiration:Math.floor(r.exp/1000)} : {})})), list_complete:true}; },
   };
-  return {...env, INBOX: store, KV_RAW: kv};
+  return {...env, INBOX: store, KV_RAW: kv, storeFlags: flags};
 }
 async function d1Tidy(env){ // once an hour: clear out expired entries (reminder ticks, old inbox items)
   if (!env.DB || new Date().getUTCMinutes() !== 7) return;
   try { await d1Setup(env); await env.DB.prepare('DELETE FROM kv WHERE exp IS NOT NULL AND exp < ?').bind(Date.now()).run(); } catch {}
+}
+
+/* ---- Scrambled mode (app update 178) ---- */
+const b64big = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i+8192)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
+const sha = async t => b64u(await crypto.subtle.digest('SHA-256', enc(t)));
+// For the few things this worker has to be able to read itself (AnyList copy, calendar links, push addresses): stored scrambled with the
+// worker's own secret, so they can't be read from the database alone.
+const REST_MARK = 'enc1:', REST_KEYS = /^(al:(data|tokens|tokens:old)|cal:links|push:subs|vapid)$/;
+const restKey = async env => crypto.subtle.importKey('raw', await hkdf(enc('np-rest'), enc(env.SECRET_KEY), enc('at-rest'), 32), 'AES-GCM', false, ['encrypt','decrypt']);
+async function restSeal(env, v){ const iv = crypto.getRandomValues(new Uint8Array(12)); return REST_MARK + b64big(cat(iv, new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, await restKey(env), enc(v))))); }
+async function restOpen(env, v){ const b = unb64u(v.slice(REST_MARK.length)); return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM', iv:b.subarray(0,12)}, await restKey(env), b.subarray(12))); }
+// Scramble something so that only your own devices can open it (they hold the matching private key)
+async function sealFor(pub, text){
+  const eph = await crypto.subtle.generateKey({name:'ECDH', namedCurve:'P-256'}, true, ['deriveBits']), ep = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({name:'ECDH', public: await crypto.subtle.importKey('raw', unb64u(pub), {name:'ECDH', namedCurve:'P-256'}, false, [])}, eph.privateKey, 256));
+  const k = await crypto.subtle.importKey('raw', await hkdf(ep, shared, enc('np-seal'), 32), 'AES-GCM', false, ['encrypt']), iv = crypto.getRandomValues(new Uint8Array(12));
+  return b64big(cat(ep, iv, new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, k, enc(text)))));
+}
+// safe:state = {on, prep, oldOff, pub, priv (scrambled), keys:[{id, h, role, name, at, exp}], at}
+async function withSafe(env){ if (!env.DB) return env; const safe = JSON.parse(await env.INBOX.get('safe:state') || 'null'); env.storeFlags.rest = !!safe?.on; return {...env, safe}; }
+const saveSafe = (env, s) => { env.safe = s; env.storeFlags.rest = !!s.on; return env.INBOX.put('safe:state', JSON.stringify(s)); };
+const newKey = k => ({id:crypto.randomUUID().slice(0,8), h:String(k.h||'').slice(0,64), role:['device','add','claude'].includes(k.role) ? k.role : 'add', name:String(k.name||'').slice(0,60), at:Date.now(), ...(k.exp ? {exp:Date.now() + Math.min(+k.exp||0, 3600000)} : {}), ...(k.fixed ? {fixed:1} : {})});
+const ROLE_CAN = {add:['add'], claude:['sync','hello']};
+async function safeRequest(req, env, action, addKey){
+  const s = env.safe, tok = addKey || (req.headers.get('Authorization')||'').replace(/^Bearer\s+/i,'').trim() || (req.headers.get('Key')||'').trim();
+  if (!s || !tok) return json({error:'Not found'}, 404);
+  const h = await sha(tok), k = s.keys.find(x => x.h === h);
+  if (addKey && k && k.role !== 'add') return json({error:'Not found'}, 404);
+  if (!k || (k.exp && k.exp < Date.now())) return json({error:'This key is not in use', cut:true}, 401);
+  if (ROLE_CAN[k.role] && !ROLE_CAN[k.role].includes(action)) return json({error:'This key cannot do that'}, 403);
+  if (!s.on && !s.prep) return json({error:'Scrambling is switched off', off:true}, 423);
+  if (k.exp){ delete k.exp; await saveSafe(env, s); } // a linking code that was used stays; one that wasn't runs out by itself
+  if (action === 'hello') return json({ok:true, on:!!s.on, oldOff:!!s.oldOff, role:k.role, pub:s.pub, priv:s.priv, oldUsed:s.oldOff ? null : await env.INBOX.get('safe:oldused')});
+  if (action === 'on' && req.method === 'POST'){ s.on = true; s.prep = false; s.at = Date.now(); await saveSafe(env, s);
+    for (const n of ['al:data','al:tokens','al:tokens:old','cal:links','push:subs','vapid']) await rescramble(env, n); return json({ok:true}); }
+  if (action === 'off' && req.method === 'POST'){ if (s.oldOff) return json({ok:false, message:'The old copy was already removed'}, 409); s.on = false; s.prep = false; await saveSafe(env, s); return json({ok:true}); }
+  if (action === 'oldsync' && req.method === 'POST'){ if (s.oldOff) return json({ok:false}, 409); return syncPost(req, env, 'sync:', true); } // going back: bring the old copy up to date
+  if (action === 'oldphoto' && req.method === 'POST'){ if (s.oldOff) return json({ok:false}, 409); return photo(req, env, ''); }
+  if (action === 'keys' && req.method === 'GET') return json({keys: s.keys.filter(x => !(x.exp && x.exp < Date.now())).map(({h:_, ...x}) => ({...x, me:x.id===k.id}))});
+  if (action === 'keys' && req.method === 'POST'){ const b = await req.json().catch(()=>({}));
+    s.keys = s.keys.filter(x => !(x.exp && x.exp < Date.now()));
+    if (b.add){ if (!b.add.h || s.keys.length >= 40) return json({ok:false}, 400); s.keys.push(newKey({...b.add, fixed:0})); }
+    if (b.remove) s.keys = s.keys.filter(x => x.id !== b.remove || x.fixed || x.id === k.id);
+    await saveSafe(env, s); return json({ok:true}); }
+  if (action === 'cleanup' && req.method === 'POST'){ // only ever called after a separate yes in the app: removes the old readable copies and retires the old address
+    if (!s.on) return json({ok:false}, 409);
+    s.oldOff = true; await saveSafe(env, s);
+    await env.DB.prepare("DELETE FROM kv WHERE k LIKE 'sync:%' OR k IN ('snapshot','safe:oldused')").run();
+    const rem = JSON.parse(await env.INBOX.get('reminders') || '[]'); if (rem.some(r => !r.x)) await env.INBOX.put('reminders', JSON.stringify(rem.filter(r => r.x)));
+    let n = 0, cursor; do { const page = await env.KV_RAW.list({cursor});
+      for (const x of page.keys){ if (x.name.startsWith('photo:x-')) continue; if (n >= 150) return json({ok:true, more:true}); await env.KV_RAW.delete(x.name); n++; }
+      cursor = page.list_complete ? null : page.cursor; } while (cursor);
+    return json({ok:true, more:false}); }
+  if (['mcp','snapshot','read','remove'].includes(action)) return json({error:'Not available while your lists are scrambled'}, 404);
+  return act(req, env, action, true);
+}
+async function rescramble(env, name){ const v = await env.INBOX.get(name); if (v == null) return; const row = await env.DB.prepare('SELECT exp FROM kv WHERE k = ?').bind(name).first();
+  await env.INBOX.put(name, v, row?.exp ? {expiration:Math.floor(row.exp/1000)} : {}); }
+// Switching on starts here, with the old address: it only prepares. Nothing changes for any device until /s/on.
+async function safeSetup(req, env){
+  if (!env.DB) return json({ok:false, message:'This needs the D1 database'}, 400);
+  if (env.safe?.on) return json({ok:false, message:'Scrambling is already on', on:true}, 409);
+  const b = await req.json().catch(()=>({})); if (!b.pub || !b.priv || !Array.isArray(b.keys) || b.keys.length < 2) return json({ok:false, message:'Bad setup'}, 400);
+  await env.DB.prepare("DELETE FROM kv WHERE k LIKE 'xs:%'").run(); // leftovers of an earlier unfinished try (scrambled, never in use)
+  await saveSafe(env, {on:false, prep:true, pub:b.pub, priv:b.priv, keys:b.keys.slice(0,5).map(newKey), at:Date.now()});
+  return json({ok:true});
 }
 
 export default {
@@ -750,25 +823,61 @@ export default {
     catch(e){ return json({ok:false, error:String(e && e.message || e).slice(0,300), message:'Sorry, Nuclear Paperless inbox had a problem: ' + String(e && e.message || e).slice(0,200)}, 500); }
   },
   // Runs every minute once a Cron Trigger is added (Settings › Triggers › Cron Triggers: * * * * *)
-  async scheduled(event, env, ctx){ env = withStore(env); ctx.waitUntil(sendReminders(env)); ctx.waitUntil(d1Tidy(env)); },
+  async scheduled(event, env, ctx){ env = await withSafe(withStore(env)); ctx.waitUntil(sendReminders(env)); ctx.waitUntil(d1Tidy(env)); },
 };
 async function handle(req, env){
     if (req.method === 'OPTIONS') return new Response(null, {headers:CORS});
-    env = withStore(env);
+    env = await withSafe(withStore(env));
     const [, rawKey, action] = new URL(req.url).pathname.split('/');
+    if (rawKey === 's') return safeRequest(req, env, action);
+    if (rawKey === 'a') return safeRequest(req, env, new URL(req.url).pathname.split('/')[3], action); // Siri and Watch: an address whose key can only add
     let key = rawKey||''; try { key = decodeURIComponent(key); } catch {}
     // constant-time-ish key check
     const a = new TextEncoder().encode(key||''), b = new TextEncoder().encode(env.SECRET_KEY||'');
     let diff = a.length ^ b.length; for (let i=0;i<Math.max(a.length,b.length);i++) diff |= (a[i]||0) ^ (b[i]||0);
-    if (!env.SECRET_KEY || diff) return json({error:'Not found'}, 404);
-
+    if (!env.SECRET_KEY || diff || env.safe?.oldOff) return json({error:'Not found'}, 404);
+    if (action === 'safe' && req.method === 'POST') return safeSetup(req, env);
+    if (env.safe?.on){ // scrambled mode is on: the old address can only still add things (Siri, Watch) until it's retired
+      if (action !== 'add') return json({error:'Your lists are scrambled now. Link this device again, or update the Claude Desktop file.', safe:true}, 423);
+      if (req.method === 'POST') await env.INBOX.put('safe:oldused', String(Date.now()));
+    }
+    return act(req, env, action, false);
+}
+async function syncPost(req, env, pre, newest){
+      const body = await req.json().catch(()=>({}));
+      // Several parts can come in one go (app update 88+): each changed part is one write, plus one write for the index.
+      const list = Array.isArray(body.parts) ? body.parts : [body], now = Date.now(), touchedParts = []; let changed = 0;
+      for (const {b, items=[], lists=[]} of list){
+      const n = Number(b); if (!(n>=0 && n<32)){ if (list.length===1) return json({ok:false, message:'Bad part'}, 400); continue; }
+      const bucket = JSON.parse(await env.INBOX.get(pre+'b'+n) || '{"i":{},"l":{},"s":0}'); let ch = 0;
+      // A change made from the version stored here is taken. If both devices changed the same thing, the phone's change wins (else the newer one).
+      const wins = (r, cur) => { if (!cur) return true; if ((r.updatedAt||0) === (cur.updatedAt||0)) return false; if (newest) return (r.updatedAt||0) > (cur.updatedAt||0);
+        if (r.base !== undefined && r.base === cur.updatedAt) return true;
+        if (!!r.ph !== !!cur.ph) return !!r.ph; return (r.updatedAt||0) > (cur.updatedAt||0); };
+      const take = (map, recs) => { for (const r of recs){ if (!r || !r.id) continue; const cur = map[r.id];
+        if (wins(r, cur)){ delete r.base; r._s = now; map[r.id] = r; ch++; } } };
+      take(bucket.i, items); take(bucket.l, lists);
+      if (ch){ bucket.s = now; await env.INBOX.put(pre+'b'+n, JSON.stringify(bucket)); touchedParts.push(n); changed += ch; }
+      }
+      if (touchedParts.length){ const idx = JSON.parse(await env.INBOX.get(pre+'index') || '{}'); for (const n of touchedParts) idx[n] = now; await env.INBOX.put(pre+'index', JSON.stringify(idx)); }
+      return json({ok:true, changed, batch:true});
+}
+async function photo(req, env, pre){
+      const id = (new URL(req.url).searchParams.get('id')||'').replace(/[^\w-]/g,'').slice(0,80); if (!id) return json({ok:false}, 400);
+      if (req.method === 'POST'){ const buf = await req.arrayBuffer(); if (buf.byteLength > 8000000) return json({ok:false, message:'Too large'}, 413);
+        await env.INBOX.put('photo:'+pre+id, buf); return json({ok:true}); }
+      const v = await env.INBOX.get('photo:'+pre+id, 'arrayBuffer'); if (!v) return json({ok:false}, 404);
+      return new Response(v, {headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store', ...CORS}});
+}
+async function act(req, env, action, safe){
+    const pre = safe ? 'xs:' : 'sync:';
     if (action === 'storage' && req.method === 'GET'){ // where the shared copy is kept (shown in the app's Settings)
       if (!env.DB) return json({store:'kv'});
-      const out = {store:'d1'}, step = async (name, f) => { try { out[name] = await f(); } catch(e){ out[name] = 'FAILED: ' + String(e.message||e).slice(0,200); out.error = out.error || name + ': ' + String(e.message||e).slice(0,200); } };
+      const out = {store:'d1', safe: env.safe?.on ? 'on' : 'ready'}, step = async (name, f) => { try { out[name] = await f(); } catch(e){ out[name] = 'FAILED: ' + String(e.message||e).slice(0,200); out.error = out.error || name + ': ' + String(e.message||e).slice(0,200); } };
       await step('moved', async () => { await d1Setup(env); const m = await env.DB.prepare("SELECT v FROM kv WHERE k = 'd1:moved'").first(); return m ? JSON.parse(m.v) : null; });
       if (new URL(req.url).searchParams.get('check')){ // health check shown in the app's Settings
         await step('keys', async () => (await env.DB.prepare("SELECT substr(k,1,instr(k||':',':')-1) AS p, count(*) AS n, max(length(v)) AS big FROM kv GROUP BY p").all()).results);
-        await step('shared', async () => { const c = await loadShared(env); return {items:c.items.size, lists:c.lists.size}; });
+        await step('shared', async () => { const c = await loadShared(env, pre); return {items:c.items.size, lists:c.lists.size}; });
         await step('waiting', async () => (await env.INBOX.list({prefix:'item:'})).keys.length);
         await step('flag', async () => !!(await env.INBOX.get('inbox:flag')));
         await step('write', async () => { await env.INBOX.put('diag:test', String(Date.now()), {expirationTtl:600}); return !!(await env.INBOX.get('diag:test')); });
@@ -804,37 +913,13 @@ async function handle(req, env){
     // ---- Shared copy for all devices (phone and PC read and write the same place) ----
     if (action === 'sync' && req.method === 'GET'){
       const since = +(new URL(req.url).searchParams.get('since')||0), now = Date.now();
-      const idx = JSON.parse(await env.INBOX.get('sync:index') || '{}');
+      const idx = JSON.parse(await env.INBOX.get(pre+'index') || '{}');
       const parts = [];
-      for (const [b, s] of Object.entries(idx)) if (s > since){ const raw = await env.INBOX.get('sync:b'+b); if (raw) parts.push(JSON.stringify(b)+':'+raw); }
+      for (const [b, s] of Object.entries(idx)) if (s > since){ const raw = await env.INBOX.get(pre+'b'+b); if (raw) parts.push(JSON.stringify(b)+':'+raw); }
       return new Response(`{"now":${now},"buckets":{${parts.join(',')}}}`, {headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store', ...CORS}});
     }
-    if (action === 'sync' && req.method === 'POST'){
-      const body = await req.json().catch(()=>({}));
-      // Several parts can come in one go (app update 88+): each changed part is one write, plus one write for the index.
-      const list = Array.isArray(body.parts) ? body.parts : [body], now = Date.now(), touchedParts = []; let changed = 0;
-      for (const {b, items=[], lists=[]} of list){
-      const n = Number(b); if (!(n>=0 && n<32)){ if (list.length===1) return json({ok:false, message:'Bad part'}, 400); continue; }
-      const bucket = JSON.parse(await env.INBOX.get('sync:b'+n) || '{"i":{},"l":{},"s":0}'); let ch = 0;
-      // A change made from the version stored here is taken. If both devices changed the same thing, the phone's change wins (else the newer one).
-      const wins = (r, cur) => { if (!cur) return true; if ((r.updatedAt||0) === (cur.updatedAt||0)) return false;
-        if (r.base !== undefined && r.base === cur.updatedAt) return true;
-        if (!!r.ph !== !!cur.ph) return !!r.ph; return (r.updatedAt||0) > (cur.updatedAt||0); };
-      const take = (map, recs) => { for (const r of recs){ if (!r || !r.id) continue; const cur = map[r.id];
-        if (wins(r, cur)){ delete r.base; r._s = now; map[r.id] = r; ch++; } } };
-      take(bucket.i, items); take(bucket.l, lists);
-      if (ch){ bucket.s = now; await env.INBOX.put('sync:b'+n, JSON.stringify(bucket)); touchedParts.push(n); changed += ch; }
-      }
-      if (touchedParts.length){ const idx = JSON.parse(await env.INBOX.get('sync:index') || '{}'); for (const n of touchedParts) idx[n] = now; await env.INBOX.put('sync:index', JSON.stringify(idx)); }
-      return json({ok:true, changed, batch:true});
-    }
-    if (action === 'photo'){
-      const id = (new URL(req.url).searchParams.get('id')||'').replace(/[^\w-]/g,'').slice(0,80); if (!id) return json({ok:false}, 400);
-      if (req.method === 'POST'){ const buf = await req.arrayBuffer(); if (buf.byteLength > 8000000) return json({ok:false, message:'Too large'}, 413);
-        await env.INBOX.put('photo:'+id, buf); return json({ok:true}); }
-      const v = await env.INBOX.get('photo:'+id, 'arrayBuffer'); if (!v) return json({ok:false}, 404);
-      return new Response(v, {headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store', ...CORS}});
-    }
+    if (action === 'sync' && req.method === 'POST') return syncPost(req, env, pre, false);
+    if (action === 'photo') return photo(req, env, safe ? 'x-' : '');
     // ---- Reminders ----
     if (action === 'vapid' && req.method === 'GET') return json({key:(await vapidKeys(env)).pub});
     if (action === 'pushsub' && req.method === 'POST'){
@@ -846,7 +931,7 @@ async function handle(req, env){
     }
     if (action === 'reminders' && req.method === 'POST'){
       const list = await req.json().catch(()=>null); if (!Array.isArray(list)) return json({ok:false}, 400);
-      await env.INBOX.put('reminders', JSON.stringify(list.slice(0,200).map(r => ({id:String(r.id).slice(0,60), at:+r.at, title:String(r.title||'').slice(0,200)}))));
+      await env.INBOX.put('reminders', JSON.stringify(list.slice(0,200).map(r => r.x ? {id:String(r.id).slice(0,60), at:+r.at, x:String(r.x).slice(0,1600)} : {id:String(r.id).slice(0,60), at:+r.at, title:String(r.title||'').slice(0,200)})));
       return json({ok:true});
     }
     if (action === 'testpush' && req.method === 'POST'){
