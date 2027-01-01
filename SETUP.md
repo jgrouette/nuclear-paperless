@@ -58,7 +58,7 @@ In the worker's **Settings › Variables and Secrets**, add these Secrets: `ANYL
 
 How it behaves now: the worker reads AnyList **at most once an hour**, saves that copy, and every device reads the saved copy (devices check at most hourly). If AnyList ever refuses, the worker pauses itself for a day with no retries. To switch it off at any time, delete `ANYLIST_ENABLED`.
 
-Each day's dinners become one Day Plan activity, such as "Dinner: Tacos, Caesar salad". The grocery list appears under Lists as "Grocery (AnyList)", read-only.
+Each day's dinners become one Day Plan activity, such as "Dinner: Tacos, Caesar salad". The grocery list appears under Meals › Shopping, and under Lists as "Grocery (AnyList)", read-only.
 
 ### Sports team and club calendars
 In the app, go to **Settings › Calendars by link**, type a name (for example U16AA) and paste the team's calendar web address, then tap **Add calendar**. Games and practices come into your Day Plans like your other calendars. Tap × to stop one. (Needs the inbox code from update 150 or later.)
@@ -105,7 +105,7 @@ Run it once and allow what it asks for. The numbers show in Health › Activity 
 
 These three need the newest `worker.js` in Cloudflare. Everything else about recipes works without it.
 
-**Save from Safari.** On your iPhone, open Nuclear Paperless › Lists › Recipes › **+** › **Save from a website**. Then:
+**Save from Safari.** On your iPhone, open Nuclear Paperless › Meals › Recipes › **+** › **Save from a website**. Then:
 
 1. Tap **Copy script**.
 2. Open Apple's **Shortcuts** app, tap **+**, and name it **Save Recipe**.
@@ -118,7 +118,7 @@ These three need the newest `worker.js` in Cloudflare. Everything else about rec
 
 To use it: on a recipe page, tap Share › **Save Recipe**. Then open Nuclear Paperless. If it says scripts aren't allowed, turn on iPhone Settings › Apps › Shortcuts › Advanced › **Allow Running Scripts**. Apple's wording can differ a little. If you turn on scrambling later, copy the address again and put the new one in step 6.
 
-**Copy from AnyList.** Recipes › **+** › **Copy my AnyList recipes** › **Start**. The copy comes with the inbox's next hourly visit to AnyList, so look again in about an hour. Nothing in AnyList is changed, and photos aren't copied.
+**Copy from AnyList.** Meals › Recipes › **+** › **Copy my AnyList recipes** › **Start**. The copy comes with the inbox's next hourly visit to AnyList, so look again in about an hour. Nothing in AnyList is changed, and photos aren't copied.
 
 **Find photos (optional).** Off until you add a key. When you tap Search, the words you search for (usually the recipe's name) go to Pexels, an outside photo company. Nothing else is sent. To turn it on, get a free key at https://www.pexels.com/api/ and add it in Cloudflare as a secret named `PEXELS_KEY` (your worker › Settings › Variables and Secrets › Add › type Secret › Deploy).
 
