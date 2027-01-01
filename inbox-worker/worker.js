@@ -429,12 +429,13 @@ function habitDate(ctx, w){ // a weekday means the one that has just passed
 }
 T.get_habits = (ctx, a) => {
   const hs = habitsOf(ctx), d = habitDate(ctx, a.date), t = ctx.today; if (!hs.length) return 'There are no habits yet. Jason adds them on the Habits page in the app.';
-  const mon = addDaysStr(d, -((new Date(d+'T12:00:00Z').getUTCDay()+6)%7)), word = v => v===1 ? 'done' : v===0 ? 'missed' : 'not updated';
+  const mon = addDaysStr(d, -((new Date(d+'T12:00:00Z').getUTCDay()+6)%7)), word = v => v===1 ? 'done' : v===0 ? 'missed' : v===2 ? 'planned night out (neither done nor missed)' : 'not updated';
   const out = [`Week of ${mon}:`];
   for (const x of hs){ const g = Math.min(7, Math.max(1, +x.goal||7)), days = [0,1,2,3,4,5,6].map(k=>addDaysStr(mon,k)).filter(k=>k<=t);
     const logs = [...ctx.lists.values()].filter(r => r.kind==='hlog' && r.habitId===x.id && r.v!=null), m = d.slice(0,7), inM = logs.filter(r=>r.date.startsWith(m));
     const first = [x.from || t, ...logs.map(r=>r.date)].sort()[0];
-    out.push(`${x.name} (goal: ${g===7 ? 'every day' : g + ' days a week'}): ${days.map(k=>`${new Date(k+'T12:00:00Z').toLocaleDateString('en-CA',{weekday:'short', timeZone:'UTC'})} ${k<first ? 'not tracked yet' : word(habitMark(ctx,x,k))}`).join(', ') || 'nothing yet'}. ${days.filter(k=>habitMark(ctx,x,k)===1).length} of ${g} this week. Month ${m}: ${inM.filter(r=>r.v===1).length} done, ${inM.filter(r=>r.v===0).length} missed.`); }
+    const target = x.target ?? (x.id==='habit-seed-water' ? '10 cups' : '');
+    out.push(`${x.name} (goal: ${target ? target + ', ' : ''}${g===7 ? 'every day' : g + ' days a week'}): ${days.map(k=>`${new Date(k+'T12:00:00Z').toLocaleDateString('en-CA',{weekday:'short', timeZone:'UTC'})} ${k<first ? 'not tracked yet' : word(habitMark(ctx,x,k))}`).join(', ') || 'nothing yet'}. ${days.filter(k=>habitMark(ctx,x,k)===1).length} of ${g} this week. Month ${m}: ${inM.filter(r=>r.v===1).length} done, ${inM.filter(r=>r.v===0).length} missed.`); }
   return out.join('\n');
 };
 T.mark_habits = (ctx, a) => {
@@ -444,7 +445,7 @@ T.mark_habits = (ctx, a) => {
   if (d > ctx.today) fail('That day has not happened yet, so its habits cannot be marked.');
   const picked = names.map(n => { const q = norm(n), same = hs.filter(x=>norm(x.name)===q), near = same.length ? same : hs.filter(x=>norm(x.name).includes(q) || q.includes(norm(x.name)));
     if (near.length!==1) fail(near.length ? `"${n}" could be ${near.map(x=>x.name).join(' or ')}. Which one?` : `There is no habit called "${n}". The habits are: ${list}.`); return near[0]; });
-  for (const x of new Set(picked)){ const id = `hlog:${x.id}:${d}`, r = ctx.lists.get(id) || {id, kind:'hlog', habitId:x.id, date:d, createdAt:Date.now()}; r.v = v; touch(ctx, r, 'lists'); }
+  for (const x of new Set(picked)){ const id = `hlog:${x.id}:${d}`, r = ctx.lists.get(id) || {id, kind:'hlog', habitId:x.id, date:d, createdAt:Date.now()}; r.v = v; delete r.why; delete r.small; touch(ctx, r, 'lists'); }
   return `${dayLabel(ctx, d)}: ${[...new Set(picked)].map(x=>x.name).join(', ')} ${v===1 ? 'marked done' : v===0 ? 'marked missed' : 'cleared'}.`;
 };
 T.get_lists = ctx => {
