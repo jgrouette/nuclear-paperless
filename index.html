@@ -362,6 +362,43 @@ body.listsmode .nav-sec.mst-direct{padding-top:6px}
 .ghost .n.into{color:#c2410c!important;font-weight:700;font-size:14px}
 body.listsmode .mst-h.drop-on{background:#fff!important;outline:3px solid #f97316;outline-offset:-3px}
 body.listsmode .mst-h.drop-on :is(.t,.n,svg){color:#1e3a8a!important}
+/* Habits: the strip on each day, and the Habits page */
+.hb-grid{display:grid;grid-template-columns:minmax(0,1fr)}
+.hb{display:flex;align-items:center;gap:10px;padding:9px 12px 9px 14px;border-top:1px solid var(--line)}
+.hb>svg.i{color:var(--hd-text)}
+.hb-b{flex:1;min-width:0;text-align:left}
+.hb-n{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb-w{display:flex;align-items:center;gap:3px;margin-top:4px;font-size:12px;color:var(--muted)}
+.hb-w .c{margin-left:5px;white-space:nowrap}
+.hd{width:17px;height:17px;flex:none;border-radius:4px;border:1px solid var(--line);display:grid;place-items:center;font-size:10px!important;font-weight:700;line-height:1;color:var(--muted)}
+.hd.y,.hc.y{background:var(--hd);border-color:var(--hd);color:#fff}
+.hd.m,.hc.m{background:color-mix(in srgb,var(--c2) 20%,var(--card));border-color:var(--c2);color:var(--text)}
+.hd.sel{outline:2px solid var(--c2);outline-offset:1px}
+.hb-a{width:42px;height:42px;flex:none;border-radius:8px;border:1.5px solid #a1a1aa;display:grid;place-items:center;color:var(--muted)}
+.hb-a.y[aria-pressed=true]{background:var(--hd);border-color:var(--hd);color:#fff}
+.hb-a.m[aria-pressed=true]{background:color-mix(in srgb,var(--c2) 20%,var(--card));border-color:var(--c2);color:var(--text)}
+.hb-nudge{display:flex;align-items:center;gap:6px;width:100%;padding:10px 14px;border-top:1px solid var(--line);font-size:14px;text-align:left;color:var(--text)}
+.hb-nudge b{color:var(--hd-text);margin-left:auto}
+.hb-open{font-size:13px;font-weight:700;padding:5px 11px;border-radius:999px;background:#fff;color:#1e3a8a!important}
+.hb-mon{display:flex;align-items:center;justify-content:center;gap:8px;margin:4px 0 8px}.hb-mon b{min-width:170px;text-align:center;font-size:17px}
+.hb-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.hb-tile{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px}
+.hb-tile b{display:block;font-size:26px;line-height:1.15}.hb-tile span{font-size:13px;color:var(--muted)}
+.hb-wk{display:grid;grid-template-columns:minmax(0,1fr) repeat(7,minmax(0,32px)) 46px;gap:5px 4px;align-items:center;padding:10px 12px}
+.hb-wk .h{font-size:12px;color:var(--muted);text-align:center;font-weight:700}.hb-wk .h.t{color:var(--hd-text);text-decoration:underline;text-underline-offset:3px}
+.hb-wk .nm{font-weight:700;font-size:14px;overflow-wrap:break-word;line-height:1.2}.hb-wk .ct{text-align:right;font-size:13px;color:var(--muted);white-space:nowrap}
+.hc{width:100%;min-height:36px;border-radius:6px;border:1px solid var(--line);display:grid;place-items:center;font-size:13px;color:var(--text);background:var(--card)}
+.hc svg.i{width:16px;height:16px;stroke-width:2.6}
+.hc:disabled{opacity:.35;cursor:default}.hc.today{outline:2px solid var(--c2);outline-offset:1px}
+.hb-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:0 14px;align-items:start}
+.hb-sum{display:flex;align-items:baseline;gap:8px;padding:12px 14px 4px}.hb-sum b{font-size:24px}.hb-sum span{font-size:13px;color:var(--muted)}
+.hb-bar{height:8px;border-radius:4px;background:var(--hd-soft);margin:2px 14px 10px;overflow:hidden}.hb-bar i{display:block;height:100%;background:var(--hd);border-radius:4px}
+.hb-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:0 14px 12px}.hb-cal .h{font-size:12px;color:var(--muted);text-align:center;font-weight:700}
+.hb-foot{border-top:1px solid var(--line);padding:9px 14px;font-size:13px;color:var(--muted)}
+:root[data-mode=dark] :is(.hd.y,.hc.y,.hb-a.y[aria-pressed=true]),:root[data-mode=dark] .hb-bar i{background:#4f6fd6;border-color:#4f6fd6}
+@media (prefers-color-scheme:dark){:root:not([data-mode=light]) :is(.hd.y,.hc.y,.hb-a.y[aria-pressed=true]),:root:not([data-mode=light]) .hb-bar i{background:#4f6fd6;border-color:#4f6fd6}}
+@media (max-width:600px){.hb-wk{grid-template-columns:repeat(7,minmax(0,1fr)) 46px}.hb-wk>.sp{display:none}.hb-wk .nm{grid-column:1/-1;margin-top:5px}}
+@media (min-width:900px){.hb-grid{grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}main.hbpage{max-width:1120px;padding-left:20px;padding-right:20px}.hb-cards{grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}.hb-wk{grid-template-columns:minmax(0,1fr) repeat(7,44px) 60px}}
 </style>
 </head>
 <body>
@@ -401,6 +438,10 @@ const P = {
   bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   mail:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
   link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  'target':'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  'droplet':'<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7"/>',
+  'utensils':'<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7"/>',
+  'wine-off':'<path d="M8 22h8"/><path d="M7 10h3m7 0h-1.343"/><path d="M12 15v7"/><path d="M7.307 7.307A12.3 12.3 0 0 0 7 10a5 5 0 0 0 7.391 4.391M8.638 2.981Q8.807 2.511 9 2h6c1.5 4 2 6 2 8q-.001.613-.145 1.198"/><line x1="2" x2="22" y1="2" y2="22"/>',
   inbox:'<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/>',
 };
 const ic = (n, cls='') => `<svg class="i ${cls}" viewBox="0 0 24 24">${P[n]||(window.ICON_LIB&&ICON_LIB[n]?ICON_LIB[n][0]:P.list)}</svg>`;
@@ -685,6 +726,7 @@ function render(){
   else if (S.view==='lists') html = renderLists();
   else if (S.view==='list') html = renderList();
   else if (S.view==='other') html = renderOtherPage();
+  else if (S.view==='habits') html = renderHabits();
   else if (S.view==='settings') html = renderSettings();
   else if (S.view==='search') html = renderSearch();
   const wide = WIDE.matches;
@@ -692,6 +734,7 @@ function render(){
   html = `<div class="shell">${wide?`<aside class="side">${navHtml(true)}</aside>`:''}<div class="content">${html}</div></div>`;
   html += `<nav class="tabs">
     <button data-act="tab" data-v="day" class="${S.view==='day'?'on':''}">${ic('cal')}Days</button>
+    <button data-act="tab" data-v="habits" class="${S.view==='habits'?'on':''}">${ic('target')}Habits</button>
     <button data-act="tab" data-v="lists" class="${S.view==='lists'||S.view==='list'?'on':''}">${ic('list')}Lists</button>
     <button data-act="tab" data-v="settings" class="${S.view==='settings'?'on':''}">${ic('gear')}Settings</button>
   </nav>`;
@@ -771,6 +814,97 @@ async function weeklyGoalsCheck(){
     for (const line of sc.querySelector('#gp-new').value.split('\n').map(x=>x.trim()).filter(Boolean)) await addItem('goals:'+target, line);
     sc.remove(); render(); toast('Week set'); };
 }
+/* ---------- Habits ----------
+   Each habit gets a yes (done) or no (missed) for every day; a day with neither is "not updated".
+   A habit is a record of kind 'habit' ({name, icon, goal: days a week, from: first day}). Each answer is its own small record
+   ('hlog:<habit>:<day>', v: 1 done, 0 missed, null cleared), so two devices answering different things never clash. */
+const HABIT_SEED = [['water','Water Target','droplet'], ['food','Logged Food','utensils'], ['booze','No Booze','wine-off']];
+async function seedHabits(){ // the first three, written as old records so a change on any device always wins
+  const at = 1798700000000;
+  for (const [k,[id,name,icon]] of HABIT_SEED.entries()){ const x = {id:'habit-seed-'+id, kind:'habit', name, icon, goal:7, from:'2027-01-01', order:k, createdAt:at, updatedAt:at, base:at};
+    if (!S.lists.has(x.id)){ S.lists.set(x.id, x); await DB.put('lists', x); } }
+}
+const habits = () => [...S.lists.values()].filter(l=>!l.deleted && l.kind==='habit').sort((a,b)=>(a.order||0)-(b.order||0));
+const hlogId = (x, d) => `hlog:${x.id}:${d}`;
+const hmark = (x, d) => S.lists.get(hlogId(x,d))?.v ?? null;
+const hgoal = x => Math.min(7, Math.max(1, +x.goal||7));
+async function setMark(x, d, v){ const id = hlogId(x,d), r = S.lists.get(id) || {id, kind:'hlog', habitId:x.id, date:d, createdAt:Date.now()}; r.v = v; await saveList(r); }
+// A habit counts from the day it was added, or from the earliest day filled in before that
+function habitStarts(){ const m = new Map(habits().map(x=>[x.id, x.from || today()]));
+  for (const r of S.lists.values()) if (r.kind==='hlog' && r.v!=null && m.has(r.habitId) && r.date < m.get(r.habitId)) m.set(r.habitId, r.date);
+  return m; }
+// Counts over some days. Today only counts once it's been answered, so an unfinished day never drags the numbers down.
+function habitTally(x, days, start){ const t = today(), o = {done:0, missed:0, blank:0, n:0};
+  for (const d of days){ const v = hmark(x,d); if (d > t || d < start || (d===t && v===null)) continue;
+    o.n++; if (v===1) o.done++; else if (v===0) o.missed++; else o.blank++; }
+  o.pct = o.n ? Math.min(100, Math.round(100 * o.done / Math.max(1, o.n*hgoal(x)/7))) : null; return o; }
+function habitStreak(x, start){ const t = today();
+  if (hgoal(x)===7){ let n = 0, d = hmark(x,t)===null ? addDays(t,-1) : t; while (d >= start && hmark(x,d)===1){ n++; d = addDays(d,-1); } return `${n} day${n===1?'':'s'} in a row`; }
+  const hit = mon => [0,1,2,3,4,5,6].filter(k=>hmark(x,addDays(mon,k))===1).length >= hgoal(x);
+  let mon = mondayOf(t), n = 0; if (hit(mon)) n++; for (mon = addDays(mon,-7); addDays(mon,6) >= start && hit(mon); mon = addDays(mon,-7)) n++;
+  return `Goal met ${n} week${n===1?'':'s'} in a row`; }
+const weekOf = d => { const m = mondayOf(d); return [0,1,2,3,4,5,6].map(k=>addDays(m,k)); };
+const dayLetter = d => 'SMTWTFS'[parseYmd(d).getDay()];
+const markWord = v => v===1 ? 'done' : v===0 ? 'missed' : 'not updated';
+const markCls = v => v===1 ? 'y' : v===0 ? 'm' : '';
+// On each day, under This Week: yes or no for every habit, with that week beside it. Days ahead have nothing to answer yet.
+function habitStrip(d){
+  const t = today(); if (d > t) return '';
+  const hs = habits(), col = S.collapsed.has('habits'), left = hs.filter(x=>hmark(x,d)===null).length, wk = weekOf(d), starts = habitStarts(), y = addDays(t,-1);
+  const late = d===t ? hs.filter(x=>y >= starts.get(x.id) && hmark(x,y)===null).length : 0;
+  const name = !hs.length ? 'Habits' : left ? `Habits · ${left} to update` : 'Habits · all updated';
+  let o = `<section class="section habits" style="--sc:var(--hd)"><div class="sec-head" data-act="collapse" data-c="habits"><span class="ic">${ic('target')}</span><span class="t">${name}</span><button class="hb-open" data-act="tab" data-v="habits">Progress</button>${ic(col?'chevr':'chev')}</div>`;
+  if (col) return o + '</section>';
+  o += `<div class="hb-grid">` + hs.map(x=>{ const v = hmark(x,d), n = wk.filter(k=>hmark(x,k)===1).length;
+    return `<div class="hb">${ic(x.icon||'target')}<div class="hb-b"><div class="hb-n">${esc(x.name)}</div><div class="hb-w">${wk.map(k=>`<span class="hd ${markCls(hmark(x,k))} ${k===d?'sel':''}" title="${esc(fmtShort(k))}: ${markWord(hmark(x,k))}">${dayLetter(k)}</span>`).join('')}<span class="c">${n} of ${hgoal(x)}</span></div></div>
+      <button class="hb-a m" data-act="habmark" data-id="${x.id}" data-d="${d}" data-v="0" aria-pressed="${v===0}" aria-label="${esc(x.name)}: missed">${ic('x')}</button><button class="hb-a y" data-act="habmark" data-id="${x.id}" data-d="${d}" data-v="1" aria-pressed="${v===1}" aria-label="${esc(x.name)}: done">${ic('check')}</button></div>`; }).join('') + '</div>';
+  if (!hs.length) o += `<button class="nav-item add" data-act="habadd">${ic('plus')}<span class="t">Add a habit</span></button>`;
+  if (late) o += `<button class="hb-nudge" data-act="goday" data-d="${y}">Yesterday still has ${late} to update<b>Fill in</b></button>`;
+  return o + '</section>';
+}
+// The Habits page: this week, then the month for each habit. Tap any day to change it.
+function habitCell(x, d, inner){ const v = hmark(x,d), t = today();
+  return `<button class="hc ${markCls(v)} ${d===t?'today':''}" data-act="habcycle" data-id="${x.id}" data-d="${d}" ${d>t?'disabled':''} aria-label="${esc(x.name)}, ${esc(fmtShort(d))}: ${markWord(v)}">${inner}</button>`; }
+function renderHabits(){
+  const t = today(), hs = habits(), starts = habitStarts(), cur = t.slice(0,7), mon = S.habMonth || cur, first = mon+'-01', f = parseYmd(first);
+  const days = Array.from({length:new Date(f.getFullYear(), f.getMonth()+1, 0).getDate()}, (_,k)=>addDays(first,k)), wk = weekOf(t);
+  const tal = new Map(hs.map(x=>[x.id, habitTally(x, days, starts.get(x.id))])), ps = [...tal.values()].filter(o=>o.pct!==null);
+  const on = d => hs.filter(x=>d >= starts.get(x.id)), all = days.filter(d => d<=t && on(d).length && on(d).every(x=>hmark(x,d)===1)).length;
+  const blanks = ps.reduce((n,o)=>n+o.blank,0);
+  let o = `<header class="top"><span style="width:38px"></span><h1>Habits</h1><button class="iconbtn" data-act="habadd" aria-label="Add a habit">${ic('plus')}</button></header><main class="hbpage">`;
+  if (!hs.length) return o + `<p class="empty">No habits yet.</p><button class="addsec" data-act="habadd">${ic('plus')}Add a habit</button></main>`;
+  o += `<section class="section" style="--sc:var(--hd)"><div class="sec-head"><span class="ic">${ic('cal')}</span><span class="t">This week</span></div><div class="hb-wk"><span class="sp"></span>${wk.map(d=>`<span class="h ${d===t?'t':''}">${dayLetter(d)}</span>`).join('')}<span></span>
+    ${hs.map(x=>`<span class="nm">${esc(x.name)}</span>${wk.map(d=>{ const v = hmark(x,d); return habitCell(x, d, v===1?ic('check'):v===0?ic('x'):''); }).join('')}<span class="ct">${wk.filter(d=>hmark(x,d)===1).length} of ${hgoal(x)}</span>`).join('')}</div>
+    <div class="hb-foot">Tap a day to change it: once for done, again for missed, again to clear.</div></section>
+    <div class="hb-mon"><button class="iconbtn" data-act="habmonth" data-n="-1" aria-label="Previous month">${ic('left')}</button><b>${esc(f.toLocaleDateString(undefined,{month:'long',year:'numeric'}))}</b><button class="iconbtn" data-act="habmonth" data-n="1" aria-label="Next month" ${mon>=cur?'disabled style="opacity:.3"':''}>${ic('right')}</button></div>
+    <div class="hb-tiles"><div class="hb-tile"><b>${ps.length ? Math.round(ps.reduce((n,o)=>n+o.pct,0)/ps.length)+'%' : '–'}</b><span>of goal, all habits</span></div><div class="hb-tile"><b>${all}</b><span>${all===1?'day':'days'} with every habit done</span></div><div class="hb-tile"><b>${blanks}</b><span>still to update</span></div></div>
+    <div class="hb-cards">${hs.map(x=>{ const q = tal.get(x.id), g = hgoal(x), lead = (f.getDay()+6)%7;
+      return `<section class="section" style="--sc:var(--hd)"><div class="sec-head"><span class="ic">${ic(x.icon||'target')}</span><span class="t">${esc(x.name)}</span><button class="iconbtn" data-act="habedit" data-id="${x.id}" aria-label="Edit ${esc(x.name)}">${ic('dots')}</button></div>
+        <div class="hb-sum"><b>${q.pct===null?'–':q.pct+'%'}</b><span>${q.n ? `${q.done} done, ${q.missed} missed${q.blank?`, ${q.blank} not updated`:''}` : 'Nothing to count yet'}</span></div><div class="hb-bar"><i style="width:${q.pct||0}%"></i></div>
+        <div class="hb-cal">${['M','T','W','T','F','S','S'].map(c=>`<span class="h">${c}</span>`).join('')}${'<span></span>'.repeat(lead)}${days.map(d=>habitCell(x, d, parseYmd(d).getDate())).join('')}</div>
+        <div class="hb-foot">Goal: ${g===7?'every day':g+(g===1?' day':' days')+' a week'} · ${habitStreak(x, starts.get(x.id))}</div></section>`; }).join('')}</div>
+    <button class="addsec" data-act="habadd">${ic('plus')}Add a habit</button></main>`;
+  return o;
+}
+function editHabit(x){
+  const isNew = !x, hs = habits(); let icon = x?.icon || 'target';
+  const sc = sheet(`<h2>${isNew?'Add a habit':'Edit habit'}</h2>
+    <label class="field"><span>Name</span><input id="hb-name" value="${esc(x?.name||'')}" placeholder="e.g. 10,000 steps" enterkeyhint="done"></label>
+    <label class="field"><span>Goal</span><select id="hb-goal">${[7,6,5,4,3,2,1].map(n=>`<option value="${n}" ${(x?hgoal(x):7)===n?'selected':''}>${n===7?'Every day':n+(n===1?' day':' days')+' a week'}</option>`).join('')}</select></label>
+    ${!isNew && hs.length>1 ? `<label class="field"><span>Position</span><select id="hb-pos">${hs.map((_,k)=>`<option value="${k}" ${hs[k].id===x.id?'selected':''}>${k+1}</option>`).join('')}</select></label>` : ''}
+    ${iconPickerHtml(icon)}
+    <div class="row" style="margin-top:16px;justify-content:space-between">${isNew?'<span></span>':'<button class="btn danger" id="hb-del">Delete habit</button>'}<div class="row"><button class="btn sec" id="hb-x">Cancel</button><button class="btn" id="hb-ok">Save</button></div></div>`);
+  wireIconPicker(sc, ()=>icon, v=>{ icon = v; }); if (isNew) guessIconFrom(sc, '#hb-name', ()=>icon, v=>{ icon = v; }); enterSaves(sc, '#hb-name', '#hb-ok');
+  sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); }); sc.querySelector('#hb-x').onclick = () => sc.remove();
+  if (!isNew) sc.querySelector('#hb-del').onclick = async () => { x.deleted = true; await saveList(x); sc.remove(); render(); toast('Habit deleted', async()=>{ x.deleted = false; await saveList(x); render(); }); };
+  sc.querySelector('#hb-ok').onclick = async () => { const name = sc.querySelector('#hb-name').value.trim(); if (!name) return sc.querySelector('#hb-name').focus();
+    const pos = sc.querySelector('#hb-pos');
+    if (isNew) x = {id:uid(), kind:'habit', from:today(), order:hs.length ? Math.max(...hs.map(h=>h.order||0))+1 : 0, createdAt:Date.now()};
+    x.name = name; x.icon = icon; x.goal = +sc.querySelector('#hb-goal').value; await saveList(x);
+    if (pos && hs[+pos.value].id!==x.id){ const rest = hs.filter(h=>h.id!==x.id); rest.splice(+pos.value, 0, x); for (const [k,h] of rest.entries()) if (h.order!==k){ h.order = k; await saveList(h); } }
+    sc.remove(); render(); };
+  if (isNew) setTimeout(()=>sc.querySelector('#hb-name').focus(), 50);
+}
 function renderDay(){
   const d = S.date, isToday = d===today();
   // Compact top (Jason, update 81): on the PC the date, arrows and buttons share one line; on the phone "Jump to today" sits beside Select.
@@ -799,7 +933,7 @@ function renderDay(){
   const allCol = all.every(k=>S.collapsed.has(k));
   out += S.selC===DAYSEL ? (wide ? selectBar(DAYSEL) : `<div class="daytools">${selectBar(DAYSEL)}</div>`) : wide ? '' : `<div class="row daytools" style="gap:6px;margin:2px 2px 10px;flex-wrap:nowrap">${isToday?'':`<button class="pill" data-act="today" style="padding-left:8px;display:inline-flex;align-items:center;gap:2px">${ic('left')}Today</button>`}<span style="flex:1"></span>${tools}</div>`;
   // Four columns on a wide screen: Day Plan | Work | Projects | Personal (one column on a phone, two in between)
-  out += goalsStrip(d);
+  out += goalsStrip(d) + habitStrip(d);
   out += `<div class="cols"><div class="col">${renderSection(dayC(d,'plan'), 'Day Plan', 'sun')}</div>`;
   out += `<div class="col">${renderGroup(d, GROUPS[0])}</div><div class="col">${renderProjects(d)}</div>`;
   out += `<div class="col">${renderGroup(d, GROUPS[1])}</div></div>`;
@@ -828,7 +962,7 @@ function dayStrip(){
 }
 // Everything Collapse all folds (Jason, update 107: People too)
 const allColKeys = d => [...SECTIONS.map(x=>dayC(d,x.key)), ...daySections(d).map(x=>'sec:'+x.id), 'unfiled'].map(colKey)
-  .concat(GROUPS.map(g=>'grp:'+g.key), 'grp:projects', 'grp:people', ...people().map(x=>'pp:'+x.id), goalsC(d));
+  .concat(GROUPS.map(g=>'grp:'+g.key), 'grp:projects', 'grp:people', ...people().map(x=>'pp:'+x.id), goalsC(d), 'habits');
 function colKey(c){ const p = c.split(':'); return p[0]==='day' ? 'std:'+p[2] : p[0]==='goals' ? 'goals' : c; } // goals fold the same way every week
 function isCollapsed(c){ return S.collapsed.has(colKey(c)); }
 function saveCollapsed(){ try { localStorage.setItem('np-collapsed', JSON.stringify([...S.collapsed])); } catch {} }
@@ -1418,7 +1552,7 @@ function navHtml(wide, listsOnly){
   const nu = nyfFor(today()).length;
   o += `<div class="nav-sec"><button class="nav-item" data-act="goday" data-d="${t}"><span class="ic" style="color:var(--accent)">${ic('inbox')}</span><span class="t">Not Yet Filed</span><span class="n" style="color:var(--accent);font-weight:700">${nu||''}</span></button></div>`;
   }
-  if (wide) o += `<button class="nav-item ${S.view==='lists'||S.view==='list'?'on':''}" data-act="tab" data-v="lists"><span class="ic">${ic('list')}</span><span class="t">All lists</span></button><button class="nav-item ${S.view==='other'?'on':''}" data-act="tab" data-v="other"><span class="ic">${ic('people')}</span><span class="t">People: Other</span><span class="n">${othersOpen()||''}</span></button>`;
+  if (wide) o += `<button class="nav-item ${S.view==='habits'?'on':''}" data-act="tab" data-v="habits"><span class="ic">${ic('target')}</span><span class="t">Habits</span></button><button class="nav-item ${S.view==='lists'||S.view==='list'?'on':''}" data-act="tab" data-v="lists"><span class="ic">${ic('list')}</span><span class="t">All lists</span></button><button class="nav-item ${S.view==='other'?'on':''}" data-act="tab" data-v="other"><span class="ic">${ic('people')}</span><span class="t">People: Other</span><span class="n">${othersOpen()||''}</span></button>`;
   const inListsView = wide && (S.view==='lists' || S.view==='list'); // the lists show in their own panel there
   const listRow = l=>{ const n=inC('list:'+l.id,false).filter(i=>!i.divider).length;
         if (listsOnly && S.selC===LISTSEL) return `<button class="nav-item" data-act="seltoggle" data-id="${l.id}" aria-pressed="${S.sel.has(l.id)}"><span class="check selbox ${S.sel.has(l.id)?'on':''}">${S.sel.has(l.id)?ic('check'):''}</span><span class="ic">${ic(l.icon)}</span><span class="t">${esc(l.name)}</span><span class="n">${n||''}</span></button>`;
@@ -1628,6 +1762,11 @@ $app.addEventListener('click', async e => {
   else if (a==='stripweek'){ S.week = (S.week||0) + +el.dataset.n; const wd = weekDays(S.week); S.date = wd.includes(today()) ? today() : wd[0]; render(); }
   else if (a==='day'){ S.date = addDays(S.date, +el.dataset.n); syncWeek(); render(); if (S.date > addDays(today(),60)) generateRepeats(); }
   else if (a==='today'){ S.date = today(); syncWeek(); render(); }
+  else if (a==='habmark'){ const x = S.lists.get(el.dataset.id), v = +el.dataset.v; if (x){ await setMark(x, el.dataset.d, hmark(x,el.dataset.d)===v ? null : v); render(); } }
+  else if (a==='habcycle'){ const x = S.lists.get(el.dataset.id), v = x && hmark(x,el.dataset.d); if (x){ await setMark(x, el.dataset.d, v===null ? 1 : v===1 ? 0 : null); render(); } }
+  else if (a==='habmonth'){ const f = parseYmd((S.habMonth||today().slice(0,7))+'-01'); f.setMonth(f.getMonth() + +el.dataset.n); S.habMonth = ymd(f).slice(0,7); render(); }
+  else if (a==='habadd'){ editHabit(null); }
+  else if (a==='habedit'){ const x = S.lists.get(el.dataset.id); if (x) editHabit(x); }
   else if (a==='goalstep'){ const g = S.items.get(el.dataset.id); if (g) goalStepSheet(g); }
   else if (a==='collapse'){ if (e.target.closest('[data-act=secmenu]')) return; const k=colKey(el.dataset.c); S.collapsed.has(k)?S.collapsed.delete(k):S.collapsed.add(k); saveCollapsed(); render(); }
   else if (a==='remindon'){ enableReminders(); }
@@ -4001,7 +4140,7 @@ async function checkForUpdate(){
   } catch {}
 }
 (async () => {
-  try { await DB.open(); await load(); await seed(); await seedPeople(); await mergeProjects(); }
+  try { await DB.open(); await load(); await seed(); await seedPeople(); await seedHabits(); await mergeProjects(); }
   catch(e){ memoryOnly(); toast('Storage is unavailable here, so changes will not be saved'); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}
