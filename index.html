@@ -399,6 +399,19 @@ body.listsmode .mst-h.drop-on :is(.t,.n,svg){color:#1e3a8a!important}
 @media (prefers-color-scheme:dark){:root:not([data-mode=light]) :is(.hd.y,.hc.y,.hb-a.y[aria-pressed=true]),:root:not([data-mode=light]) .hb-bar i{background:#4f6fd6;border-color:#4f6fd6}}
 @media (max-width:600px){.hb-wk{grid-template-columns:repeat(7,minmax(0,1fr)) 46px}.hb-wk>.sp{display:none}.hb-wk .nm{grid-column:1/-1;margin-top:5px}}
 @media (min-width:900px){.hb-grid{grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}main.hbpage{max-width:1120px;padding-left:20px;padding-right:20px}.hb-cards{grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}.hb-wk{grid-template-columns:minmax(0,1fr) repeat(7,44px) 60px}}
+/* Habit coach: planned nights, reset days, reasons and the monthly check */
+.hd.p,.hc.p{background:color-mix(in srgb,#7c3aed 22%,var(--card));border-color:#7c3aed;color:var(--text)}
+.hb{flex-wrap:wrap;align-content:flex-start}.hb-t{font-weight:400;font-size:13px;color:var(--muted)}
+.hb-s{font-size:13px;color:var(--text);margin-top:2px}.hb-chips{display:flex;flex-wrap:wrap;gap:7px;width:100%}
+.hb-chips button{padding:8px 12px;min-height:38px;border:1px solid var(--line);border-radius:999px;font-size:14px;font-weight:600;background:var(--card)}
+.hb-chips button.on{background:var(--hd);border-color:var(--hd);color:#fff}.hb-chips input{width:136px!important;border-radius:999px!important;padding:8px 12px!important}
+.hb-why{width:100%;font-size:13px;color:var(--muted)}.hb-why .hb-chips{margin-top:6px}
+.hb-msg{padding:12px 14px;border-top:1px solid var(--line);background:var(--hd-soft)}.hb-msg b{display:block}.hb-msg span{display:block;font-size:14px;color:var(--muted)}.hb-msg .hb-chips{margin-top:8px}
+.hb-nudge span{flex:1}.hb-nudge .l{margin:0 6px 0 0}.bn-k{padding:6px 0;gap:10px!important}.bn-k input{width:auto!important}
+.hb-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}@media (min-width:900px){.hb-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.hbm h3{margin:0 0 8px;font-size:17px}.hbm h4{margin:18px 0 6px;font-size:14px}.hbm .ln{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.hbm .br{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:14px}.hbm .br span{width:60px;flex:none}.hbm .br i{height:16px;border-radius:4px;background:var(--hd)}.hbm .br i.no{background:var(--line)}.hbm .br b{white-space:nowrap}
+.hbm [data-said]{font-size:14px;color:var(--text);min-height:20px}
 </style>
 </head>
 <body>
@@ -442,6 +455,8 @@ const P = {
   'droplet':'<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7"/>',
   'utensils':'<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7"/>',
   'wine-off':'<path d="M8 22h8"/><path d="M7 10h3m7 0h-1.343"/><path d="M12 15v7"/><path d="M7.307 7.307A12.3 12.3 0 0 0 7 10a5 5 0 0 0 7.391 4.391M8.638 2.981Q8.807 2.511 9 2h6c1.5 4 2 6 2 8q-.001.613-.145 1.198"/><line x1="2" x2="22" y1="2" y2="22"/>',
+  'moon':'<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>',
+  'sunrise':'<path d="M12 3v6"/><path d="M16 17a4 4 0 0 0-8 0"/><path d="m19.07 9.93-1.41 1.41"/><path d="M2 17h2"/><path d="M20 17h2"/><path d="M22 21H2"/><path d="m4.93 9.93 1.41 1.41"/><path d="m9 6 3-3 3 3"/>',
   inbox:'<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/>',
 };
 const ic = (n, cls='') => `<svg class="i ${cls}" viewBox="0 0 24 24">${P[n]||(window.ICON_LIB&&ICON_LIB[n]?ICON_LIB[n][0]:P.list)}</svg>`;
@@ -828,7 +843,7 @@ const habits = () => [...S.lists.values()].filter(l=>!l.deleted && l.kind==='hab
 const hlogId = (x, d) => `hlog:${x.id}:${d}`;
 const hmark = (x, d) => S.lists.get(hlogId(x,d))?.v ?? null;
 const hgoal = x => Math.min(7, Math.max(1, +x.goal||7));
-async function setMark(x, d, v, inboxId){ const id = hlogId(x,d), r = S.lists.get(id) || {id, kind:'hlog', habitId:x.id, date:d, createdAt:Date.now()}; r.v = v; if (inboxId) r.inboxId = inboxId; await saveList(r); }
+async function setMark(x, d, v, inboxId){ const id = hlogId(x,d), r = S.lists.get(id) || {id, kind:'hlog', habitId:x.id, date:d, createdAt:Date.now()}; r.v = v; if (v!==0) delete r.why; if (v===1 && smallToday(x,d)) r.small = 1; else delete r.small; if (inboxId) r.inboxId = inboxId; await saveList(r); }
 /* Saying a habit to Siri marks it: "Water Target", "missed Logged Food", "No Booze yesterday", "Water Target and Logged Food done".
    Only when every word is a habit's name, done/missed or a day; anything else ("walk the dog") stays a normal activity.
    "now" is the day it was said, so yesterday's words still count for yesterday if the app opens later. Returns null if it isn't about habits. */
@@ -859,37 +874,127 @@ function parseHabitSpeech(text, now){
   return parts.flatMap(p => p.xs.map(x => ({x, v:p.v ?? 1, day:p.day || all})));
 }
 const WEEK_WORDS = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+/* ---------- Habit coach ----------
+   Big night plan ('hplan:<date>'), reset days, comebacks, a reason for each miss (hlog.why) and the monthly check ('hcheck:<month>').
+   A mark of 2 means a planned night out: neither done nor missed, so it's left out of the percentage. */
+const HAB_TARGET = {'habit-seed-water':'10 cups'}, HAB_SMALL = {'habit-seed-water':'One glass with each meal', 'habit-seed-food':'Log dinner', 'habit-seed-booze':'No drinks'};
+const htarget = x => x.target ?? HAB_TARGET[x.id] ?? '', hsmall = x => x.small ?? HAB_SMALL[x.id] ?? '';
+const HAB_WHY = {night:'Big night out', snack:'Evening snacking', drinks:'Drinks', travel:'Travel', rough:'Rough day', forgot:'Forgot'};
+const hlog = (x, d) => S.lists.get(hlogId(x,d));
+const boozeHabit = () => habits().find(x => x.id==='habit-seed-booze' || /booze|alcohol|sober/i.test(x.name));
+const nightPlan = d => { const p = S.lists.get('hplan:'+d); return p && !p.deleted ? p : null; };
+const hset = () => S.lists.get('hset:main') || {};
+async function saveHset(o){ await saveList({id:'hset:main', kind:'hset', createdAt:Date.now(), ...hset(), ...o}); }
+const eveningTime = () => hset().evening ?? '20:00'; // '' = off
+// Was this a big night? What was marked wins over what was planned.
+function bigNight(d){ const b = boozeHabit(), v = b ? hmark(b,d) : null; if (v===0 || v===2) return true; if (v===1) return false; const p = nightPlan(d); return !!p && p.drinks!==0; }
+const resetDay = d => d <= today() && bigNight(addDays(d,-1));
+const smallToday = (x, d) => d <= today() && (resetDay(d) || hmark(x, addDays(d,-1))===0); // never miss twice: the day after a miss asks for less
+const planLine = p => [p.drinks==null ? '' : p.drinks===0 ? 'no drinks' : p.drinks + (p.drinks===1?' drink':' drinks'), p.water ? 'water before bed' : '', p.nofood ? 'no food after getting home' : ''].filter(Boolean).join(', ');
+const comebacks = (x, days) => days.filter(d => hmark(x,addDays(d,-1))===0 && hmark(x,d)===1).length;
+function nightSheet(date){
+  const t = today(); let d = date, p = null, drinks = null;
+  const sc = sheet(`<h2>Big night plan</h2><p class="note" style="margin:0 0 4px">Decide now, while it's easy. The next day opens as a reset day.</p>
+    <label class="field"><span>Which night?</span><input type="date" id="bn-d" min="${t}"></label>
+    <div class="field"><span>How many drinks?</span><div class="hb-chips" id="bn-n">${[0,1,2].map(n=>`<button type="button" data-n="${n}">${n||'None'}</button>`).join('')}<input id="bn-c" type="number" inputmode="numeric" min="0" max="99" placeholder="My number" aria-label="My number of drinks"></div></div>
+    <div class="field"><span>Before bed</span><label class="row bn-k"><input type="checkbox" id="bn-w">Big glass of water</label><label class="row bn-k"><input type="checkbox" id="bn-f">No food after I get home</label></div>
+    <label class="field"><span>First meal the next day</span><input id="bn-m" placeholder="e.g. Eggs and bacon" enterkeyhint="done"></label>
+    <div class="row" style="justify-content:space-between;margin-top:14px"><button class="btn danger" id="bn-del">Remove plan</button><div class="row"><button class="btn sec" id="bn-x">Cancel</button><button class="btn" id="bn-ok">Save my plan</button></div></div>`), $ = q => sc.querySelector(q);
+  const show = () => { $('#bn-n').querySelectorAll('button').forEach(b => b.classList.toggle('on', drinks===+b.dataset.n && $('#bn-c').value==='')); };
+  const fill = () => { p = nightPlan(d); drinks = p ? p.drinks : null; $('#bn-d').value = d; $('#bn-c').value = drinks > 2 ? drinks : ''; $('#bn-w').checked = p ? !!p.water : true; $('#bn-f').checked = p ? !!p.nofood : true; $('#bn-m').value = p?.meal || ''; $('#bn-del').style.visibility = p ? '' : 'hidden'; show(); };
+  $('#bn-n').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (b){ drinks = +b.dataset.n; $('#bn-c').value = ''; show(); } });
+  $('#bn-c').oninput = () => { const v = $('#bn-c').value; drinks = v==='' ? null : Math.max(0, Math.min(99, Math.round(+v)||0)); show(); };
+  $('#bn-d').onchange = () => { const v = $('#bn-d').value; if (v && v >= t){ d = v; if (nightPlan(d)) fill(); else { p = null; $('#bn-del').style.visibility = 'hidden'; } } else $('#bn-d').value = d; };
+  sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); }); $('#bn-x').onclick = () => sc.remove(); enterSaves(sc, '#bn-m', '#bn-ok');
+  $('#bn-del').onclick = async () => { const q = p; q.deleted = true; await saveList(q); sc.remove(); render(); toast('Plan removed', async()=>{ q.deleted = false; await saveList(q); render(); }); };
+  $('#bn-ok').onclick = async () => { const o = S.lists.get('hplan:'+d) || {id:'hplan:'+d, kind:'hplan', date:d, createdAt:Date.now()};
+    Object.assign(o, {deleted:false, drinks, water:$('#bn-w').checked, nofood:$('#bn-f').checked, meal:$('#bn-m').value.trim()}); await saveList(o); sc.remove(); render(); toast(`Plan saved for ${d===t ? 'tonight' : relDay(d)}`); };
+  fill();
+}
+// The lines above and below the habits on a day
+function coachTop(d){ const y = addDays(d,-1), p = nightPlan(y), b = boozeHabit(); let o = '';
+  if (p && !p.result && !(b && hmark(b,y)!==null)) o += `<div class="hb-msg"><b>Did last night go to plan?</b>${planLine(p) ? `<span>Your plan: ${esc(planLine(p))}</span>` : ''}<div class="hb-chips"><button data-act="habnight" data-d="${y}" data-v="1">Yes</button><button data-act="habnight" data-d="${y}" data-v="0">Not quite</button></div></div>`;
+  if (resetDay(d)) o += `<div class="hb-msg"><b>Last night is done. Today is the one that counts.</b><span>${p?.meal ? `First meal: ${esc(p.meal)}. ` : ''}Just do the smaller version of each habit.</span></div>`;
+  else if (habits().some(x => hmark(x,y)===0)) o += `<div class="hb-msg"><b>Never miss twice. Today is the one that counts.</b><span>The smaller version is enough.</span></div>`;
+  return o; }
+function coachFoot(d){ const t = today(), p = nightPlan(d); if (d < t) return '';
+  if (p) return `<button class="hb-nudge" data-act="habplan" data-d="${d}"><span><b class="l">${d===t?'Tonight':'Big night'}</b>${esc(planLine(p) || 'plan saved')}</span><b>Change</b></button>`;
+  if (d > t) return '';
+  const dow = parseYmd(t).getDay(), soon = [1,2,3].map(k=>addDays(t,k)).find(k=>nightPlan(k)), wknd = hset().nights && (dow===4 || dow===5) && !soon;
+  return `<button class="hb-nudge" data-act="habplan" data-d="${t}"><span>${soon ? `Big night planned for ${esc(relDay(soon))}` : wknd ? 'Big night this weekend?' : 'Big night coming up?'}</span><b>Plan it</b></button>`; }
+/* Monthly check. It sits inside the Sunday review on the first Sunday of the month, and is on the Habits page too. */
+const monthDays = m => { const f = parseYmd(m+'-01'); return Array.from({length:new Date(f.getFullYear(), f.getMonth()+1, 0).getDate()}, (_,k)=>addDays(m+'-01',k)); };
+const monthName = m => parseYmd(m+'-01').toLocaleDateString(undefined,{month:'long'});
+const prevMonth = m => addDays(m+'-01',-1).slice(0,7), nextMonth = m => addDays(m+'-28',5).slice(0,7);
+const monthReady = m => m < today().slice(0,7) && !S.lists.get('hcheck:'+m) && monthDays(m).filter(d => habits().some(x=>hmark(x,d)!==null)).length >= 7;
+function habitMonthDue(sunday){ if (+sunday.slice(8) > 7) return null; const m = prevMonth(sunday.slice(0,7)); return monthReady(m) || S.lists.get('hcheck:'+m) ? m : null; } // still returned once done, so the review's step doesn't vanish halfway
+// Days from each big night to the first day with every habit done (the smaller versions count)
+function bigNightRecovery(m){ const t = today(), b = boozeHabit(), starts = habitStarts(), days = monthDays(m).filter(d=>d<=t);
+  const nights = days.filter(d => bigNight(d) && (nightPlan(d) || (b && (hmark(b,d)===2 || (hmark(b,d)===0 && hlog(b,d).why==='night')))));
+  return nights.map((d,k) => { const end = nights[k+1] || addDays(t,1); for (let n=1, q=addDays(d,1); q < end || (q===end && q<=t); n++, q=addDays(q,1)){ const on = habits().filter(x=>q >= starts.get(x.id)); if (on.length && on.every(x=>hmark(x,q)===1)) return {d, n}; if (n>30) break; } return {d, n:null}; }); }
+function monthFacts(m){ const starts = habitStarts(), days = monthDays(m), hs = habits().map(x=>({x, q:habitTally(x,days,starts.get(x.id)), c:comebacks(x,days)})), why = {}; let none = 0;
+  for (const {x} of hs) for (const d of days) if (hmark(x,d)===0){ const w = hlog(x,d).why; if (w) why[w] = (why[w]||0)+1; else none++; }
+  const rec = bigNightRecovery(m), worst = hs.filter(o=>o.q.pct!==null).sort((a,b)=>a.q.pct-b.q.pct)[0];
+  return {hs, rec, none, why:Object.entries(why).sort((a,b)=>b[1]-a[1]), worst, tip: rec.some(r=>r.n===null || r.n>1) ? 'nights' : worst && worst.q.pct < 60 ? 'smaller' : 'keep'}; }
+const MONTH_PICK = {keep:'Keep it as is', smaller:'Make one habit smaller', swap:'Swap one habit', nights:'Plan big nights sooner'};
+function habitMonthHtml(m){ const f = monthFacts(m), top = Math.max(1, ...f.rec.map(r=>r.n||0)), opt = habits().map(x=>`<option value="${x.id}" ${f.worst?.x.id===x.id?'selected':''}>${esc(x.name)}</option>`).join('');
+  return `<div class="hbm"><h3>How did your habits hold up in ${esc(monthName(m))}?</h3>
+    ${f.hs.map(({x,q,c})=>`<div class="ln"><span>${esc(x.name)}</span><b>${q.pct===null?'–':q.pct+'%'}${c?` · ${c} comeback${c===1?'':'s'}`:''}</b></div>`).join('')}
+    ${f.rec.length ? `<h4>Days to get back on track after a big night</h4>${f.rec.map(r=>`<div class="br"><span>${esc(parseYmd(r.d).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</span><i style="width:${r.n?Math.round(60*r.n/top):60}%" class="${r.n?'':'no'}"></i><b>${r.n ? r.n+(r.n===1?' day':' days') : 'not yet'}</b></div>`).join('')}` : ''}
+    <h4>What got in the way</h4>${f.why.map(([k,n])=>`<div class="ln"><span>${esc(HAB_WHY[k]||k)}</span><b>${n}</b></div>`).join('')}${f.none?`<div class="ln"><span>No reason given</span><b>${f.none}</b></div>`:''}${f.why.length||f.none?'':'<p class="note">No misses this month.</p>'}
+    <h4>Pick one change for ${esc(monthName(nextMonth(m)))}</h4><p class="note" style="margin:0 0 8px">Suggested: ${MONTH_PICK[f.tip].toLowerCase()}.</p>
+    <div class="hb-chips" data-picks>${Object.entries(MONTH_PICK).map(([k,n])=>`<button type="button" data-pick="${k}" class="${S.lists.get('hcheck:'+m)?.pick===k?'on':''}">${n}</button>`).join('')}</div>
+    <div data-form="smaller" hidden><label class="field"><span>Which habit?</span><select data-f="h">${opt}</select></label><label class="field"><span>New goal</span><select data-f="g">${[7,6,5,4,3,2,1].map(n=>`<option value="${n}">${n===7?'Every day':n+(n===1?' day':' days')+' a week'}</option>`).join('')}</select></label><label class="field"><span>What counts as done</span><input data-f="t" placeholder="e.g. 6 cups"></label><button type="button" class="btn" data-save="smaller">Save this change</button></div>
+    <div data-form="swap" hidden><label class="field"><span>Stop tracking</span><select data-f="h">${opt}</select></label><label class="field"><span>Track this instead</span><input data-f="n" placeholder="e.g. 10 minute walk"></label><button type="button" class="btn" data-save="swap">Save this change</button></div>
+    <p class="note" data-said aria-live="polite"></p></div>`; }
+function habitMonthWire(root, m){ const box = root.querySelector('.hbm'), $ = q => box.querySelector(q), form = k => box.querySelector(`[data-form="${k}"]`);
+  const keep = async (pick, said, more={}) => { await saveList({id:'hcheck:'+m, kind:'hcheck', month:m, createdAt:Date.now(), ...(S.lists.get('hcheck:'+m)||{}), pick, said, ...more}); $('[data-said]').textContent = 'Saved: ' + said; };
+  const load = () => { const x = S.lists.get(form('smaller').querySelector('[data-f=h]').value); if (x){ form('smaller').querySelector('[data-f=g]').value = hgoal(x); form('smaller').querySelector('[data-f=t]').value = htarget(x); } };
+  form('smaller').querySelector('[data-f=h]').onchange = load; load();
+  box.addEventListener('click', async e => { const b = e.target.closest('[data-pick]'), s = e.target.closest('[data-save]'), next = monthName(nextMonth(m));
+    if (b){ const k = b.dataset.pick; box.querySelectorAll('[data-pick]').forEach(x=>x.classList.toggle('on', x===b)); for (const q of ['smaller','swap']) form(q).hidden = q!==k; $('[data-said]').textContent = '';
+      if (k==='nights') await saveHset({nights:true}); else if (k==='keep' && hset().nights) await saveHset({nights:false});
+      if (k==='keep') await keep(k, `Keep your habits as they are in ${next}.`); if (k==='nights') await keep(k, `Plan big nights sooner in ${next}. The app will ask every Thursday and Friday.`); }
+    if (s){ const k = s.dataset.save, F = form(k), x = S.lists.get(F.querySelector('[data-f=h]').value); if (!x) return;
+      if (k==='smaller'){ x.goal = +F.querySelector('[data-f=g]').value; x.target = F.querySelector('[data-f=t]').value.trim(); await saveList(x); await keep(k, `${x.name} is now ${x.target ? x.target + ', ' : ''}${hgoal(x)===7 ? 'every day' : hgoal(x) + (hgoal(x)===1?' day':' days') + ' a week'}.`); }
+      else { const n = F.querySelector('[data-f=n]').value.trim(); if (!n) return F.querySelector('[data-f=n]').focus(); s.disabled = true;
+        await saveList({id:uid(), kind:'habit', name:n, icon:guessIcon(n)||'target', goal:7, from:today(), order:x.order||0, createdAt:Date.now()}); x.deleted = true; await saveList(x); await keep(k, `${n} replaces ${x.name}.`); } } }); }
+const habitMonthLine = m => { const c = S.lists.get('hcheck:'+m), r = c ? bigNightRecovery(m).filter(x=>x.n) : []; return c ? `${c.said}${r.length ? ` Your last big night took ${r[r.length-1].n} day${r[r.length-1].n===1?'':'s'} to get back on track.` : ''}` : ''; };
+function monthSheet(m){ const sc = sheet(`<h2>Monthly habit check</h2>${habitMonthHtml(m)}<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn sec" id="hm-ok">Close</button></div>`); habitMonthWire(sc, m);
+  const close = () => { sc.remove(); render(); }; sc.querySelector('#hm-ok').onclick = close; sc.addEventListener('click', e => { if (e.target===sc) close(); }); }
 // A habit counts from the day it was added, or from the earliest day filled in before that
 function habitStarts(){ const m = new Map(habits().map(x=>[x.id, x.from || today()]));
   for (const r of S.lists.values()) if (r.kind==='hlog' && r.v!=null && m.has(r.habitId) && r.date < m.get(r.habitId)) m.set(r.habitId, r.date);
   return m; }
 // Counts over some days. Today only counts once it's been answered, so an unfinished day never drags the numbers down.
-function habitTally(x, days, start){ const t = today(), o = {done:0, missed:0, blank:0, n:0};
-  for (const d of days){ const v = hmark(x,d); if (d > t || d < start || (d===t && v===null)) continue;
+function habitTally(x, days, start){ const t = today(), o = {done:0, missed:0, blank:0, planned:0, n:0};
+  for (const d of days){ const v = hmark(x,d); if (d > t || d < start || (d===t && v===null)) continue; if (v===2){ o.planned++; continue; }
     o.n++; if (v===1) o.done++; else if (v===0) o.missed++; else o.blank++; }
   o.pct = o.n ? Math.min(100, Math.round(100 * o.done / Math.max(1, o.n*hgoal(x)/7))) : null; return o; }
 function habitStreak(x, start){ const t = today();
-  if (hgoal(x)===7){ let n = 0, d = hmark(x,t)===null ? addDays(t,-1) : t; while (d >= start && hmark(x,d)===1){ n++; d = addDays(d,-1); } return `${n} day${n===1?'':'s'} in a row`; }
+  if (hgoal(x)===7){ let n = 0, d = hmark(x,t)===null ? addDays(t,-1) : t; while (d >= start && (hmark(x,d)===1 || hmark(x,d)===2)){ if (hmark(x,d)===1) n++; d = addDays(d,-1); } return `${n} day${n===1?'':'s'} in a row`; }
   const hit = mon => [0,1,2,3,4,5,6].filter(k=>hmark(x,addDays(mon,k))===1).length >= hgoal(x);
   let mon = mondayOf(t), n = 0; if (hit(mon)) n++; for (mon = addDays(mon,-7); addDays(mon,6) >= start && hit(mon); mon = addDays(mon,-7)) n++;
   return `Goal met ${n} week${n===1?'':'s'} in a row`; }
 const weekOf = d => { const m = mondayOf(d); return [0,1,2,3,4,5,6].map(k=>addDays(m,k)); };
 const dayLetter = d => 'SMTWTFS'[parseYmd(d).getDay()];
-const markWord = v => v===1 ? 'done' : v===0 ? 'missed' : 'not updated';
-const markCls = v => v===1 ? 'y' : v===0 ? 'm' : '';
+const markWord = v => v===1 ? 'done' : v===0 ? 'missed' : v===2 ? 'planned night out' : 'not updated';
+const markCls = v => v===1 ? 'y' : v===0 ? 'm' : v===2 ? 'p' : '';
 // On each day, under This Week: yes or no for every habit, with that week beside it. Days ahead have nothing to answer yet.
 function habitStrip(d){
-  const t = today(); if (d > t) return '';
+  const t = today(); if (d > t) return nightPlan(d) ? `<section class="section habits" style="--sc:var(--hd)"><div class="sec-head"><span class="ic">${ic('moon')}</span><span class="t">Big night</span></div>${coachFoot(d)}</section>` : '';
   const hs = habits(), col = S.collapsed.has('habits'), left = hs.filter(x=>hmark(x,d)===null).length, wk = weekOf(d), starts = habitStarts(), y = addDays(t,-1);
-  const late = d===t ? hs.filter(x=>y >= starts.get(x.id) && hmark(x,y)===null).length : 0;
-  const name = !hs.length ? 'Habits' : left ? `Habits · ${left} to update` : 'Habits · all updated';
-  let o = `<section class="section habits" style="--sc:var(--hd)"><div class="sec-head" data-act="collapse" data-c="habits"><span class="ic">${ic('target')}</span><span class="t">${name}</span><button class="hb-open" data-act="tab" data-v="habits">Progress</button>${ic(col?'chevr':'chev')}</div>`;
+  const asking = nightPlan(y) && !nightPlan(y).result, bz = boozeHabit(), reset = resetDay(d), late = d===t ? hs.filter(x=>y >= starts.get(x.id) && hmark(x,y)===null && !(asking && x===bz)).length : 0;
+  const hw = reset ? 'Reset day' : 'Habits', name = !hs.length ? hw : left ? `${hw} · ${left} ${reset ? 'left' : 'to update'}` : `${hw} · all updated`;
+  let o = `<section class="section habits" style="--sc:var(--hd)"><div class="sec-head" data-act="collapse" data-c="habits"><span class="ic">${ic(reset?'sunrise':'target')}</span><span class="t">${name}</span><button class="hb-open" data-act="tab" data-v="habits">Progress</button>${ic(col?'chevr':'chev')}</div>`;
   if (col) return o + '</section>';
-  o += `<div class="hb-grid">` + hs.map(x=>{ const v = hmark(x,d), n = wk.filter(k=>hmark(x,k)===1).length;
-    return `<div class="hb">${ic(x.icon||'target')}<div class="hb-b"><div class="hb-n">${esc(x.name)}</div><div class="hb-w">${wk.map(k=>`<span class="hd ${markCls(hmark(x,k))} ${k===d?'sel':''}" title="${esc(fmtShort(k))}: ${markWord(hmark(x,k))}">${dayLetter(k)}</span>`).join('')}<span class="c">${n} of ${hgoal(x)}</span></div></div>
-      <button class="hb-a m" data-act="habmark" data-id="${x.id}" data-d="${d}" data-v="0" aria-pressed="${v===0}" aria-label="${esc(x.name)}: missed">${ic('x')}</button><button class="hb-a y" data-act="habmark" data-id="${x.id}" data-d="${d}" data-v="1" aria-pressed="${v===1}" aria-label="${esc(x.name)}: done">${ic('check')}</button></div>`; }).join('') + '</div>';
+  if (hs.length) o += coachTop(d);
+  o += `<div class="hb-grid">` + hs.map(x=>{ const v = hmark(x,d), sm = smallToday(x,d), why = v===0 ? hlog(x,d).why : null, n = wk.filter(k=>hmark(x,k)===1).length;
+    return `<div class="hb">${ic(x.icon||'target')}<div class="hb-b"><div class="hb-n">${esc(x.name)}${htarget(x) && !sm ? ` <span class="hb-t">${esc(htarget(x))}</span>` : ''}</div>${sm ? `<div class="hb-s">Today: ${esc((hsmall(x)||'just get back to it').replace(/^./,c=>c.toLowerCase()))}</div>` : ''}<div class="hb-w">${wk.map(k=>`<span class="hd ${markCls(hmark(x,k))} ${k===d?'sel':''}" title="${esc(fmtShort(k))}: ${markWord(hmark(x,k))}">${dayLetter(k)}</span>`).join('')}<span class="c">${n} of ${hgoal(x)}</span></div></div>
+      <button class="hb-a m" data-act="habmark" data-id="${x.id}" data-d="${d}" data-v="0" aria-pressed="${v===0}" aria-label="${esc(x.name)}: missed">${ic('x')}</button><button class="hb-a y" data-act="habmark" data-id="${x.id}" data-d="${d}" data-v="1" aria-pressed="${v===1}" aria-label="${esc(x.name)}: done">${ic('check')}</button>${v===0 ? `<div class="hb-why">${why ? 'What got in the way:' : 'What got in the way? One tap, so the monthly check can spot it.'}<div class="hb-chips">${Object.entries(HAB_WHY).filter(([k])=>!why||k===why).map(([k,w])=>`<button class="${k===why?'on':''}" data-act="habwhy" data-id="${x.id}" data-d="${d}" data-k="${k}">${w}</button>`).join('')}</div></div>` : ''}</div>`; }).join('') + '</div>';
   if (!hs.length) o += `<button class="nav-item add" data-act="habadd">${ic('plus')}<span class="t">Add a habit</span></button>`;
   if (late) o += `<button class="hb-nudge" data-act="goday" data-d="${y}">Yesterday still has ${late} to update<b>Fill in</b></button>`;
+  if (hs.length) o += coachFoot(d);
   return o + '</section>';
 }
 // The Habits page: this week, then the month for each habit. Tap any day to change it.
@@ -904,15 +1009,16 @@ function renderHabits(){
   let o = `<header class="top"><span style="width:38px"></span><h1>Habits</h1><button class="iconbtn" data-act="habadd" aria-label="Add a habit">${ic('plus')}</button></header><main class="hbpage">`;
   if (!hs.length) return o + `<p class="empty">No habits yet.</p><button class="addsec" data-act="habadd">${ic('plus')}Add a habit</button></main>`;
   o += `<section class="section" style="--sc:var(--hd)"><div class="sec-head"><span class="ic">${ic('cal')}</span><span class="t">This week</span></div><div class="hb-wk"><span class="sp"></span>${wk.map(d=>`<span class="h ${d===t?'t':''}">${dayLetter(d)}</span>`).join('')}<span></span>
-    ${hs.map(x=>`<span class="nm">${esc(x.name)}</span>${wk.map(d=>{ const v = hmark(x,d); return habitCell(x, d, v===1?ic('check'):v===0?ic('x'):''); }).join('')}<span class="ct">${wk.filter(d=>hmark(x,d)===1).length} of ${hgoal(x)}</span>`).join('')}</div>
-    <div class="hb-foot">Tap a day to change it: once for done, again for missed, again to clear.</div></section>
+    ${hs.map(x=>`<span class="nm">${esc(x.name)}</span>${wk.map(d=>{ const v = hmark(x,d); return habitCell(x, d, v===1?ic('check'):v===0?ic('x'):v===2?ic('moon'):''); }).join('')}<span class="ct">${wk.filter(d=>hmark(x,d)===1).length} of ${hgoal(x)}</span>`).join('')}</div>
+    <div class="hb-foot">Tap a day to change it: once for done, again for missed, again to clear.${boozeHabit() ? ` ${esc(boozeHabit().name)} has one more: a planned night out (purple), which isn't counted either way.` : ''}</div></section>
     <div class="hb-mon"><button class="iconbtn" data-act="habmonth" data-n="-1" aria-label="Previous month">${ic('left')}</button><b>${esc(f.toLocaleDateString(undefined,{month:'long',year:'numeric'}))}</b><button class="iconbtn" data-act="habmonth" data-n="1" aria-label="Next month" ${mon>=cur?'disabled style="opacity:.3"':''}>${ic('right')}</button></div>
-    <div class="hb-tiles"><div class="hb-tile"><b>${ps.length ? Math.round(ps.reduce((n,o)=>n+o.pct,0)/ps.length)+'%' : '–'}</b><span>of goal, all habits</span></div><div class="hb-tile"><b>${all}</b><span>${all===1?'day':'days'} with every habit done</span></div><div class="hb-tile"><b>${blanks}</b><span>still to update</span></div></div>
+    <div class="hb-tiles"><div class="hb-tile"><b>${ps.length ? Math.round(ps.reduce((n,o)=>n+o.pct,0)/ps.length)+'%' : '–'}</b><span>of goal, all habits</span></div><div class="hb-tile"><b>${all}</b><span>${all===1?'day':'days'} with every habit done</span></div><div class="hb-tile"><b>${blanks}</b><span>still to update</span></div><div class="hb-tile"><b>${hs.reduce((n,x)=>n+comebacks(x,days),0)}</b><span>comebacks the day after a miss</span></div></div>
+    ${monthReady(mon) ? `<button class="addsec" data-act="habcheck" data-m="${mon}">${ic('target')}Do your ${esc(monthName(mon))} check</button>` : habitMonthLine(mon) ? `<p class="note" style="margin:10px 4px"><b>${esc(monthName(mon))} check:</b> ${esc(habitMonthLine(mon))}</p>` : ''}
     <div class="hb-cards">${hs.map(x=>{ const q = tal.get(x.id), g = hgoal(x), lead = (f.getDay()+6)%7;
       return `<section class="section" style="--sc:var(--hd)"><div class="sec-head"><span class="ic">${ic(x.icon||'target')}</span><span class="t">${esc(x.name)}</span><button class="iconbtn" data-act="habedit" data-id="${x.id}" aria-label="Edit ${esc(x.name)}">${ic('dots')}</button></div>
-        <div class="hb-sum"><b>${q.pct===null?'–':q.pct+'%'}</b><span>${q.n ? `${q.done} done, ${q.missed} missed${q.blank?`, ${q.blank} not updated`:''}` : 'Nothing to count yet'}</span></div><div class="hb-bar"><i style="width:${q.pct||0}%"></i></div>
+        <div class="hb-sum"><b>${q.pct===null?'–':q.pct+'%'}</b><span>${q.n ? `${q.done} done, ${q.missed} missed${q.planned?`, ${q.planned} planned`:''}${q.blank?`, ${q.blank} not updated`:''}` : 'Nothing to count yet'}</span></div><div class="hb-bar"><i style="width:${q.pct||0}%"></i></div>
         <div class="hb-cal">${['M','T','W','T','F','S','S'].map(c=>`<span class="h">${c}</span>`).join('')}${'<span></span>'.repeat(lead)}${days.map(d=>habitCell(x, d, parseYmd(d).getDate())).join('')}</div>
-        <div class="hb-foot">Goal: ${g===7?'every day':g+(g===1?' day':' days')+' a week'} · ${habitStreak(x, starts.get(x.id))}</div></section>`; }).join('')}</div>
+        <div class="hb-foot">Goal: ${htarget(x)?esc(htarget(x))+', ':''}${g===7?'every day':g+(g===1?' day':' days')+' a week'} · ${habitStreak(x, starts.get(x.id))}${comebacks(x,days)?` · ${comebacks(x,days)} comeback${comebacks(x,days)===1?'':'s'}`:''}</div></section>`; }).join('')}</div>
     <button class="addsec" data-act="habadd">${ic('plus')}Add a habit</button></main>`;
   return o;
 }
@@ -921,6 +1027,8 @@ function editHabit(x){
   const sc = sheet(`<h2>${isNew?'Add a habit':'Edit habit'}</h2>
     <label class="field"><span>Name</span><input id="hb-name" value="${esc(x?.name||'')}" placeholder="e.g. 10,000 steps" enterkeyhint="done"></label>
     <label class="field"><span>Goal</span><select id="hb-goal">${[7,6,5,4,3,2,1].map(n=>`<option value="${n}" ${(x?hgoal(x):7)===n?'selected':''}>${n===7?'Every day':n+(n===1?' day':' days')+' a week'}</option>`).join('')}</select></label>
+    <label class="field"><span>What counts as done (optional)</span><input id="hb-target" value="${esc(x?htarget(x):'')}" placeholder="e.g. 10 cups"></label>
+    <label class="field"><span>Smaller version, for the day after a miss or a big night</span><input id="hb-small" value="${esc(x?hsmall(x):'')}" placeholder="e.g. 5 minutes"></label>
     ${!isNew && hs.length>1 ? `<label class="field"><span>Position</span><select id="hb-pos">${hs.map((_,k)=>`<option value="${k}" ${hs[k].id===x.id?'selected':''}>${k+1}</option>`).join('')}</select></label>` : ''}
     ${iconPickerHtml(icon)}
     <div class="row" style="margin-top:16px;justify-content:space-between">${isNew?'<span></span>':'<button class="btn danger" id="hb-del">Delete habit</button>'}<div class="row"><button class="btn sec" id="hb-x">Cancel</button><button class="btn" id="hb-ok">Save</button></div></div>`);
@@ -930,7 +1038,7 @@ function editHabit(x){
   sc.querySelector('#hb-ok').onclick = async () => { const name = sc.querySelector('#hb-name').value.trim(); if (!name) return sc.querySelector('#hb-name').focus();
     const pos = sc.querySelector('#hb-pos');
     if (isNew) x = {id:uid(), kind:'habit', from:today(), order:hs.length ? Math.max(...hs.map(h=>h.order||0))+1 : 0, createdAt:Date.now()};
-    x.name = name; x.icon = icon; x.goal = +sc.querySelector('#hb-goal').value; await saveList(x);
+    x.name = name; x.icon = icon; x.goal = +sc.querySelector('#hb-goal').value; x.target = sc.querySelector('#hb-target').value.trim(); x.small = sc.querySelector('#hb-small').value.trim(); await saveList(x);
     if (pos && hs[+pos.value].id!==x.id){ const rest = hs.filter(h=>h.id!==x.id); rest.splice(+pos.value, 0, x); for (const [k,h] of rest.entries()) if (h.order!==k){ h.order = k; await saveList(h); } }
     sc.remove(); render(); };
   if (isNew) setTimeout(()=>sc.querySelector('#hb-name').focus(), 50);
@@ -1757,6 +1865,7 @@ function renderSettings(){
     <div class="sec-head" style="padding:0 0 8px"><span class="ic">${ic('bell')}</span><span class="t">Reminders</span></div>
     <p class="note">Two quick dings 2 minutes before each timed activity in your Day Plan, even when the app is closed.</p>
     <div class="row">${remindOn() ? '<span style="align-self:center">On for this device</span><button class="btn sec" data-act="remindtest">Send a test</button><button class="btn sec" data-act="remindoff">Turn off</button>' : '<button class="btn" data-act="remindon">Turn on reminders</button>'}</div>
+    <label class="field" style="margin-top:10px"><span>Evening habit check-in (same on every device)</span><select id="s-evening"><option value="">Off</option>${['18:00','18:30','19:00','19:30','20:00','20:30','21:00','21:30','22:00'].map(v=>`<option value="${v}" ${eveningTime()===v?'selected':''}>${fmtClock(+v.slice(0,2)*60 + +v.slice(3))}</option>`).join('')}</select></label>
     <label class="field" style="margin-top:10px"><span>Sound while the app is open</span><select id="s-chime">${Object.entries(CHIMES).map(([k,c])=>`<option value="${k}" ${chimeKey()===k?'selected':''}>${c.name}</option>`).join('')}</select></label>
     <button class="btn sec" data-act="chimeplay">Play it</button>
   </section>
@@ -1774,7 +1883,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 162)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 163)</p>
   </main>`;
 }
 
@@ -1793,7 +1902,12 @@ $app.addEventListener('click', async e => {
   else if (a==='day'){ S.date = addDays(S.date, +el.dataset.n); syncWeek(); render(); if (S.date > addDays(today(),60)) generateRepeats(); }
   else if (a==='today'){ S.date = today(); syncWeek(); render(); }
   else if (a==='habmark'){ const x = S.lists.get(el.dataset.id), v = +el.dataset.v; if (x){ await setMark(x, el.dataset.d, hmark(x,el.dataset.d)===v ? null : v); render(); } }
-  else if (a==='habcycle'){ const x = S.lists.get(el.dataset.id), v = x && hmark(x,el.dataset.d); if (x){ await setMark(x, el.dataset.d, v===null ? 1 : v===1 ? 0 : null); render(); } }
+  else if (a==='habcycle'){ const x = S.lists.get(el.dataset.id), v = x && hmark(x,el.dataset.d); if (x){ await setMark(x, el.dataset.d, v===null ? 1 : v===1 ? 0 : v===0 && x===boozeHabit() ? 2 : null); render(); } }
+  else if (a==='habwhy'){ const x = S.lists.get(el.dataset.id), r = x && hlog(x,el.dataset.d); if (r){ if (r.why===el.dataset.k) delete r.why; else r.why = el.dataset.k; await saveList(r); render(); } }
+  else if (a==='habnight'){ const d = el.dataset.d, p = nightPlan(d), b = boozeHabit(), ok = el.dataset.v==='1'; if (p){ p.result = ok ? 'ok' : 'over'; await saveList(p);
+    if (b){ await setMark(b, d, ok ? (p.drinks===0 ? 1 : 2) : 0); if (!ok){ const r = hlog(b,d); r.why = 'night'; await saveList(r); } } render(); } }
+  else if (a==='habplan'){ nightSheet(el.dataset.d); }
+  else if (a==='habcheck'){ monthSheet(el.dataset.m); }
   else if (a==='habmonth'){ const f = parseYmd((S.habMonth||today().slice(0,7))+'-01'); f.setMonth(f.getMonth() + +el.dataset.n); S.habMonth = ymd(f).slice(0,7); render(); }
   else if (a==='habadd'){ editHabit(null); }
   else if (a==='habedit'){ const x = S.lists.get(el.dataset.id); if (x) editHabit(x); }
@@ -3839,6 +3953,9 @@ async function pushReminders(base){
   for (const d of [today(), addDays(today(),1)]) for (const it of inC(dayC(d,'plan'), false)){
     if (isAllDay(it)) continue; const t = parseTime(it.title); if (!t) continue;
     list.push({id:it.id, at: parseYmd(d).getTime() + t.mins*60000, title: it.title}); }
+  // Evening habit check-in, a week ahead so it still comes if the app stays closed; today's goes away once every habit is answered
+  const ev = eveningTime(), hs = habits(); if (ev && hs.length) for (let k=0;k<7;k++){ const d = addDays(today(),k), q = parseYmd(d); q.setHours(+ev.slice(0,2), +ev.slice(3)); if (q < Date.now() || hs.every(x=>hmark(x,d)!==null)) continue;
+    list.push({id:'habits-'+d, at:q.getTime(), title:'Evening check-in: mark your habits and decide how tonight ends'}); }
   const body = JSON.stringify(list); if (body === lastRem) return;
   try { const r = await fetch(base + '/reminders', {method:'POST', headers:{'Content-Type':'application/json'}, body}); if (r.ok){ lastRem = body; try { localStorage.setItem('np-lastrem', body); } catch {} } } catch {}
 }
@@ -4142,6 +4259,7 @@ async function keepAwake(){
 document.addEventListener('visibilitychange', keepAwake);
 ['click','touchend'].forEach(ev => document.addEventListener(ev, () => { if (!wakeLock) keepAwake(); }, {passive:true})); // some phones only allow it after a tap
 document.addEventListener('change', e => { if (e.target && e.target.id==='s-chime'){ localStorage.setItem('np-chime', e.target.value); playChime(); } });
+document.addEventListener('change', e => { if (e.target && e.target.id==='s-evening') saveHset({evening:e.target.value}); });
 document.addEventListener('change', e => { if (e.target && e.target.id==='s-linked') localStorage.setItem('np-linked', e.target.checked ? 'on' : 'off'); });
 document.addEventListener('change', e => { if (e.target && e.target.id==='s-awake'){ localStorage.setItem('np-awake', e.target.checked ? 'on' : 'off'); keepAwake(); } });
 let lastDay = today();
@@ -4159,7 +4277,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v162';
+const APP_BUILD = 'nuclear-paperless-v163';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();

@@ -10,6 +10,7 @@ A personal daily planner and checklist app that works offline and installs on yo
 - Copy and paste a list: Copy this list (three dots inside a list, or Select on the Lists page), then Paste at the top of the Lists page. The new list is separate and keeps the sections, notes, photos and links; the text also goes on the clipboard for other apps
 - Reminders: two quick dings 2 minutes before each timed Day Plan activity, even with the app closed (Settings › Reminders)
 - Habits: a card near the top of each day where you tap done or missed for every habit, with that week beside it. The Habits page (bottom of the phone, side menu on a computer) shows the week and a month calendar, percentage and streak for each habit. Tap + there to add a habit with its own goal (every day, or a number of days a week); the three dots rename, reorder or delete one. Siri and Claude Desktop can mark habits too
+- Habit coach: plan a big night ahead (drinks, before bed, next day's first meal) and the next day opens as a reset day with a smaller version of each habit. The day after any miss works the same way, and comebacks are counted. Tap once for why you missed. An evening check-in reminder (8 PM, change it in Settings › Reminders) and a monthly check with one change for next month
 - Checked-off items drop into a Done section and stay saved
 - Every activity can have details underneath: notes, photos and links
 - Standing lists such as Groceries, grouped into your own sections
