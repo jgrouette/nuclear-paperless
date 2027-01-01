@@ -399,6 +399,28 @@ body.listsmode .mst-h.drop-on :is(.t,.n,svg){color:#1e3a8a!important}
 @media (prefers-color-scheme:dark){:root:not([data-mode=light]) :is(.hd.y,.hc.y,.hb-a.y[aria-pressed=true]),:root:not([data-mode=light]) .hb-bar i{background:#4f6fd6;border-color:#4f6fd6}}
 @media (max-width:600px){.hb-wk{grid-template-columns:repeat(7,minmax(0,1fr)) 46px}.hb-wk>.sp{display:none}.hb-wk .nm{grid-column:1/-1;margin-top:5px}}
 @media (min-width:900px){.hb-grid{grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}main.hbpage{max-width:1120px;padding-left:20px;padding-right:20px}.hb-cards{grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}.hb-wk{grid-template-columns:minmax(0,1fr) repeat(7,44px) 60px}}
+/* Sunday review */
+main.rvpage{max-width:640px}
+.rv-top{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:14px;margin:0 2px 8px}.rv-top button{display:flex;align-items:center;gap:2px;min-height:36px;color:var(--hd-text);font-weight:600}.rv-top button:disabled{visibility:hidden}.rv-top svg.i{width:16px;height:16px}
+.rv-pr{display:flex;gap:5px;margin:0 2px 14px}.rv-pr i{flex:1;height:5px;border-radius:3px;background:var(--hd-edge)}.rv-pr i.on{background:var(--rvb)}
+.rvpage,.dayview{--rvb:var(--hd)}
+.rvpage .section,.rvpage .hb-tiles{margin:0 0 12px}
+.rv-q{font-size:21px;line-height:1.25;margin:16px 2px 10px}.rv-big{font-size:18px;font-weight:700;line-height:1.35}.rv-p{padding:12px 14px;margin:0;text-align:left}
+.rv-l,.rv-r{display:flex;align-items:center;gap:10px;width:100%;padding:10px 14px;border-top:1px solid var(--line);font-weight:600;text-align:left;min-height:44px}
+.section>:is(.rv-l,.rv-r):first-child,.sub-head+.rv-l{border-top:0}.rv-l>span,.rv-r .b{min-width:0;overflow-wrap:anywhere}.rv-r .b{flex:1}
+:is(.rv-l,.rv-r) small{display:block;font-weight:400;font-size:13px;color:var(--muted)}.rv-l svg.i,.rv-r.more>svg.i{color:var(--hd-text)}
+.rv-r.on,.rv-l.sel{background:var(--hd-soft)}.rv-o{width:22px;height:22px;flex:none;border-radius:50%;border:1.5px solid #a1a1aa;display:grid;place-items:center;color:#fff}.rv-o svg.i{width:14px;height:14px;stroke-width:3}.rv-r.on .rv-o{background:var(--rvb);border-color:var(--rvb)}
+.rv-h{display:flex;align-items:center;gap:5px;margin-left:auto;flex:none}.rv-h .note{width:44px;text-align:right;font-weight:400}
+.rv-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px}.rvpage :is(h2+.rv-two){grid-template-columns:1fr 1fr}.rv-two .btn{padding:11px 6px}
+.rvpage .btn.sec,.dayview .rv-two .btn.sec{background:var(--card);color:var(--hd-text);border:1px solid var(--hd-edge)}
+.rv-in,.rvpage #rv-sec{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:11px 12px;margin-top:8px;font-size:16px}
+.rv-days{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.rv-days .btn{padding:10px 2px}
+.rv-link{display:block;margin:6px auto 0;padding:10px;color:var(--hd-text);font-weight:700}.rv-link.in{display:inline;margin:0;padding:4px 0}
+.rv-next{width:100%;margin-top:14px;padding:13px}
+.rv-bar{display:grid;grid-template-columns:108px minmax(0,1fr) 56px;gap:8px;align-items:center;padding:5px 14px;font-size:15px}.rv-bar i{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--rvb)}.rv-bar b{text-align:right}
+.rv-wk{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;padding:10px 14px 12px;text-align:center;font-size:13px;color:var(--muted)}.rv-wk .c{height:82px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}.rv-wk .c i{display:block;width:24px;background:var(--rvb);border-radius:4px 4px 0 0}.rv-wk b{color:var(--text)}.rv-wk .hot .c i{background:var(--c2)}
+:root[data-mode=dark] :is(.rvpage,.dayview){--rvb:#4f6fd6}@media (prefers-color-scheme:dark){:root:not([data-mode=light]) :is(.rvpage,.dayview){--rvb:#4f6fd6}}
+@media (min-width:900px){main.rvpage:has(.rv-cols.two){max-width:1040px}.rv-cols.two{display:grid;grid-template-columns:1.1fr 1fr;gap:24px;align-items:start}.rv-cols.two .rv-q{margin-top:0}.rv-next{display:block;width:280px;margin-left:auto}}
 </style>
 </head>
 <body>
@@ -718,6 +740,7 @@ document.addEventListener('focusin', e => { const a = e.target; if (!a.matches?.
 function render(){
   if (typingNow()){ renderWanted = true; return; }
   if (window.gestureBusy?.()){ if (!renderWanted) renderHeldSince = Date.now(); renderWanted = true; return; } renderWanted = false;
+  const rvBox = document.activeElement?.matches?.('.rvpage [data-rvf]') ? document.activeElement : null, rvKeep = rvBox && [rvBox.dataset.rvf, rvBox.value, rvBox.selectionStart]; // review: what you're typing stays
   let html = '';
   if (S.selC===LISTSEL && S.view!=='lists' && !(S.view==='list' && WIDE.matches)) selEnd(); // leaving the Lists page ends Select
   if (S.view==='day'){ if (shownDate && shownDate!==S.date) dayDefaults(); shownDate = S.date; }
@@ -727,6 +750,7 @@ function render(){
   else if (S.view==='list') html = renderList();
   else if (S.view==='other') html = renderOtherPage();
   else if (S.view==='habits') html = renderHabits();
+  else if (S.view==='review') html = renderReview();
   else if (S.view==='settings') html = renderSettings();
   else if (S.view==='search') html = renderSearch();
   const wide = WIDE.matches;
@@ -735,6 +759,7 @@ function render(){
   html += `<nav class="tabs">
     <button data-act="tab" data-v="day" class="${S.view==='day'?'on':''}">${ic('cal')}Days</button>
     <button data-act="tab" data-v="habits" class="${S.view==='habits'?'on':''}">${ic('target')}Habits</button>
+    <button data-act="rvlist" class="${S.view==='review'?'on':''}">${ic('notebook-pen')}Reviews</button>
     <button data-act="tab" data-v="lists" class="${S.view==='lists'||S.view==='list'?'on':''}">${ic('list')}Lists</button>
     <button data-act="tab" data-v="settings" class="${S.view==='settings'?'on':''}">${ic('gear')}Settings</button>
   </nav>`;
@@ -758,6 +783,8 @@ function render(){
   for (const [c,v] of Object.entries(drafts)){ const el = $app.querySelector(`[data-addfor="${c}"]`); if (el) el.value = v; }
   if (keepFocus){ const el = $app.querySelector(`[data-addfor="${keepFocus}"]`); if (el) el.focus({preventScroll:true}); }
   if (S.selC || S.view==='list' || S.view==='lists'){ const hd = $app.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight+'px'); } // select bar sits just under the header
+  if (S.view==='review') rvWire();
+  if (rvKeep){ const el = $app.querySelector(`.rvpage [data-rvf="${rvKeep[0]}"]`); if (el){ el.value = rvKeep[1]; el.focus({preventScroll:true}); try { el.setSelectionRange(rvKeep[2], rvKeep[2]); } catch {} } }
   hydratePhotos($app);
   const accEl = document.getElementById('accounts'); if (accEl) renderAccountsInto(accEl);
   const clEl = document.getElementById('callinks'); if (clEl) renderCalLinks(clEl);
@@ -770,7 +797,7 @@ const dayTag = d => { const t = d===today() ? 'Today' : d===addDays(today(),1) ?
 /* ---------- Weekly goals (Jason, update 154) ----------
    "This Week" sits at the top of every day: a few big goals for Monday to Sunday, the same on each day of that week and
    tickable from any of them. "+ Step today" puts a next step in today's Must Do and the goal counts its steps.
-   Sunday evening (or the first open after) the app asks what to do with unfinished goals: keep, drop or move to a list. */
+   Unfinished goals are kept or dropped in the Sunday review. */
 const mondayOf = d => addDays(d, -((parseYmd(d).getDay()+6)%7));
 const goalsC = d => 'goals:' + mondayOf(d);
 const goalSteps = g => [...S.items.values()].filter(i => !i.deleted && i.goalId===g.id);
@@ -789,30 +816,239 @@ function goalStepSheet(g){
   sc.querySelector('#gs-w').onclick = () => go('work'); sc.querySelector('#gs-p').onclick = () => go('must'); sc.querySelector('#gs-x').onclick = () => sc.remove();
   sc.addEventListener('click', e => { if (e.target===sc) sc.remove(); }); enterSaves(sc, '#gs-t', '#gs-p'); setTimeout(()=>sc.querySelector('#gs-t').focus(), 50);
 }
-// Weekly reset: Sunday from 6 PM it plans next week; any later open plans the current week if that hasn't been done.
-async function weeklyGoalsCheck(){
-  if (document.querySelector('.scrim')) return;
-  const now = new Date(), t = today(), sundayEve = now.getDay()===0 && now.getHours() >= 18;
-  const target = sundayEve ? addDays(mondayOf(t), 7) : mondayOf(t), from = addDays(target, -7);
-  const flag = 'np-goalplan-' + target; try { if (localStorage.getItem(flag)) return; } catch {}
-  const left = inC('goals:'+from, false), ahead = inC('goals:'+target, false).length + inC('goals:'+target, true).length;
-  if (!left.length && (ahead || !inC('goals:'+from, true).length)) return; // nothing to sort out, and no habit of weekly goals yet
-  try { localStorage.setItem(flag, '1'); } catch {}
-  const lists = sortedLists().filter(l => !l.mirror);
-  const sc = sheet(`<h2>Plan the week of ${esc(fmtShort(target))}</h2>
-    ${left.length ? `<p class="note" style="margin:0 0 8px">Last week's goals still open:</p>${left.map(g => `<div class="field" data-g="${g.id}"><b>${esc(g.title)}</b>
-      <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><span class="seg">${['keep','drop','list'].map(k=>`<button data-k="${k}" class="${k==='keep'?'on':''}">${k==='keep'?'Keep':k==='drop'?'Drop':'Move to a list'}</button>`).join('')}</span>
-      <select class="gl" style="display:none;width:auto">${lists.map(l=>`<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select></div></div>`).join('')}` : ''}
-    <label class="field"><span>New goals for the week (one per line)</span><textarea id="gp-new" rows="4" autocorrect="on" spellcheck="true" placeholder="e.g. Finish the budget"></textarea></label>
-    <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn sec" id="gp-later">Later</button><button class="btn" id="gp-ok">Set the week</button></div>`);
-  sc.querySelectorAll('[data-g]').forEach(row => row.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
-    row.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('on', x===b)); row.querySelector('.gl').style.display = b.dataset.k==='list' ? '' : 'none'; }));
-  sc.querySelector('#gp-later').onclick = () => { try { localStorage.removeItem(flag); } catch {} sc.remove(); };
-  sc.querySelector('#gp-ok').onclick = async () => {
-    for (const row of sc.querySelectorAll('[data-g]')){ const g = S.items.get(row.dataset.g); if (!g) continue; const k = row.querySelector('[data-k].on')?.dataset.k || 'keep';
-      if (k==='keep') await moveItem(g, 'goals:'+target, null); else if (k==='drop') await softDelete(g); else { const l = row.querySelector('.gl').value; if (l) await moveItem(g, 'list:'+l, null); } }
-    for (const line of sc.querySelector('#gp-new').value.split('\n').map(x=>x.trim()).filter(Boolean)) await addItem('goals:'+target, line);
-    sc.remove(); render(); toast('Week set'); };
+/* ---------- Sunday review ----------
+   From Sunday 6 PM a card at the top of Today offers the review of the week: a few questions, one at a time, then a one-page summary.
+   Until it's finished (or "Not this week"), the card stays through the next week. It replaces the old "Plan the week" pop-up.
+   One record per week: kind 'review', id 'review:<Monday>'. Every answer is saved as it's given, so it can be carried on from any device.
+   RV_STEPS is the list of questions: {key, when(r): show it this week?, html(r): the page}. An input with data-rvf="x" is saved as r.x.
+   Hours are what the calendars say was booked, not time really spent. Which calendar counts as what is kept in one record, 'calareas'. */
+const RV_FIRST = '2026-12-28'; // the first week that can be reviewed
+const RV_AREAS = ['Work','Personal','Family','Ringette','Health','Other'];
+const rvGet = w => { const r = S.lists.get('review:'+w); return r && !r.deleted ? r : null; };
+const rvAll = () => [...S.lists.values()].filter(l => !l.deleted && l.kind==='review').sort((a,b)=>b.week.localeCompare(a.week));
+const rvNow = () => S.rvWeek && rvGet(S.rvWeek);
+const rvDays = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
+const rvName = d => parseYmd(d).toLocaleDateString(undefined, {weekday:'long'});
+const rvLong = w => 'Week of ' + parseYmd(w).toLocaleDateString(undefined, {month:'long', day:'numeric'});
+const rvNum = n => String(Math.round(n*10)/10);
+const rvPl = (n, one, many) => `${n} ${n===1 ? one : many || one+'s'}`;
+function rvDue(){ // the week waiting for a review, if any
+  const now = new Date(), t = today(), w = now.getDay()===0 && now.getHours() >= 18 ? mondayOf(t) : addDays(mondayOf(t), -7), r = rvGet(w);
+  return w < RV_FIRST || (r && (r.finishedAt || r.skipped)) ? null : w;
+}
+const rvOnce = its => { const seen = new Set(); return its.filter(i => { const k = i.linkOf || i.id; return seen.has(k) ? false : seen.add(k); }); }; // linked copies count once
+// How long something has been waiting (a repeating one counts from its own day)
+const rvWait = i => Math.max(0, rvDays([ymd(new Date(i.createdAt||Date.now())), i.repDate||''].sort().pop(), today()));
+// Only what you ticked yourself: Day Plan entries that ended on their own, AnyList items and dividers don't count.
+function rvDone(w){
+  const from = parseYmd(w).getTime(), to = parseYmd(addDays(w,7)).getTime();
+  const rank = i => i.container.startsWith('goals:') ? 0 : /:(work|must)$/.test(i.container) ? 1 : i.calKey ? 3 : 2;
+  return rvOnce(live().filter(i => i.done && !i.autoDone && !i.divider && !i.anyId && i.cal!=='AnyList' && i.doneAt >= from && i.doneAt < to).sort((a,b)=>rank(a)-rank(b) || b.doneAt-a.doneAt));
+}
+function rvSlipped(w){ // still open, and moved on at the end of a day that week
+  const end = addDays(w,6);
+  return rvOnce(live().filter(i => !i.done && !i.calKey && !i.divider && ((i.slips||[]).some(d => d>=w && d<=end) || (i.container==='unfiled' && !i.slips && i.from && i.from!=='Claude'))).sort((a,b)=>rvWait(b)-rvWait(a)));
+}
+// Remember each day an unfinished activity had to be moved on from (and where it was)
+function noteSlip(it, d, sec){ it.slips = [...new Set([...(it.slips||[]), d])].sort().slice(-60); if (sec && sec!=='plan') it.fromSec = sec; }
+const rvArea = i => S.lists.get('calareas')?.map?.[i.cal] || (/^Outlook \(work\)/.test(i.cal||'') ? 'Work' : i.sport ? 'Ringette' : 'Personal');
+function rvHours(w){
+  const wk = weekOf(w), days = wk.map(()=>0), areas = {}, cals = new Map();
+  wk.forEach((d, k) => { let busyTo = 0;
+    const evs = live().filter(i => i.calKey && !i.allDay && i.cal!=='AnyList' && i.container.startsWith(`day:${d}:`)).map(i => { const tm = parseTime(i.title); if (!tm) return null;
+      const s = parseYmd(d).getTime() + tm.mins*60000, e = i.endAt && i.endAt > s ? Math.min(i.endAt, parseYmd(addDays(d,1)).getTime()) : s + 3600000; return {i, s, e}; }).filter(Boolean).sort((a,b)=>a.s-b.s);
+    for (const {i, s, e} of evs){ cals.set(i.cal, rvArea(i)); const h = Math.max(0, e - Math.max(s, busyTo)) / 3600000; busyTo = Math.max(busyTo, e); // two things at once count once
+      if (rvArea(i)==='skip') continue; days[k] += h; areas[rvArea(i)] = (areas[rvArea(i)]||0) + h; } });
+  return {days, areas:Object.entries(areas).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]), total:days.reduce((a,b)=>a+b,0), cals};
+}
+const rvGoalsOpen = target => live().filter(i => !i.done && i.container.startsWith('goals:') && parseC(i.container).week < target && parseC(i.container).week >= addDays(target,-35));
+function rvStats(r){
+  const done = rvDone(r.week), wk = weekOf(r.week), per = wk.map(d => done.filter(i => ymd(new Date(i.doneAt))===d).length), h = rvHours(r.week), g = goalsC(r.week), gd = inC(g,true).length;
+  return {done:done.length, per, goalsDone:gd, goalsAll:gd + inC(g,false).length, slipped:rvSlipped(r.week).length, hours:h.total, work:(h.areas.find(x=>x[0]==='Work')||[0,0])[1], days:h.days};
+}
+const rvLast = w => rvAll().find(x => x.week < w && x.finishedAt && x.lesson);
+function rvLessons(r){ // simple patterns in the week's numbers; you choose, or write your own
+  const s = rvStats(r), wk = weekOf(r.week), out = [], past = rvLast(r.week)?.lesson, full = s.days.indexOf(Math.max(...s.days)), best = s.per.indexOf(Math.max(...s.per)), slipped = rvSlipped(r.week);
+  const again = slipped.filter(i => (i.slips||[]).length >= 3), old = slipped.filter(i => rvWait(i) >= 14);
+  if (s.days[full] >= 5 && s.per[full] <= s.done/7) out.push(['Keep Must Dos off my fullest day', `${rvName(wk[full])} had ${rvNum(s.days[full])} hours booked and ${rvPl(s.per[full],'thing')} ticked`]);
+  if (again.length) out.push(['If it moves three times, make it smaller or let it go', `${rvPl(again.length,'thing has','things have')} moved three times or more`]);
+  if (old.length > 1) out.push(['Start Monday with the oldest thing', `${old.length} things have waited two weeks or more`]);
+  for (const x of habits()){ const miss = wk.filter(d => hmark(x,d)===0); if (miss.length >= 2 && 7 - miss.length < hgoal(x)) { out.push([`Plan ahead for ${x.name}`, `Missed on ${miss.map(rvName).join(', ')}`]); break; } }
+  if (slipped.length > 4 && slipped.length > s.done/2) out.push(['Plan fewer things each day', `${slipped.length} slipped and ${s.done} got done`]);
+  if (s.hours >= 10 && s.work/s.hours >= .7) out.push(['Book time for something that isn\'t work', `${Math.round(s.work/s.hours*100)}% of the booked hours were work`]);
+  if (s.per[best] >= 3) out.push([`Do the big things on ${rvName(wk[best])}`, `It was the best day: ${s.per[best]} ticked off`]);
+  return out.filter(x => x[0]!==past).slice(0,3);
+}
+function rvCancelList(r){ // next week's activities, the easiest to let go first
+  const n = addDays(r.week,7), t = today(), wk = weekOf(n).filter(d => d >= t), h = rvHours(n), load = weekOf(n).map((d,k) => h.days[k] + .5*rvTodos(d)), full = weekOf(n)[load.indexOf(Math.max(...load))];
+  const score = i => { const p = parseC(i.container); return (p.date===full ? 3 : 0) + (/want$/.test(p.sec||'') ? 3 : /should$/.test(p.sec||'') ? 1.5 : 0) + Math.min(rvWait(i)/7, 4) - (i.calKey ? 20 : 0) - (i.repeat ? 2 : 0); };
+  const its = live().filter(i => { const p = parseC(i.container); return !i.done && !i.divider && i.cal!=='AnyList' && (i.container==='unfiled' || (p.type==='day' && wk.includes(p.date))); });
+  return {full: Math.max(...load) > 0 ? full : null, items:rvOnce(its.sort((a,b)=>score(b)-score(a)))};
+}
+const rvTodos = d => SECTIONS.filter(x=>x.key!=='plan').reduce((n,x)=>n+inC(dayC(d,x.key),false).length, 0);
+const rvWhere = i => { const p = parseC(i.container), s = SECTIONS.find(x=>x.key===p.sec); return [p.date ? rvName(p.date) : 'Not Yet Filed', p.date && s ? s.name : '', i.calKey ? 'from your calendar' : `waiting ${rvPl(rvWait(i),'day')}`].filter(Boolean).join(' · '); };
+
+/* The pieces each page is made of */
+const rvCard = (icon, title, n, body) => `<section class="section" style="--sc:var(--hd)"><div class="sec-head"><span class="ic">${ic(icon)}</span><span class="t">${title}</span><span class="n" style="margin-left:auto">${n||''}</span></div>${body}</section>`;
+const rvPick = (act, v, on, title, sub) => `<button class="rv-r ${on?'on':''}" data-act="${act}" data-v="${esc(v)}" aria-pressed="${!!on}"><span class="rv-o">${on?ic('check'):''}</span><span class="b">${esc(title)}${sub?`<small>${esc(sub)}</small>`:''}</span></button>`;
+const rvChips = (f, r, opts) => `<div class="rv-two">${opts.map(o=>`<button class="btn ${r[f]===o?'':'sec'}" data-act="rvset" data-f="${f}" data-v="${esc(o)}" aria-pressed="${r[f]===o}">${esc(o)}</button>`).join('')}</div>`;
+const rvInput = (f, r, ph) => `<input class="rv-in" data-rvf="${f}" value="${esc(r[f]||'')}" placeholder="${esc(ph)}" aria-label="${esc(ph)}" autocorrect="on" spellcheck="true" enterkeyhint="done">`;
+function rvWeekBars(w, hours, sub){ const max = Math.max(...hours), top = max > 0 ? hours.indexOf(max) : -1;
+  return `<div class="rv-wk">${weekOf(w).map((d,k)=>`<div class="${k===top?'hot':''}"><div class="c"><b>${hours[k] ? rvNum(hours[k]) : ''}</b><i style="height:${max ? Math.round(hours[k]/max*60) : 0}px"></i></div>${dayLetter(d)}${sub?`<br><b>${sub[k]}</b>`:''}</div>`).join('')}</div>`; }
+
+const RV_STEPS = [
+  {key:'win', html:r => { const its = rvDone(r.week), s = rvStats(r), best = Math.max(...s.per), wk = weekOf(r.week), starts = habitStarts(), hs = habits().filter(x => wk.some(d => hmark(x,d)!==null)), show = S.rvAll ? its : its.slice(0,5);
+    if (r.win && !show.some(i=>i.id===r.win.id)){ const w = its.find(i=>i.id===r.win.id); if (w) show.push(w); }
+    return [`<div class="hb-tiles"><div class="hb-tile"><b>${s.done}</b><span>${s.done===1?'thing':'things'} you ticked off</span></div><div class="hb-tile"><b>${s.goalsAll ? `${s.goalsDone} of ${s.goalsAll}` : '–'}</b><span>weekly goals done</span></div><div class="hb-tile"><b>${best}</b><span>${best ? `on your best day${s.per.filter(x=>x===best).length>1?'s':''}: ${wk.filter((d,k)=>s.per[k]===best).slice(0,3).map(d=>parseYmd(d).toLocaleDateString(undefined,{weekday:'short'})).join(', ')}` : 'on your best day'}</span></div></div>`
+      + (hs.length ? rvCard('target', 'Habits', '', hs.map(x=>`<div class="rv-l">${esc(x.name)}<span class="rv-h">${wk.map(d=>`<span class="hd ${markCls(hmark(x,d))}" title="${esc(fmtShort(d))}: ${markWord(hmark(x,d))}"></span>`).join('')}<span class="note">${wk.filter(d=>hmark(x,d)===1).length} of ${hgoal(x)}</span></span></div>`).join('')) : ''),
+      its.length ? `<h2 class="rv-q">Which one are you most glad you got done?</h2><section class="section">${show.map(i=>rvPick('rvwin', i.id, r.win?.id===i.id, i.title)).join('')}${its.length>show.length?`<button class="rv-r more" data-act="rvall">Show all ${its.length}</button>`:''}</section>`
+        : `<h2 class="rv-q">What are you most glad about this week?</h2><p class="note">Nothing was ticked off in the app this week.</p>${rvInput('winText', r, 'In your own words')}`]; }},
+  // The monthly habit check (built with the habits) joins in on the first Sunday of a month
+  {key:'habits', when:r => !!r.habMonth && typeof habitMonthHtml==='function', html:r => [`<div id="rv-hab">${habitMonthHtml(r.habMonth)}</div>`]},
+  {key:'slip', html:r => { const ids = r.slipIds||[], ans = r.slipAns||{}, n = rvSlipped(r.week).length, k = ids.findIndex(id => !ans[id] && S.items.get(id) && !S.items.get(id).deleted && !S.items.get(id).done);
+    const told = ids.filter(id=>ans[id]).map(id=>`<div class="rv-l"><span>${esc(ans[id].title)}<small>${esc(ans[id].what)}${ans[id].why?` · In the way: ${esc(ans[id].why)}`:''}</small></span></div>`).join('');
+    if (k < 0) return [rvCard('repeat', 'Slipped this week', rvPl(n,'thing'), told || `<p class="rv-p">${n ? 'Everything that slipped already has a new place.' : 'Nothing slipped this week. Nicely done.'}</p>`) + (ids.length && n > ids.length ? `<p class="note">The others stay where they are.</p>` : ''), `<h2 class="rv-q">${ids.length ? 'The ones waiting longest all have an answer.' : 'Nothing to sort out here.'}</h2>`];
+    const i = S.items.get(ids[k]), m = (i.slips||[]).length, mode = S.rvMode||'';
+    const ppl = [...people().map(x=>[personC(x.id,'follow'), x.name]), ...others().map(x=>[otherC(x.id), x.name])];
+    const secOpts = `<select id="rv-sec" aria-label="Section">${SECTIONS.filter(x=>x.key!=='plan').map(x=>`<option value="${x.key}" ${x.key===(S.rvSec||i.fromSec||'must')?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
+    const days = act => `<p class="note" style="margin:10px 2px 6px">Which day?</p><div class="rv-days">${[1,2,3,4,5,6,7].map(j=>{ const d = addDays(today(),j); return `<button class="btn sec" data-act="${act}" data-d="${d}">${esc(parseYmd(d).toLocaleDateString(undefined,{weekday:'short'}))} ${parseYmd(d).getDate()}</button>`; }).join('')}</div>`;
+    const panel = mode==='day' ? secOpts + days('rvday')
+      : mode==='small' ? `${rvInput('small', r, 'The smallest next step')}${secOpts}${days('rvsmall')}`
+      : mode==='hand' ? (ppl.length ? `<p class="note" style="margin:10px 2px 6px">It goes under their name in Follow-up.</p><section class="section">${ppl.map(([c,nm])=>`<button class="rv-r more" data-act="rvhand" data-c="${esc(c)}" data-n="${esc(nm)}">${esc(nm)}</button>`).join('')}</section>` : `<p class="note">Add people under Settings › People first.</p>`) : '';
+    return [rvCard('repeat', 'Slipped this week', rvPl(n,'thing'), `<div class="sub-head">Waiting longest · ${k+1} of ${ids.length}</div><div class="rv-p"><b class="rv-big">${esc(i.title)}</b><div class="note">On your list for ${rvPl(rvWait(i),'day')}.${m>1?` Moved on ${m} times.`:i.from&&i.from!=='Claude'?` Last moved from ${esc(i.from)}.`:''}</div></div>`) + told.replace(/^(.+)$/s, '<section class="section">$1</section>'),
+      `<h2 class="rv-q">What should happen to this one?</h2><div class="rv-two">${[['day','Pick a day for it'],['small','Make it smaller'],['hand','Hand it to someone']].map(([v,l])=>`<button class="btn ${mode===v?'':'sec'}" data-act="rvmode" data-v="${v}" aria-expanded="${mode===v}">${l}</button>`).join('')}<button class="btn sec" data-act="rvdrop">Let it go</button></div>${panel}
+      ${rvInput('why', r, 'What got in the way? (optional)')}<button class="rv-link" data-act="rvleave">Leave it where it is</button>`]; }},
+  {key:'hours', html:r => { const h = rvHours(r.week), max = h.areas[0]?.[1]||1;
+    return [h.total ? rvCard('cal', 'Booked hours', rvNum(h.total)+' h', `<div style="padding:8px 0">${h.areas.map(([a,n])=>`<div class="rv-bar"><span>${esc(a)}</span><span><i style="width:${n/max*100}%"></i></span><b>${rvNum(n)} h</b></div>`).join('')}</div><div class="hb-foot">From your calendars, so it's what was booked, not time really spent. <button class="rv-link in" data-act="rvareas">Change which calendar is which</button></div>`)
+      + rvCard('cal', 'Hours booked each day', '', rvWeekBars(r.week, h.days)) : rvCard('cal', 'Booked hours', '', `<p class="rv-p">No calendar events with a time were loaded for this week.</p>`),
+      `<h2 class="rv-q">Did your time go where you wanted it to?</h2>${rvChips('hoursAns', r, ['Mostly, yes','Too much work','Something missed out','Not really'])}${rvInput('hoursNote', r, 'In your own words (optional)')}`]; }},
+  {key:'lesson', html:r => { const last = rvLast(r.week), ls = rvLessons(r);
+    return [last ? rvCard('notebook-pen', 'Your last lesson', '', `<div class="rv-p"><b class="rv-big">${esc(last.lesson)}</b><p class="note" style="margin:6px 0">Did it hold this week?</p>${rvChips('held', r, ['Yes','Partly','No'])}</div>`) : '',
+      `<h2 class="rv-q">What is the one lesson from this week?</h2>${ls.length?`<section class="section">${ls.map(([t,why])=>rvPick('rvlesson', t, !r.lessonOwn && r.lessonPick===t, t, why)).join('')}</section>`:''}${rvInput('lessonOwn', r, ls.length ? 'Or write your own' : 'Write it in your own words')}`]; }},
+  {key:'next', html:r => { const n = addDays(r.week,7), h = rvHours(n), wk = weekOf(n), t = today(), c = rvCancelList(r), top = c.items[0], todos = wk.map(rvTodos);
+    const mt = people().flatMap(x => meetings(x).filter(m => m.date>=t && m.date>=n && m.date<=wk[6]).map(m => `<div class="rv-l">${ic('people')}<span>${esc(x.name)} on ${esc(rvName(m.date))}<small>${rvPl(inC(mtgC(m.id),false).length + inC(personC(x.id,'connect'),false).length,'thing')} to discuss</small></span></div>`)).join('');
+    const owe = people().map(x => [x.name, inC(personC(x.id,'follow'),false).length + inC(personC(x.id,'connect'),false).length]).filter(x=>x[1]);
+    const meals = live().filter(i => i.cal==='AnyList' && i.calKey), noMeal = meals.length ? wk.filter(d => d>=t && d<=addDays(t,7) && !meals.some(i => i.calKey==='meal|'+d)) : [];
+    const first = rvCard('cal', 'Next week', h.total ? rvNum(h.total)+' h booked' : '', (h.total || todos.some(Boolean) ? rvWeekBars(n, h.days, todos) + `<div class="note" style="padding:0 14px 10px">Top: hours booked. Bottom: to-dos that day.</div>` : `<p class="rv-p">Nothing is loaded for next week yet. <button class="rv-link in" data-act="loadnext">Load next week's calendar</button></p>`)
+      + mt + (owe.length ? `<div class="rv-l">${ic('people')}<span>Still to talk about or follow up<small>${esc(owe.map(x=>x.join(' ')).join(', '))}</small></span></div>` : '')
+      + (noMeal.length ? `<div class="rv-l">${ic('utensils')}<span>No dinner planned<small>${esc(noMeal.map(rvName).join(', '))}</small></span></div>` : ''));
+    if (r.cancel) return [first, `<h2 class="rv-q">One thing is off your plate.</h2><section class="section"><div class="rv-l"><span>${esc(r.cancel.title)}<small>${esc(r.cancel.where)}</small></span><button class="rv-link in" data-act="rvuncancel" style="margin-left:auto">Undo</button></div></section>${r.cancel.cal?`<p class="note">It's gone from this app only. To get out of it, decline it in your calendar too.</p>`:''}`];
+    if (!top) return [first, `<h2 class="rv-q">There is nothing planned yet that could be cancelled.</h2>`];
+    const fits = c.full && parseC(top.container).date===c.full;
+    return [first, S.rvMore ? `<h2 class="rv-q">Which one should go?</h2><section class="section">${c.items.slice(0,60).map(i=>`<button class="rv-r more" data-act="rvcancel" data-id="${i.id}"><span class="b">${esc(i.title)}<small>${esc(rvWhere(i))}</small></span></button>`).join('')}</section>`
+      : `<h2 class="rv-q">${fits ? `${rvName(c.full)} looks the fullest. Cancel this?` : 'To keep next week realistic, cancel this?'}</h2><section class="section"><div class="rv-l sel"><span>${esc(top.title)}<small>${esc(rvWhere(top))}</small></span></div></section><div class="rv-two"><button class="btn" data-act="rvcancel" data-id="${top.id}">Cancel it</button><button class="btn sec" data-act="rvmore">Choose another</button></div><p class="note">It's removed from this app only, and you can undo it.</p>`]; }},
+  {key:'goals', html:r => { const n = addDays(r.week,7), open = rvGoalsOpen(n), set = [...inC('goals:'+n,false), ...inC('goals:'+n,true)], p = r.goalPick||{};
+    return ['', `<h2 class="rv-q" style="margin-top:4px">What would make next week a good one?</h2>` + rvCard('flag', 'This Week', `week of ${esc(parseYmd(n).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}`,
+      (open.length ? `<div class="sub-head">Still open</div>${open.map(g=>`<div class="rv-l"><span>${esc(g.title)}</span><span class="seg" style="margin-left:auto;flex:none">${['keep','drop'].map(v=>`<button data-act="rvgoal" data-id="${g.id}" data-v="${v}" class="${(p[g.id]||'keep')===v?'on':''}" aria-pressed="${(p[g.id]||'keep')===v}">${v==='keep'?'Keep':'Drop'}</button>`).join('')}</span></div>`).join('')}` : '')
+      + (set.length ? `<div class="sub-head">Already set</div>${set.map(g=>`<div class="rv-l">${esc(g.title)}</div>`).join('')}` : '')
+      + `<div class="sub-head">New goals</div><div class="rv-p" style="padding-top:2px">${[1,2,3].map(k=>rvInput('goal'+k, r, k===1?'A goal for next week':'Another one (optional)')).join('')}</div>`)
+      + `<p class="note">They go into the This Week card at the top of every day.</p>`]; }},
+];
+const rvSteps = r => RV_STEPS.filter(s => !s.when || s.when(r));
+const rvSentence = r => { const s = r.stats||{}, n = (r.slipIds||[]).filter(id=>r.slipAns?.[id]).length;
+  return `You finished ${rvPl(s.done||0,'thing')}${s.goalsAll ? ` and ${s.goalsDone} of your ${rvPl(s.goalsAll,'goal')}` : ''}. ${s.slipped ? `${s.slipped} slipped${n ? `, and you went through the ${n===1?'oldest one':n+' oldest'}` : ''}.` : 'Nothing slipped.'}${s.hours ? ` ${rvNum(s.hours)} hours were booked${s.work ? `, ${rvNum(s.work)} of them work` : ''}.` : ''}${r.hoursAns ? ` Did the time go where you wanted? ${r.hoursAns}.` : ''}`; };
+const rvWin = r => r.win?.title || r.winText || '';
+
+function renderReview(){
+  const r = rvNow();
+  if (!r) return renderReviews();
+  const back = `<button class="iconbtn" data-act="rvlist" aria-label="All reviews">${ic('left')}</button>`;
+  if (r.finishedAt && !S.rvEdit) return `<header class="top">${back}<h1>${esc(rvLong(r.week))}</h1><button class="pill" data-act="rvmail">Email</button></header><main class="rvpage">${rvSummary(r)}</main>`;
+  const st = rvSteps(r), k = Math.max(0, st.findIndex(s=>s.key===r.step)), [a, b] = [...st[k].html(r), ''], lastQ = k===st.length-1;
+  return `<header class="top">${back}<h1>Sunday review<span class="sub">${esc(rvLong(r.week))}</span></h1><span style="width:38px"></span></header><main class="rvpage">
+    <div class="rv-top"><button data-act="rvgo" data-n="-1" ${k?'':'disabled'}>${ic('left')}Back</button><span>Question ${k+1} of ${st.length}</span><button data-act="rvlist">Save for later</button></div>
+    <div class="rv-pr">${st.map((x,j)=>`<i class="${j<=k?'on':''}"></i>`).join('')}</div>
+    <div class="rv-cols ${a && b?'two':''}"><div>${a}</div>${b||a===''?`<div>${b}</div>`:''}</div>
+    <button class="btn rv-next" data-act="rvgo" data-n="1">${lastQ ? 'Finish my review' : 'Next'}</button></main>`;
+}
+function rvSummary(r){
+  const n = addDays(r.week,7), goals = [...inC('goals:'+n,false), ...inC('goals:'+n,true)], slips = (r.slipIds||[]).filter(id=>r.slipAns?.[id]).map(id=>r.slipAns[id]);
+  return rvCard('notebook-pen', 'The week in short', '', `<p class="rv-p">${esc(rvSentence(r))}</p>${r.hoursNote?`<div class="rv-l"><span><small>About your time</small>${esc(r.hoursNote)}</span></div>`:''}${rvWin(r)?`<div class="rv-l">${ic('star')}<span><small>Most glad about</small>${esc(rvWin(r))}</span></div>`:''}${r.habLine?`<div class="rv-l">${ic('target')}<span>${esc(r.habLine)}</span></div>`:''}`)
+    + (r.lesson ? rvCard('flag', 'The lesson', '', `<p class="rv-p rv-big">${esc(r.lesson)}</p>`) : '')
+    + (r.cancel ? rvCard('x', 'Cancelled', '', `<div class="rv-l"><span>${esc(r.cancel.title)}<small>${esc(r.cancel.where)}</small></span>${S.items.get(r.cancel.id)?.deleted ? `<button class="rv-link in" data-act="rvuncancel" style="margin-left:auto">Undo</button>`:''}</div>`) : '')
+    + (slips.length ? rvCard('repeat', 'What slipped', '', slips.map(x=>`<div class="rv-l"><span>${esc(x.title)}<small>${esc(x.what)}${x.why?` · In the way: ${esc(x.why)}`:''}</small></span></div>`).join('')) : '')
+    + (goals.length ? rvCard('flag', `Goals for the week of ${esc(parseYmd(n).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}`, '', goals.map(g=>`<div class="rv-l">${g.done?ic('check'):''}${esc(g.title)}</div>`).join('')) : '')
+    + `<button class="btn sec" data-act="rvedit" style="width:100%">Change my answers</button>`;
+}
+function renderReviews(){ // every past review, newest first
+  const all = rvAll().filter(r=>r.finishedAt), due = rvDue(), cur = mondayOf(today()), w = due || (rvGet(cur)?.finishedAt || cur < RV_FIRST ? null : cur), part = w && rvGet(w);
+  return `<header class="top"><h1>Reviews</h1></header><main class="rvpage">${w ? rvCard('notebook-pen', due ? 'Your Sunday review is ready' : 'This week\'s review', '', `<div class="rv-p"><b class="rv-big">${esc(rvLong(w))}</b><p class="note" style="margin:4px 0 10px">${due ? 'A few short questions. You can stop and carry on later, on any device.' : 'It\'s offered on Sunday at 6 PM. You can also do it now, with the week so far.'}</p><button class="btn" style="width:100%" data-act="rvstart" data-w="${w}">${part && !part.skipped && part.step ? 'Carry on' : due ? 'Start' : 'Start early'}</button></div>`) : ''}
+    ${all.length ? rvCard('notebook-pen', 'Past weeks', String(all.length), all.map(r=>`<button class="rv-r more" data-act="rvopen" data-w="${r.week}"><span class="b">${esc(rvLong(r.week))}<small>${esc(r.lesson || 'No lesson kept')}</small></span>${ic('right')}</button>`).join('')) : `<p class="note" style="text-align:center;margin-top:20px">Finished reviews and their lessons are kept here.</p>`}</main>`;
+}
+function reviewCard(d){ // on Today, when a review is waiting; on Monday, last week's lesson
+  if (d !== today()) return '';
+  const w = rvDue(), last = rvGet(addDays(d,-7));
+  if (w){ const r = rvGet(w); return rvCard('notebook-pen', 'Your Sunday review is ready', '', `<div class="rv-p"><b class="rv-big">${esc(rvLong(w))}</b><p class="note" style="margin:4px 0 10px">A few short questions. You can stop and carry on later, on any device.</p><div class="rv-two"><button class="btn" data-act="rvstart" data-w="${w}">${r?.step?'Carry on':'Start'}</button><button class="btn sec" data-act="rvskip" data-w="${w}">Not this week</button></div></div>`); }
+  return d===mondayOf(d) && last?.finishedAt && last.lesson ? `<section class="section"><button class="rv-r more" data-act="rvopen" data-w="${last.week}">${ic('flag')}<span class="b"><small>This week's lesson</small>${esc(last.lesson)}</span></button></section>` : '';
+}
+// What's typed on the page is kept before anything else happens
+function rvCollect(){ const r = rvNow(); let ch = false; if (!r || (r.finishedAt && !S.rvEdit)) return r;
+  document.querySelectorAll('.rvpage [data-rvf]').forEach(el => { const v = el.value.trim(); if ((r[el.dataset.rvf]||'') !== v){ r[el.dataset.rvf] = v; ch = true; } });
+  const sel = document.getElementById('rv-sec'); if (sel) S.rvSec = sel.value;
+  if (ch && r.step==='lesson') r.lesson = r.lessonOwn || r.lessonPick || '';
+  r._ch = ch; return r; }
+document.addEventListener('change', async e => { if (!e.target.closest?.('.rvpage')) return; const r = rvCollect(); if (r){ const ch = r._ch; delete r._ch; if (ch) await saveList(r); } });
+function rvMonth(r){ if (r.habMonth || typeof habitMonthDue!=='function') return; const m = habitMonthDue(addDays(r.week,6)); if (m) r.habMonth = m; }
+function rvWire(){ const el = document.getElementById('rv-hab'), r = rvNow(); if (el && r && typeof habitMonthWire==='function') habitMonthWire(el, r.habMonth); }
+async function rvEnter(r){ // the three that have waited longest are chosen once, when you first reach that question
+  if (r.step==='slip' && !r.slipIds) r.slipIds = rvSlipped(r.week).filter(i=>i.container==='unfiled').slice(0,3).map(i=>i.id);
+  rvMonth(r); S.rvMode = ''; S.rvSec = null; S.rvMore = S.rvAll = false; await saveList(r); }
+async function rvFinish(r){
+  const n = addDays(r.week,7), was = r.stats; r.stats = rvStats(r); // before the goals move on
+  if (was) Object.assign(r.stats, {goalsDone:was.goalsDone, goalsAll:was.goalsAll, slipped:was.slipped});
+  for (const g of rvGoalsOpen(n)){ if (r.goalPick?.[g.id]==='drop') await softDelete(g); else await moveItem(g, 'goals:'+n, null); }
+  for (const k of ['goal1','goal2','goal3']){ if (r[k]) await addItem('goals:'+n, r[k]); r[k] = ''; }
+  if (r.habMonth && typeof habitMonthLine==='function') r.habLine = habitMonthLine(r.habMonth) || '';
+  r.finishedAt = r.finishedAt || Date.now(); delete r.skipped; r.step = 'win'; S.rvEdit = false; await saveList(r);
+}
+async function rvSlipAnswer(r, it, what, change){ // do it, note it, and offer Undo
+  const keep = ['container','title','notes','deleted','forDay','nyfDay','order'], was = Object.fromEntries(keep.map(k=>[k, it[k]])), id = it.id;
+  await change(); r.slipAns = {...(r.slipAns||{}), [id]:{title:was.title, what, why:r.why||''}}; r.why = ''; r.small = ''; S.rvMode = ''; S.rvSec = null; await saveList(r); render();
+  toast(what, async () => { const i = S.items.get(id), q = rvGet(r.week); if (i){ for (const k of keep) if (was[k]===undefined) delete i[k]; else i[k] = was[k]; await saveItem(i); } if (q){ const a = {...q.slipAns}; delete a[id]; q.slipAns = a; await saveList(q); } render(); });
+}
+async function rvAct(a, el){
+  const top = () => { render(); window.scrollTo(0,0); };
+  const r0 = rvCollect(); if (r0){ const ch = r0._ch; delete r0._ch; if (ch) await saveList(r0); }
+  if (document.activeElement?.matches?.('.rvpage input')) document.activeElement.blur(); // so the page can redraw
+  if (a==='rvlist'){ S.rvWeek = null; S.rvEdit = false; S.view = 'review'; return top(); }
+  if (a==='rvopen'){ S.rvWeek = el.dataset.w; S.rvEdit = false; S.view = 'review'; return top(); }
+  if (a==='rvstart'){ const w = el.dataset.w; const r = rvGet(w) || {id:'review:'+w, kind:'review', week:w, createdAt:Date.now()}; delete r.skipped; if (!r.step) r.step = 'win'; S.rvWeek = w; S.rvEdit = false; S.view = 'review'; await rvEnter(r); return top(); }
+  if (a==='rvskip'){ const w = el.dataset.w, n = addDays(w,7), was = rvGoalsOpen(n).map(g=>[g, g.container]), r = rvGet(w) || {id:'review:'+w, kind:'review', week:w, createdAt:Date.now()};
+    r.skipped = true; await saveList(r); for (const [g] of was) await moveItem(g, 'goals:'+n, null); render();
+    return toast(was.length ? `Skipped. ${rvPl(was.length,'open goal')} moved to next week` : 'Skipped for this week', async () => { const q = rvGet(w); if (q){ delete q.skipped; await saveList(q); } for (const [g,c] of was) await moveItem(g, c, null); render(); }); }
+  const r = rvNow(); if (!r) return render();
+  if (a==='rvmail'){ const n = addDays(r.week,7), g = inC('goals:'+n,false);
+    return emailText(`Weekly review: ${rvLong(r.week)}`, ['THE WEEK IN SHORT', rvSentence(r), ...(rvWin(r)?['','MOST GLAD ABOUT','☐ '+rvWin(r)]:[]), ...(r.lesson?['','THE LESSON','☐ '+r.lesson]:[]), ...(r.cancel?['','CANCELLED','☐ '+r.cancel.title]:[]), ...(g.length?['','GOALS FOR NEXT WEEK',...g.map(x=>'☐ '+x.title)]:[])].join('\n')); }
+  if (a==='rvedit'){ S.rvEdit = true; r.step = 'win'; await rvEnter(r); return top(); }
+  if (a==='rvgo'){ const st = rvSteps(r), k = Math.max(0, st.findIndex(s=>s.key===r.step)), j = k + +el.dataset.n; if (j < 0) return;
+    if (j >= st.length){ if (S.rvBusy) return; S.rvBusy = true; try { await rvFinish(r); } finally { S.rvBusy = false; } top(); return toast('Review finished'); }
+    r.step = st[j].key; await rvEnter(r); return top(); }
+  if (a==='rvall'){ S.rvAll = true; return render(); }
+  if (a==='rvmore'){ S.rvMore = true; return render(); }
+  if (a==='rvmode'){ S.rvMode = S.rvMode===el.dataset.v ? '' : el.dataset.v; render(); return S.rvMode==='small' && document.querySelector('[data-rvf=small]')?.focus(); }
+  if (a==='rvareas') return rvAreasSheet(r);
+  if (a==='rvwin'){ const i = S.items.get(el.dataset.v); r.win = r.win?.id===el.dataset.v || !i ? null : {id:i.id, title:i.title}; }
+  else if (a==='rvset') r[el.dataset.f] = r[el.dataset.f]===el.dataset.v ? '' : el.dataset.v;
+  else if (a==='rvlesson'){ r.lessonPick = r.lessonPick===el.dataset.v && !r.lessonOwn ? '' : el.dataset.v; r.lessonOwn = ''; r.lesson = r.lessonPick; }
+  else if (a==='rvgoal') r.goalPick = {...(r.goalPick||{}), [el.dataset.id]:el.dataset.v};
+  else if (a==='rvcancel'){ const i = S.items.get(el.dataset.id); if (!i) return render(); r.cancel = {id:i.id, title:i.title, where:rvWhere(i), ...(i.calKey?{cal:1}:{})}; S.rvMore = false; await softDelete(i); await saveList(r); render(); return toast('Cancelled', () => rvAct('rvuncancel')); }
+  else if (a==='rvuncancel'){ const i = r.cancel && S.items.get(r.cancel.id); if (i){ i.deleted = false; await saveItem(i); } r.cancel = null; }
+  else if (['rvday','rvsmall','rvhand','rvdrop','rvleave'].includes(a)){
+    const it = S.items.get((r.slipIds||[]).find(id => !r.slipAns?.[id] && S.items.get(id) && !S.items.get(id).deleted && !S.items.get(id).done)); if (!it) return render();
+    const sec = S.rvSec || it.fromSec || 'must', put = async c => { delete it.forDay; await moveItem(it, c, null); }, d = el.dataset.d, on = d && `${rvName(d)}, ${SECTIONS.find(x=>x.key===sec).name}`;
+    if (a==='rvday') return rvSlipAnswer(r, it, `Moved to ${on}`, () => put(dayC(d,sec)));
+    if (a==='rvsmall'){ const s = r.small; if (!s){ toast('Type the smallest next step first'); return document.querySelector('[data-rvf=small]')?.focus(); }
+      return rvSlipAnswer(r, it, `Made smaller: ${s} (${on})`, async () => { it.notes = [`Part of: ${it.title}`, it.notes].filter(Boolean).join('\n'); it.title = normalizeTitle(s); await put(dayC(d,sec)); }); }
+    if (a==='rvhand') return rvSlipAnswer(r, it, `Handed to ${el.dataset.n}`, () => put(el.dataset.c));
+    if (a==='rvdrop') return rvSlipAnswer(r, it, 'Let go', () => softDelete(it));
+    return rvSlipAnswer(r, it, 'Left where it is', async () => {}); }
+  await saveList(r); render();
+}
+function rvAreasSheet(r){ // which calendar counts as what
+  const cals = new Map([...rvHours(r.week).cals, ...rvHours(addDays(r.week,7)).cals]);
+  const sc = sheet(`<h2>Which calendar is which?</h2><p class="note" style="margin:0 0 6px">Used for adding up your hours. It's remembered on every device.</p>${[...cals].map(([c,a])=>`<label class="field"><span>${esc(c)}</span><select data-cal="${esc(c)}">${[...new Set([...RV_AREAS, ...(a==='skip'?[]:[a])])].map(x=>`<option ${x===a?'selected':''}>${esc(x)}</option>`).join('')}<option value="skip" ${a==='skip'?'selected':''}>Don't count it</option></select></label>`).join('')}<div class="row" style="justify-content:flex-end;gap:8px"><button class="btn sec" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>`);
+  sc.addEventListener('click', async e => { if (e.target===sc || e.target.closest('[data-x]')) return sc.remove(); if (!e.target.closest('[data-ok]')) return;
+    const m = S.lists.get('calareas') || {id:'calareas', kind:'calareas', createdAt:Date.now()}; m.map = {...(m.map||{})}; sc.querySelectorAll('[data-cal]').forEach(s => { m.map[s.dataset.cal] = s.value; }); await saveList(m); sc.remove(); render(); });
 }
 /* ---------- Habits ----------
    Each habit gets a yes (done) or no (missed) for every day; a day with neither is "not updated".
@@ -963,7 +1199,7 @@ function renderDay(){
   const allCol = all.every(k=>S.collapsed.has(k));
   out += S.selC===DAYSEL ? (wide ? selectBar(DAYSEL) : `<div class="daytools">${selectBar(DAYSEL)}</div>`) : wide ? '' : `<div class="row daytools" style="gap:6px;margin:2px 2px 10px;flex-wrap:nowrap">${isToday?'':`<button class="pill" data-act="today" style="padding-left:8px;display:inline-flex;align-items:center;gap:2px">${ic('left')}Today</button>`}<span style="flex:1"></span>${tools}</div>`;
   // Four columns on a wide screen: Day Plan | Work | Projects | Personal (one column on a phone, two in between)
-  out += goalsStrip(d) + habitStrip(d);
+  out += reviewCard(d) + goalsStrip(d) + habitStrip(d);
   out += `<div class="cols"><div class="col">${renderSection(dayC(d,'plan'), 'Day Plan', 'sun')}</div>`;
   out += `<div class="col">${renderGroup(d, GROUPS[0])}</div><div class="col">${renderProjects(d)}</div>`;
   out += `<div class="col">${renderGroup(d, GROUPS[1])}</div></div>`;
@@ -1582,7 +1818,7 @@ function navHtml(wide, listsOnly){
   const nu = nyfFor(today()).length;
   o += `<div class="nav-sec"><button class="nav-item" data-act="goday" data-d="${t}"><span class="ic" style="color:var(--accent)">${ic('inbox')}</span><span class="t">Not Yet Filed</span><span class="n" style="color:var(--accent);font-weight:700">${nu||''}</span></button></div>`;
   }
-  if (wide) o += `<button class="nav-item ${S.view==='habits'?'on':''}" data-act="tab" data-v="habits"><span class="ic">${ic('target')}</span><span class="t">Habits</span></button><button class="nav-item ${S.view==='lists'||S.view==='list'?'on':''}" data-act="tab" data-v="lists"><span class="ic">${ic('list')}</span><span class="t">All lists</span></button><button class="nav-item ${S.view==='other'?'on':''}" data-act="tab" data-v="other"><span class="ic">${ic('people')}</span><span class="t">People: Other</span><span class="n">${othersOpen()||''}</span></button>`;
+  if (wide) o += `<button class="nav-item ${S.view==='habits'?'on':''}" data-act="tab" data-v="habits"><span class="ic">${ic('target')}</span><span class="t">Habits</span></button><button class="nav-item ${S.view==='review'?'on':''}" data-act="rvlist"><span class="ic">${ic('notebook-pen')}</span><span class="t">Reviews</span></button><button class="nav-item ${S.view==='lists'||S.view==='list'?'on':''}" data-act="tab" data-v="lists"><span class="ic">${ic('list')}</span><span class="t">All lists</span></button><button class="nav-item ${S.view==='other'?'on':''}" data-act="tab" data-v="other"><span class="ic">${ic('people')}</span><span class="t">People: Other</span><span class="n">${othersOpen()||''}</span></button>`;
   const inListsView = wide && (S.view==='lists' || S.view==='list'); // the lists show in their own panel there
   const listRow = l=>{ const n=inC('list:'+l.id,false).filter(i=>!i.divider).length;
         if (listsOnly && S.selC===LISTSEL) return `<button class="nav-item" data-act="seltoggle" data-id="${l.id}" aria-pressed="${S.sel.has(l.id)}"><span class="check selbox ${S.sel.has(l.id)?'on':''}">${S.sel.has(l.id)?ic('check'):''}</span><span class="ic">${ic(l.icon)}</span><span class="t">${esc(l.name)}</span><span class="n">${n||''}</span></button>`;
@@ -1789,6 +2025,7 @@ $app.addEventListener('click', async e => {
   const a = el.dataset.act;
   if (a==='viewphoto'){ viewPhoto(el.src); return; }
   if (a==='tab'){ const back = S.view==='list' && el.dataset.v==='lists'; S.view = el.dataset.v; render(); if (!back) window.scrollTo(0,0); }
+  else if (a.startsWith('rv')) await rvAct(a, el);
   else if (a==='stripweek'){ S.week = (S.week||0) + +el.dataset.n; const wd = weekDays(S.week); S.date = wd.includes(today()) ? today() : wd[0]; render(); }
   else if (a==='day'){ S.date = addDays(S.date, +el.dataset.n); syncWeek(); render(); if (S.date > addDays(today(),60)) generateRepeats(); }
   else if (a==='today'){ S.date = today(); syncWeek(); render(); }
@@ -2745,10 +2982,10 @@ async function carryOver(manual){
     const t = today(); let n = 0, ns = 0;
     for (const ds of pastSections()){ await moveDaySection(ds, t); ns++; }
     // Not Yet Filed from earlier days moves to today, so it no longer shows on the old day
-    for (const it of inC('unfiled',false)) if (nyfDayOf(it) < t){ delete it.forDay; it.nyfDay = t; await saveItem(it); }
+    for (const it of inC('unfiled',false)) if (nyfDayOf(it) < t){ noteSlip(it, nyfDayOf(it)); delete it.forDay; it.nyfDay = t; await saveItem(it); }
     for (const it of unfinishedPast()){
       if (it.cal || it.calKey) continue;
-      it.from = fmtShort(parseC(it.container).date); await moveItem(it, 'unfiled', inC('unfiled',false).length); n++;
+      noteSlip(it, parseC(it.container).date, parseC(it.container).sec); it.from = fmtShort(parseC(it.container).date); await moveItem(it, 'unfiled', inC('unfiled',false).length); n++;
     }
     if (n || ns){ render(); toast(`${n ? `${n} unfinished moved to Not Yet Filed` : ''}${n&&ns?' · ':''}${ns ? `${ns} project section${ns>1?'s':''} moved to today` : ''}`); }
     else if (manual) toast('Nothing left unfinished from earlier days');
@@ -4153,7 +4390,8 @@ function onWake(tick){
   // A Day Plan part's time just ended: redraw so an empty one folds away (not while you're typing or dragging)
   const pm = new Date().getHours()*60 + new Date().getMinutes(), pk = planPartOf(pm);
   if (pk !== lastPlanPart){ const was = lastPlanPart; lastPlanPart = pk; if (was && !(document.querySelector('.scrim') || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) || drag || swipe)) render(); }
-  autoFinish().then(()=>carryOver(false)); mergeGroups(); checkFriday(); generateRepeats(); if (!document.hidden) weeklyGoalsCheck();
+  if (S.view==='day'){ const w = rvDue() || ''; if (onWake.rv !== undefined && onWake.rv !== w && !document.querySelector('.scrim')) render(); onWake.rv = w; } // Sunday 6 PM: the review card appears
+  autoFinish().then(()=>carryOver(false)); mergeGroups(); checkFriday(); generateRepeats();
   if (cloudReady() && !document.hidden) syncNow(false);
   if (!document.hidden){ drainInbox(); /* Siri inbox: every minute while open (one cheap check now that the shared copy is in D1), and every time you open the app */ syncAnyList(); scheduleSnapshot(); autoRefreshCalendars(); checkForUpdate(); }
 }
@@ -4178,7 +4416,7 @@ async function checkForUpdate(){
   catch(e){ memoryOnly(); toast('Storage is unavailable here, so changes will not be saved'); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   try { const th = (await DB.get('meta','theme'))?.value; if (th && !localStorage.getItem('np-theme')){ localStorage.setItem('np-theme', JSON.stringify(th)); applyTheme(th); } } catch {}
-  await checkFriday(); render(); keepAwake(); await mergeGroups(); await freshStart(); await autoFinish(); carryOver(false); tidyTeams(); generateRepeats(); setTimeout(weeklyGoalsCheck, 4000);
+  await checkFriday(); render(); keepAwake(); await mergeGroups(); await freshStart(); await autoFinish(); carryOver(false); tidyTeams(); generateRepeats();
   if (cloudReady()){ syncNow(false); autoFriday().then(autoRefreshCalendars); addEventListener('online', ()=>syncNow(false)); }
   setTimeout(autoRefreshCalendars, 3000); // calendar links (team calendars) refresh on every open, even without OneDrive signed in (update 160)
   inboxUrl().then(u => { S.needLink = IS_PHONE && !u; if (S.needLink) render(); });

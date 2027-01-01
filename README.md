@@ -10,6 +10,7 @@ A personal daily planner and checklist app that works offline and installs on yo
 - Copy and paste a list: Copy this list (three dots inside a list, or Select on the Lists page), then Paste at the top of the Lists page. The new list is separate and keeps the sections, notes, photos and links; the text also goes on the clipboard for other apps
 - Reminders: two quick dings 2 minutes before each timed Day Plan activity, even with the app closed (Settings › Reminders)
 - Habits: a card near the top of each day where you tap done or missed for every habit, with that week beside it. The Habits page (bottom of the phone, side menu on a computer) shows the week and a month calendar, percentage and streak for each habit. Tap + there to add a habit with its own goal (every day, or a number of days a week); the three dots rename, reorder or delete one. Siri and Claude Desktop can mark habits too
+- Sunday review: from 6 PM on Sunday a card at the top of Today asks a few questions, one at a time: what you're glad you finished, what to do with the things that have waited longest, where your booked hours went, the lesson worth keeping, one thing to cancel, and next week's goals. It ends with a one-page summary you can email. Reviews (bottom of the phone, side menu on a computer) keeps every past week. Hours come from your calendars, so they are booked time, not time spent
 - Checked-off items drop into a Done section and stay saved
 - Every activity can have details underneath: notes, photos and links
 - Standing lists such as Groceries, grouped into your own sections
@@ -27,4 +28,4 @@ A personal daily planner and checklist app that works offline and installs on yo
 Your data never lives in this repository. See [SETUP.md](SETUP.md) for the one-time setup.
 
 Live app: https://jgrouette.github.io/nuclear-paperless/
-- Weekly goals: a This Week strip at the top of every day (Monday to Sunday). Plan any week ahead by going to a day in it. + Step today adds a next step to Must Do. Sunday evening the app asks what to do with unfinished goals.
+- Weekly goals: a This Week strip at the top of every day (Monday to Sunday). Plan any week ahead by going to a day in it. + Step today adds a next step to Must Do. Unfinished goals are kept or dropped in the Sunday review.
