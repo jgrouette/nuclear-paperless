@@ -460,6 +460,8 @@ main.rvpage{max-width:640px}
 .fd-f{display:flex;align-items:center;gap:10px;padding:8px 4px;border-top:1px solid var(--line)}.fd-f .b{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}.fd-f .b b{display:block;font-size:15px}.sub-head+.fd-f,.fd-tabs+.fd-f{border-top:0}
 .fd-2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;align-items:end}.tri.fd-por{display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px;margin-bottom:12px}
 .fd-ck{gap:10px;padding:8px 0;flex-wrap:nowrap}.fd-ck input{width:20px;height:20px;flex:none}.fd-err{color:var(--danger);min-height:18px;margin:4px 0}.fd-del{color:var(--danger)!important;margin-left:14px!important}
+.fd-goal .tg{stroke:var(--fdg);stroke-dasharray:6 5}.fd-goal .now{stroke:var(--muted);stroke-dasharray:2 3}.fd-goal .ax{font-size:11px;fill:var(--muted)}.fd-ks i.dash{width:18px;height:0;border-radius:0;border-top:2px dashed var(--fdg);outline:0}.fd-v{font-weight:600;gap:10px}.fd-v .hd svg.i{width:12px;height:12px;color:#fff}.fd-line2{font-size:15px}.fd-h{font-size:17px;margin:18px 4px 8px}
+:root{--fdg:#c2410c}:root[data-mode=dark]{--fdg:#fb923c}@media (prefers-color-scheme:dark){:root:not([data-mode=light]){--fdg:#fb923c}}
 @media (min-width:900px){.fd-bars{grid-template-columns:1fr 1fr;gap:28px}.hbpage .fd-bars{grid-template-columns:minmax(0,1fr);gap:12px}.fd-tabs{max-width:460px}.sheet .fd-tabs{max-width:none}.fd-cols{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;align-items:start}}
 </style>
 </head>
@@ -1363,7 +1365,7 @@ async function logFood(d, meal, arr, quiet){
   return made; }
 
 /* Targets worked out from weight. Protein: 1.2 to 1.5 g per kg of adjusted weight, at least 60 g (ESPEN fact sheet on obesity medication; US joint advisory 2025).
-   Calories: Mifflin-St Jeor resting estimate x activity, minus 500. Never under 1,200 (women) or 1,800 (men). Only ever a suggestion to accept. */
+   Calories: Mifflin-St Jeor resting estimate x activity, minus 500 (or to suit the weight goal, up to 1,000). Never under 1,200 (women) or 1,800 (men). Only ever a suggestion to accept. */
 const ACT = [['1.2','Mostly sitting'],['1.375','Light: on my feet some of the day'],['1.55','Active: exercise most days'],['1.725','Very active: hard exercise or physical work']];
 const weighs = () => recsOf('weigh').sort((a,b)=>a.date.localeCompare(b.date));
 function weekWeights(){ const m = new Map(); for (const w of weighs()){ const k = mondayOf(w.date); if (!m.has(k)) m.set(k, []); m.get(k).push(w.kg); } return [...m].map(([k,v])=>[k, v.reduce((a,b)=>a+b,0)/v.length]); }
@@ -1372,8 +1374,8 @@ function suggest(o, trend){ const {kg, cm, born, sex, act, care} = o, age = new 
   if (care || !(kg>=35 && kg<=350) || !(cm>=130 && cm<=230) || !(age>=18 && age<=100) || !sex || !act) return null;
   const ref = 25*(cm/100)**2, adj = kg>ref ? ref + .25*(kg-ref) : kg, pLo = Math.max(60, Math.round(adj*1.2)), pHi = Math.max(pLo+10, Math.round(adj*1.5));
   const burn = (10*kg + 6.25*cm - 5*age + (sex==='m' ? 5 : -161)) * +act, used = trend ? Math.max(burn-400, Math.min(burn+400, trend)) : burn;
-  const floor = sex==='m' ? 1800 : 1200, mid = used - (kg>ref ? 500 : 0), r50 = v => Math.round(v/50)*50, lo = Math.max(floor, r50(mid-100)); // no cut at or under a BMI of 25
-  return {lo, hi:Math.max(lo+200, r50(mid+100)), pLo, pHi, adj, burn:used, floored: r50(mid-100) < floor, cut: kg>ref}; }
+  const floor = sex==='m' ? 1800 : 1200, cut = kg>ref ? goalCut() : 0, mid = used - cut, r50 = v => Math.round(v/50)*50, lo = Math.max(floor, r50(mid-100)); // no cut at or under a BMI of 25
+  return {lo, hi:Math.max(lo+200, r50(mid+100)), pLo, pHi, adj, burn:used, floored: r50(mid-100) < floor, cut}; }
 // After four weeks: what the logs and the weight trend together say is being burned. Needs 20 complete days and a weigh-in near both ends.
 function trendBurn(){ const t = today(), m = flogDays(), days = Array.from({length:28},(_,k)=>addDays(t,-1-k)).filter(d=>m.has(d) && dayDone(d, m.get(d)));
   const w = weighs(), avg = (a,b) => { const x = w.filter(r=>r.date>=a && r.date<=b); return x.length ? x.reduce((n,r)=>n+r.kg,0)/x.length : null; };
@@ -1383,6 +1385,7 @@ const bodyOf = () => { const f = fset(), w = weekWeights(); return {kg: w.length
 // Offer new numbers, never change them: when the weekly average moved 2 kg, or the logs disagree with the formula by 200 or more
 function targetNews(){ const f = fset(); if (!f.lo || f.src!=='app') return ''; const b = bodyOf(); if (!b.kg) return ''; const s = suggest(b, trendBurn()); if (!s) return '';
   if (f.tkg && Math.abs(b.kg-f.tkg) >= 2) return 'Your weight has moved since these targets were worked out.';
+  if (s.cut && s.cut !== (f.tcut ?? 500) && (s.lo!==f.lo || s.hi!==f.hi)) return 'Your weight goal fits a different calorie range.';
   if (trendBurn() && Math.abs((s.lo+s.hi)-(f.lo+f.hi))/2 >= 200) return 'Four weeks of logs and weigh-ins suggest a different calorie range.'; return ''; }
 
 /* Appetite support: off until turned on. */
@@ -1435,14 +1438,71 @@ function renderProgress(){ const t = today(), f = fset(), m = flogDays(), days =
   if (ww.length>1){ const W = 340, H = 130, vs = ww.map(w=>w[1]), lo = Math.min(...vs), hi = Math.max(...vs), sp = Math.max(hi-lo, .5), px = i=>22+i*(W-44)/(ww.length-1), py = v=>24+(hi-v)/sp*(H-50), last = ww.length-1, df = vs[last]-vs[0], u = wUnit();
     chart = `<div class="fd-sum"><b>${wShow(vs[last])} ${u}</b><span>${Math.abs(df)<.05 ? 'no change' : `${df<0?'down':'up'} ${wShow(Math.abs(df))} ${u}`} since the week of ${esc(fmtShort(ww[0][0]))}</span></div><svg class="fd-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weekly average weight"><line x1="12" x2="${W-12}" y1="${H-10}" y2="${H-10}"/><polyline points="${vs.map((v,i)=>px(i)+','+py(v)).join(' ')}"/>${vs.map((v,i)=>`<circle cx="${px(i)}" cy="${py(v)}" r="4"><title>Week of ${esc(fmtShort(ww[i][0]))}: ${wShow(v)} ${u}</title></circle>`).join('')}<text x="${px(0)}" y="${py(vs[0])-9}" text-anchor="middle">${wShow(vs[0])}</text><text x="${px(last)}" y="${py(vs[last])-9}" text-anchor="middle">${wShow(vs[last])}</text></svg>`; }
   const done = S.lists.get('weigh:'+t), has = done && !done.deleted;
-  return healthHead('progress') + `<div class="hb-tiles fd-3"><div class="hb-tile"><b>${full.length}</b><span>of the last 6 days fully logged</span></div><div class="hb-tile"><b>${avg(0)===null?'–':num(avg(0))}</b><span>calories a day, on full days</span></div><div class="hb-tile"><b>${nG(avg(1))}</b><span>protein a day, on full days</span></div></div><div class="fd-cols"><div>`
-    + sec('scale', 'Weight, weekly average', chart + `<div class="fd-row"><span class="note">${has ? `Today: ${wShow(done.kg)} ${wUnit()}` : all.length ? `Last: ${wShow(all[all.length-1].kg)} ${wUnit()}, ${esc(relDay(all[all.length-1].date))}` : 'Once a week is enough'}</span><button class="btn" data-act="fdweigh">${has?'Change':'Weigh in'}</button></div>` + (all.length ? `<button class="hb-nudge" data-act="fdweighs"><span>Past weigh-ins</span><b>See all</b></button>` : ''))
-    + `</div><div>` + sec('beef', 'Protein, last 7 days, in grams', bars(1, f.pLo)) + sec('chart-column', 'Calories, last 7 days', bars(0, f.lo)) + `</div></div></main>`; }
+  const gl = wgoal() && goalHtml(sec);
+  return healthHead('progress') + (gl ? gl.tiles + `<div class="fd-cols"><div>${gl.left}</div><div>${gl.right}</div></div><h2 class="fd-h">Food</h2>` : '') + `<div class="hb-tiles fd-3"><div class="hb-tile"><b>${full.length}</b><span>of the last 6 days fully logged</span></div><div class="hb-tile"><b>${avg(0)===null?'–':num(avg(0))}</b><span>calories a day, on full days</span></div><div class="hb-tile"><b>${nG(avg(1))}</b><span>protein a day, on full days</span></div></div><div class="fd-cols"><div>`
+    + (gl ? '' : sec('scale', 'Weight, weekly average', chart + `<div class="fd-row"><span class="note">${has ? `Today: ${wShow(done.kg)} ${wUnit()}` : all.length ? `Last: ${wShow(all[all.length-1].kg)} ${wUnit()}, ${esc(relDay(all[all.length-1].date))}` : 'Once a week is enough'}</span><button class="btn" data-act="fdweigh">${has?'Change':'Weigh in'}</button></div>` + (all.length ? `<button class="hb-nudge" data-act="fdweighs"><span>Past weigh-ins</span><b>See all</b></button>` : '') + `<button class="hb-nudge" data-act="fdgoal"><span>No weight goal yet</span><b>Set a weekly goal</b></button>`) + `</div><div>`)
+    + sec('beef', 'Protein, last 7 days, in grams', bars(1, f.pLo)) + (gl ? '</div><div>' : '') + sec('chart-column', 'Calories, last 7 days', bars(0, f.lo)) + `</div></div></main>`; }
+
+/* ---- Weight goal ----
+   'wgoal:main' {start: date, startKg, goalKg or null, segs:[{date, kg, pace: kg a week}]}. Changing the pace adds a part that starts from that day's weight.
+   Everything is compared week by week, Monday to Sunday, using the average of the week's weigh-ins. */
+const wgoal = () => { const g = S.lists.get('wgoal:main'); return g && !g.deleted && g.segs?.length ? g : null; };
+const weeksGap = (a, b) => Math.round((parseYmd(mondayOf(b)) - parseYmd(mondayOf(a)))/604800000);
+const segAt = (g, week) => [...g.segs].reverse().find(s=>mondayOf(s.date)<=week) || g.segs[0];
+// What a week is measured against: the pace in place when it began, so a change never re-judges the week you make it in
+const paceFor = (g, week) => segAt(g, addDays(week,-7)).pace;
+const goalTarget = (g, week) => { const s = segAt(g, week), v = s.kg - s.pace*Math.max(0, weeksGap(s.date, week)); return g.goalKg ? Math.max(Math.min(g.goalKg, s.kg), v) : v; };
+const goalCut = () => { const g = wgoal(); return g ? Math.round(Math.min(2, Math.max(.5, g.segs[g.segs.length-1].pace*LB))*500) : 500; }; // calories a day: about 500 for each lb a week, and never more than 1,000
+function goalFacts(){ const g = wgoal(); if (!g) return null; const wk = mondayOf(today()), ww = weekWeights().filter(w=>w[0]>=mondayOf(g.start)), seg = g.segs[g.segs.length-1]; if (!ww.length) ww.push([mondayOf(g.start), g.startKg]); const last = ww[ww.length-1];
+  const n = weeksGap(g.start, last[0]), now = n ? last[1] : g.startKg, lost = g.startKg - now, per = n ? lost/n : null, left = g.goalKg ? now - g.goalKg : null, done = left!==null && left <= .02;
+  const pts = ww.map((w,k)=>k===0 && w[0]===mondayOf(g.start) ? [w[0], g.startKg] : w), rows = pts.slice(1).map((w,k)=>{ const gap = weeksGap(pts[k][0], w[0]), l = pts[k][1]-w[1], goal = Array.from({length:gap},(_,i)=>paceFor(g, addDays(w[0],-7*i))).reduce((a,b)=>a+b,0); return {week:w[0], gap, lost:l, goal, hit:l >= goal-.03}; });
+  // The day the target line, and your own pace, reach a weight
+  const cross = kg => { for (let k=0;k<=520;k++){ const w = addDays(mondayOf(g.start), 7*k), v = goalTarget(g, w), nx = goalTarget(g, addDays(w,7)); if (v<=kg+.001) return w; if (nx<=kg+.001 && v>nx) return addDays(w, Math.round((v-kg)/(v-nx)*7)); } return null; };
+  const marks = []; for (let p=5;p<=60;p+=5){ const kg = g.startKg*(1-p/100); if (g.goalKg && kg <= g.goalKg) break; marks.push({name:`${p}% lighter`, kg}); } if (g.goalKg) marks.push({name:'Your goal', kg:g.goalKg});
+  const mi = marks.findIndex(m=>now > m.kg+.02), own = per > .02 && left > 0 && left/per < 260 ? addDays(last[0], Math.round(left/per*7)) : null;
+  return {g, seg, wk, pts, last, now, n, lost, per, left, done, rows, cross, own, mark:mi<0 ? null : {...marks[mi], from: mi ? marks[mi-1].kg : g.startKg}, gap: now - goalTarget(g, last[0])}; }
+const wU = kg => `${wShow(Math.abs(kg))} ${wUnit()}`, lostTxt = kg => Math.abs(kg)<.03 ? 'no change' : `${kg>0?'lost':'gained'} ${wU(kg)}`;
+function goalChart(f){ const {g, pts} = f, u = wUnit()==='lb' ? LB : 1, s0 = mondayOf(g.start), end = g.goalKg ? f.cross(g.goalKg) : null, lastK = f.pts.length ? weeksGap(s0, f.last[0]) : 0, nowK = Math.max(lastK, weeksGap(s0, today()));
+  const N = Math.max(4, Math.min(nowK+16, end ? Math.ceil(weeksGap(s0,end))+1 : nowK+8)), W = 360, H = 240, X = 38, tv = Array.from({length:N+1},(_,k)=>goalTarget(g, addDays(s0,7*k))*u), av = pts.map(p=>[weeksGap(s0,p[0]), p[1]*u]);
+  const all = [...tv, ...av.map(a=>a[1])], hi0 = Math.max(...all), lo0 = Math.min(...all), st = [1,2,5,10,20,50].find(x=>(hi0-lo0)/x<=5) || 100, lo = Math.floor(lo0/st)*st, hi = Math.max(lo+st, Math.ceil(hi0/st)*st), px = k=>X+k*(W-X-16)/N, py = v=>18+(hi-v)/(hi-lo)*(H-48), tk = Math.max(1, Math.ceil(N/4));
+  let o = `<svg class="fd-line fd-goal" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weekly average weight against your target. Now ${wU(f.now)}, target ${wU(goalTarget(g, f.last ? f.last[0] : f.wk||s0))}">`;
+  for (let v=lo; v<=hi+.01; v+=st) o += `<line x1="${X}" x2="${W-8}" y1="${py(v)}" y2="${py(v)}"/><text class="ax" x="${X-6}" y="${py(v)+4}" text-anchor="end">${v}</text>`;
+  for (let k=0;k<=N;k+=tk) o += `<text class="ax" x="${px(k)}" y="${H-8}" text-anchor="${k?'middle':'start'}">${esc(parseYmd(addDays(s0,7*k)).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</text>`;
+  o += `<line class="now" x1="${px(nowK)}" x2="${px(nowK)}" y1="10" y2="${H-26}"/><text class="ax" x="${px(nowK)+(nowK>N*.75?-5:5)}" y="12" text-anchor="${nowK>N*.75?'end':'start'}">this week</text><polyline class="tg" points="${tv.map((v,k)=>px(k)+','+py(v)).join(' ')}"/><polyline points="${av.map(([k,v])=>px(k)+','+py(v)).join(' ')}"/>`;
+  o += av.map(([k,v])=>`<circle cx="${px(k)}" cy="${py(v)}" r="4.5"><title>Week of ${esc(fmtShort(addDays(s0,7*k)))}: ${v.toFixed(1)} ${wUnit()}, target ${wU(goalTarget(g, addDays(s0,7*k)))}</title></circle>`).join('');
+  return o + `</svg><div class="fd-ks fd-p"><span><i style="background:var(--fdb)"></i>Your weekly average</span><span><i class="dash"></i>Your target</span></div>`; }
+function goalHtml(sec){ const f = goalFacts(), {g, seg} = f, t = today(), wk = mondayOf(t), cur = f.rows.find(r=>r.week===wk), rw = (a, b, c='') => `<div class="rv-l"><span>${a}</span><span class="rv-h fd-v">${b}${c}</span></div>`;
+  const tiles = `<div class="hb-tiles fd-3"><div class="hb-tile"><b>${wShow(Math.abs(f.lost))}</b><span>${wUnit()} ${f.lost<-.03?'gained':'lost'} since ${esc(parseYmd(g.start).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</span></div><div class="hb-tile"><b>${f.per==null?'–':(f.per<0?'+':'')+wShow(Math.abs(f.per))}</b><span>${wUnit()} a week ${f.per<0?'gained':'so far'}, target ${wShow(seg.pace)}</span></div><div class="hb-tile"><b>${f.left!=null ? (f.done?'✓':wShow(f.left)) : f.mark ? wShow(f.now-f.mark.kg) : '–'}</b><span>${f.left!=null ? (f.done?'goal reached':wUnit()+' to your goal') : wUnit()+' to your next milestone'}</span></div></div>`;
+  const line = !f.n ? 'Your starting point is set. Weigh in next week to see your line.' : f.done ? '<b>You reached your goal.</b> Talk with your care team about what comes next.' : `<b>${Math.abs(f.gap)<.1 ? 'Right on your target line.' : `${wU(f.gap)} ${f.gap<0?'ahead of':'behind'} your target line.`}</b> ${f.own ? `At your pace so far, you reach ${wU(g.goalKg)} around ${esc(parseYmd(f.own).toLocaleDateString(undefined,{month:'long',day:'numeric',year:f.own.slice(0,4)===t.slice(0,4)?undefined:'numeric'}))}.` : ''}${f.gap>=.1 ? ' Weeks go up and down, so there\'s no need to eat less to catch up.' : ''}`;
+  const d = S.lists.get('weigh:'+t), has = d && !d.deleted;
+  const left = sec('scale', 'Weight against target', goalChart(f) + `<p class="fd-p fd-line2">${line}</p>` + rw('Target loss this week', wU(paceFor(g, wk))) + rw('This week', cur ? `${lostTxt(cur.lost)}${cur.gap>1?` in ${cur.gap} weeks`:''}` : weeksGap(g.start,t)===0 ? 'starting week' : 'not weighed yet') + `<div class="fd-row" style="padding-top:12px"><span class="note">${has?`Today: ${wU(d.kg)}`:''}</span><button class="btn" data-act="fdweigh">${has?'Change':'Weigh in'}</button></div><button class="hb-nudge" data-act="fdweighs"><span>Past weigh-ins</span><b>See all</b></button><button class="hb-nudge" data-act="fdgoal"><span>${wShow(seg.pace)} ${wUnit()} a week${g.goalKg?`, to ${wU(g.goalKg)}`:''}</span><b>Change goal</b></button>`);
+  const m = f.mark, when = m && f.cross ? f.cross(m.kg) : null, ahead = f.done ? [] : [1,2,3,4].map(k=>addDays(wk,7*k)).map(w=>[w, goalTarget(g,w)]), end = g.goalKg && f.cross ? f.cross(g.goalKg) : null;
+  const sd = x => esc(parseYmd(x).toLocaleDateString(undefined,{month:'short',day:'numeric'}));
+  const right = (m ? sec('flag', 'Next milestone', `<div class="fd-b fd-in"><div class="fd-l"><b>${m.name}: ${wU(m.kg)}</b><span>${wU(f.now-m.kg)} to go</span></div><div class="fd-t"><i style="width:${Math.max(0,Math.min(100,(m.from-f.now)/(m.from-m.kg)*100))}%"></i></div>${when?`<p class="note" style="margin:8px 0 0">${when<t?'Target date was':'Target date: about'} ${sd(when)}</p>`:''}</div>`) : '')
+    + (ahead.length ? sec('cal', 'Upcoming targets', ahead.filter(([w,kg],k)=>!k || !g.goalKg || kg>g.goalKg+.01).map(([w,kg])=>rw(`Week of ${sd(w)}`, wU(kg))).join('') + (end && end>=t ? rw(`Goal: ${wU(g.goalKg)}`, `about ${sd(end)}`) : '')) : '')
+    + (f.rows.length ? sec('check', `Weeks so far · ${f.rows.filter(r=>r.hit).length} of ${f.rows.length} on target`, [...f.rows].reverse().slice(0,12).map(r=>rw(`Week of ${sd(r.week)}${r.gap>1?`<small>over ${r.gap} weeks</small>`:''}`, lostTxt(r.lost), `<span class="hd ${r.hit?'y':''}" aria-label="${r.hit?'on target':'not on target'}">${r.hit?ic('check'):''}</span>`)).join('')) : '');
+  return {tiles, left, right}; }
+function goalSheet(){ const g = wgoal(), ws = weighs(), lb = wUnit()==='lb', first = ws[0], last = ws[ws.length-1], seg = g?.segs[g.segs.length-1], k = lb ? LB : 1, u = wUnit();
+  const sc = sheet(`<h2>Weight goal</h2>${first ? (g ? `<p class="note" style="margin:0">Started ${esc(fmtShort(g.start))} at ${wU(g.startKg)}. A new pace starts from this week.</p>` : first===last ? `<p class="note" style="margin:0">Starting point: ${wU(first.kg)} on ${esc(fmtShort(first.date))}</p>` : `<label class="field"><span>Start from</span><select id="wg-s"><option value="0">First weigh-in: ${wU(first.kg)}, ${esc(fmtShort(first.date))}</option><option value="1">Latest: ${wU(last.kg)}, ${esc(fmtShort(last.date))}</option></select></label>`) : `<label class="field"><span>Weight today, ${u}</span><input id="wg-w" type="number" inputmode="decimal" step="0.1" min="0"></label>`}
+    <div class="fd-2"><label class="field"><span>Lose each week, ${u}</span><input id="wg-p" type="number" inputmode="decimal" step="0.1" min="0" value="${seg?(seg.pace*k).toFixed(2).replace(/\.?0+$/,''):''}" placeholder="e.g. ${lb?'1.5':'0.7'}"></label><label class="field"><span>Goal weight, ${u} (optional)</span><input id="wg-g" type="number" inputmode="decimal" step="0.1" min="0" value="${g?.goalKg?wShow(g.goalKg):''}"></label></div>
+    ${fset().care?'<div class="fd-msg warn"><b>Ask your care team first</b><span>Your targets page says you need their advice, so use the pace they give you.</span></div>':''}<div id="wg-n"></div><p class="note fd-err" id="wg-e" role="alert"></p><div class="row" style="justify-content:space-between"><button class="btn danger" id="wg-del" ${g?'':'style="visibility:hidden"'}>Remove goal</button><div class="row"><button class="btn sec" data-x>Cancel</button><button class="btn" id="wg-ok">Save this goal</button></div></div>`), $ = s => sc.querySelector(s);
+  const show = () => { const p = +$('#wg-p').value, l = p/k*LB; $('#wg-n').innerHTML = l>2.001 ? `<div class="fd-msg warn"><b>${p} ${u} a week is faster than the usual ${lb?'1 to 2 lb':'0.5 to 0.9 kg'}</b><span>It would take about ${num(l*500)} fewer calories a day than you burn. Losing quickly raises the chance of gallstones and lost muscle, so check this pace with your doctor.</span></div><div class="fd-msg"><b>Your calories keep their floor</b><span>The app plans calories for up to ${lb?'2 lb':'0.9 kg'} a week and never suggests less than your floor. Your progress is still measured against ${p} ${u}.</span></div>` : ''; };
+  $('#wg-p').oninput = show; show(); sc.addEventListener('input', ()=>{ $('#wg-e').textContent = ''; }); closeOn(sc); enterSaves(sc, '#wg-p', '#wg-ok'); setTimeout(()=>$(first?'#wg-p':'#wg-w').focus(), 50);
+  $('#wg-del').onclick = async () => { const r = S.lists.get('wgoal:main'); r.deleted = true; await saveList(r); sc.remove(); render(); toast('Goal removed', async()=>{ r.deleted = false; await saveList(r); render(); }); };
+  $('#wg-ok').onclick = async () => { const p = +$('#wg-p').value/k, gk = $('#wg-g').value==='' ? null : +$('#wg-g').value/k, t = today(), w = first ? null : +$('#wg-w').value/k, at = g ? null : first ? ($('#wg-s')?.value==='1' ? last : first) : {date:t, kg:w}, nowKg = last ? weekWeights().pop()[1] : w, cm = fset().cm, err = m => { $('#wg-e').textContent = m; };
+    if (!first && !(w>=35 && w<=350)) return err('Check your weight and try again.'); if (!(p>=.04 && p<=4.6)) return err(`Type how much to lose each week, such as ${lb?'1.5':'0.7'}.`);
+    if (gk!==null && !(gk>=35 && gk < (g ? g.startKg : at.kg))) return err('The goal weight has to be lower than your starting weight.'); if (gk!==null && cm && gk < 18.5*(cm/100)**2) return err('That goal is under the healthy range for your height. Please talk with your doctor about it.');
+    if (!first) await saveList({id:'weigh:'+t, kind:'weigh', date:t, createdAt:Date.now(), kg:Math.round(w*100)/100});
+    if (g){ const same = Math.abs(seg.pace-p)<.001; if (!same){ if (weeksGap(seg.date, t)===0) seg.pace = p; else g.segs.push({date:t, kg:nowKg, pace:p}); } g.goalKg = gk; await saveList(g); }
+    else await saveList({id:'wgoal:main', kind:'wgoal', createdAt:Date.now(), start:at.date, startKg:at.kg, goalKg:gk, segs:[{date:at.date, kg:at.kg, pace:p}]});
+    sc.remove(); S.view = 'habits'; S.hTab = 'progress'; render(); toast('Goal saved'); }; }
 
 // For the Sunday review: one week of food and five of weigh-ins, read only. 'logged' = breakfast, lunch and dinner are all in, or the day was finished.
 function healthWeek(monday){ const m = flogDays(), f = fset(), from = addDays(monday,-28), to = addDays(monday,6);
   return {days:[0,1,2,3,4,5,6].map(k=>{ const date = addDays(monday,k), es = m.get(date), x = es && nTot(es); return {date, logged:!!es && dayDone(date, es), kcal:x ? Math.round(x[0]) : null, protein:x ? Math.round(x[1]) : null}; }),
-    targets:{kcal:f.lo ? {lo:f.lo, hi:f.hi} : null, protein:f.pLo ? {lo:f.pLo, hi:f.pHi} : null}, weighs:weighs().filter(w=>w.date>=from && w.date<=to).map(w=>({date:w.date, kg:w.kg})), unit:wUnit()}; }
+    targets:{kcal:f.lo ? {lo:f.lo, hi:f.hi} : null, protein:f.pLo ? {lo:f.pLo, hi:f.pHi} : null}, weighs:weighs().filter(w=>w.date>=from && w.date<=to).map(w=>({date:w.date, kg:w.kg})), unit:wUnit(), goal:weekGoal(monday)}; }
+function weekGoal(monday){ const g = wgoal(); if (!g || monday < mondayOf(g.start)) return null; const r = goalFacts().rows.find(x=>x.week===monday);
+  return {perWeekKg:paceFor(g, monday), startDate:g.start, startKg:g.startKg, goalKg:g.goalKg, targetKg:goalTarget(g, monday), lostKg:r ? r.lost : null, weeks:r ? r.gap : null, onTarget:r ? r.hit : null}; }
 
 /* ---- Canadian basic foods, kept on the device ---- */
 let foodLibP = null; const fNorm = s => ' ' + String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9%]+/g,' ').trim() + ' ';
@@ -1564,7 +1624,7 @@ function weighSheet(date){ const t = today(); let d = date || t; const sc = shee
   $('#fw-u').value = wUnit(); fill(); closeOn(sc); enterSaves(sc, '#fw-v', '#fw-ok'); setTimeout(()=>$('#fw-v').focus(), 50);
   $('#fw-d').onchange = e => { if (e.target.value && e.target.value<=t){ d = e.target.value; fill(); } else e.target.value = d; };
   $('#fw-ok').onclick = async () => { const v = +$('#fw-v').value, kg = $('#fw-u').value==='lb' ? v/LB : v; if (!(kg>=35 && kg<=350)){ $('#fw-e').textContent = 'That doesn\'t look right. Check the number and the unit.'; return; }
-    if (fset().wu !== $('#fw-u').value) await saveFset({wu:$('#fw-u').value}); await saveList({id:'weigh:'+d, kind:'weigh', date:d, createdAt:Date.now(), kg:Math.round(kg*100)/100}); sc.remove(); render(); };
+    if (fset().wu !== $('#fw-u').value) await saveFset({wu:$('#fw-u').value}); await saveList({id:'weigh:'+d, kind:'weigh', date:d, createdAt:Date.now(), kg:Math.round(kg*100)/100}); sc.remove(); render(); if (!wgoal() && weighs().length===1) goalSheet(); }; // the first weigh-in asks for a goal straight away
   $('#fw-del').onclick = async () => { const r = cur(); r.deleted = true; await saveList(r); sc.remove(); render(); toast('Weigh-in deleted', async()=>{ r.deleted = false; await saveList(r); render(); }); }; }
 function weighList(){ const sc = sheet(`<h2>Past weigh-ins</h2>${weighs().reverse().slice(0,120).map(w=>`<button class="fd-e" data-d="${w.date}"><span>${esc(fmtShort(w.date))}</span><span>${wShow(w.kg)} ${wUnit()}</span></button>`).join('')}<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn sec" data-x>Close</button></div>`); closeOn(sc); sc.querySelector('.sheet').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (b){ sc.remove(); weighSheet(b.dataset.d); } }); }
 function targetsSheet(){ const f = fset(), b = bodyOf(), lb = wUnit()==='lb', tr = trendBurn(), ftv = f.cm ? Math.floor(Math.round(f.cm/2.54)/12) : '', inv = f.cm ? Math.round(f.cm/2.54)%12 : ''; let used = null;
@@ -1578,7 +1638,7 @@ function targetsSheet(){ const f = fset(), b = bodyOf(), lb = wUnit()==='lb', tr
     <p class="note fd-err" id="ft-e" role="alert"></p><div class="row" style="justify-content:space-between"><button class="btn danger" id="ft-clr" ${f.lo?'':'style="visibility:hidden"'}>Clear targets</button><div class="row"><button class="btn sec" data-x>Cancel</button><button class="btn" id="ft-ok">Save</button></div></div>`), $ = s => sc.querySelector(s), T = k => sc.querySelector(`[data-t="${k}"]`);
   const read = () => { const l = $('#ft-u').value==='lb', w = +$('#ft-w').value, cm = l ? ((+$('#ft-f').value||0)*12 + (+$('#ft-i').value||0))*2.54 : +$('#ft-cm').value; return {kg: l ? w/LB : w, cm, born:+$('#ft-b').value||0, sex:$('#ft-s').value, act:$('#ft-a').value, care:$('#ft-care').checked}; };
   const show = () => { const l = $('#ft-u').value==='lb'; $('#ft-ft').style.display = l?'':'none'; $('#ft-cmw').style.display = l?'none':''; const o = read(), s = suggest(o, tr), full = o.kg && o.cm && o.born && o.sex && o.act;
-    $('#ft-out').innerHTML = o.care ? `<div class="fd-msg"><b>Ask your care team for your targets.</b><span>Then type them below. The app won't suggest numbers here.</span></div>` : s ? `<div class="fd-msg"><b>Suggested: ${num(s.lo)} to ${num(s.hi)} calories, ${s.pLo} to ${s.pHi} g protein</b><span>${tr ? 'Based on four weeks of your own logs and weigh-ins' : 'A formula estimate that can be off by hundreds of calories'}${s.cut ? ', less 500 a day' : '. No cut, because your weight is already in the healthy range for your height'}.${s.floored ? ' Held at a floor so you don\'t go too low.' : ''}</span><div class="hb-chips"><button id="ft-use" type="button">Use these numbers</button></div></div>` : full ? `<p class="note">Check these details. The app only suggests targets for adults, within usual heights and weights.</p>` : ''; };
+    $('#ft-out').innerHTML = o.care ? `<div class="fd-msg"><b>Ask your care team for your targets.</b><span>Then type them below. The app won't suggest numbers here.</span></div>` : s ? `<div class="fd-msg"><b>Suggested: ${num(s.lo)} to ${num(s.hi)} calories, ${s.pLo} to ${s.pHi} g protein</b><span>${tr ? 'Based on four weeks of your own logs and weigh-ins' : 'A formula estimate that can be off by hundreds of calories'}${s.cut ? `, less ${num(s.cut)} a day${wgoal()?' for your weight goal':''}` : '. No cut, because your weight is already in the healthy range for your height'}.${s.floored ? ' Held at a floor so you don\'t go too low.' : ''}</span><div class="hb-chips"><button id="ft-use" type="button">Use these numbers</button></div></div>` : full ? `<p class="note">Check these details. The app only suggests targets for adults, within usual heights and weights.</p>` : ''; };
   sc.querySelectorAll('#ft-w,#ft-f,#ft-i,#ft-cm,#ft-b').forEach(i=>i.oninput = show); sc.querySelectorAll('#ft-s,#ft-a,#ft-care').forEach(i=>i.onchange = show);
   $('#ft-u').onchange = () => { const l = $('#ft-u').value==='lb', w = +$('#ft-w').value; if (w) $('#ft-w').value = (l ? w*LB : w/LB).toFixed(1); if (l){ const n = Math.round((+$('#ft-cm').value||0)/2.54); if (n){ $('#ft-f').value = Math.floor(n/12); $('#ft-i').value = n%12; } } else { const c = ((+$('#ft-f').value||0)*12 + (+$('#ft-i').value||0))*2.54; if (c) $('#ft-cm').value = Math.round(c); } show(); };
   $('#ft-out').onclick = e => { if (!e.target.closest('#ft-use')) return; const o = read(), s = suggest(o, tr); if (!s) return; for (const k of ['lo','hi','pLo','pHi']) T(k).value = s[k]; used = {...s, kg:o.kg}; $('#ft-e').textContent = ''; toast('Filled in below. Tap Save to keep them'); };
@@ -1587,7 +1647,7 @@ function targetsSheet(){ const f = fset(), b = bodyOf(), lb = wUnit()==='lb', tr
   $('#ft-ok').onclick = async () => { const o = read(), v = Object.fromEntries(['lo','hi','pLo','pHi'].map(k=>[k, Math.round(+T(k).value)||null])), any = Object.values(v).some(Boolean);
     const bad = any && !(v.lo && v.hi && v.pLo && v.pHi) ? 'Fill in both ends of both ranges.' : any && (v.lo>v.hi || v.pLo>v.pHi) ? 'The first number in a range has to be the smaller one.' : any && (v.lo<800 || v.hi>8000) ? 'That calorie range looks off. Please check it.' : any && v.pHi>500 ? 'That protein range looks off. Please check it.' : ''; if (bad){ $('#ft-e').textContent = bad; return; }
     const same = used && ['lo','hi','pLo','pHi'].every(k=>used[k]===v[k]), kept = ['lo','hi','pLo','pHi'].every(k=>(f[k]||null)===v[k]);
-    await saveFset({...v, wu:$('#ft-u').value, cm:o.cm>=130&&o.cm<=230?o.cm:null, born:o.born||null, sex:o.sex, act:o.act, care:o.care, ...(same ? {src:'app', tkg:used.kg} : kept ? {} : {src:any?'own':null})});
+    await saveFset({...v, wu:$('#ft-u').value, cm:o.cm>=130&&o.cm<=230?o.cm:null, born:o.born||null, sex:o.sex, act:o.act, care:o.care, ...(same ? {src:'app', tkg:used.kg, tcut:used.cut} : kept ? {} : {src:any?'own':null})});
     if (o.kg>=35 && o.kg<=350 && (!b.kg || Math.abs(o.kg-b.kg)>.1)) await saveList({id:'weigh:'+today(), kind:'weigh', date:today(), createdAt:Date.now(), kg:Math.round(o.kg*100)/100});
     sc.remove(); render(); if (any) toast('Targets saved'); };
 }
@@ -1619,7 +1679,7 @@ async function fdAct(a, el){ const t = today(), d = el.dataset.d || t;
   else if (a==='fdfinish'){ const on = !fday(d).done; await saveFday(d, {done:on}); await foodTick(d); render(); if (on) toast('Day finished'); }
   else if (a==='fdstr'){ await saveFday(d, {str:fday(d).str?0:1}); render(); }
   else if (a==='fddose'){ await saveFday(d, {dose:+el.dataset.v}); render(); }
-  else if (a==='fdweigh') weighSheet(); else if (a==='fdweighs') weighList(); else if (a==='fdtargets') targetsSheet(); else if (a==='fdsup') supportSheet(); }
+  else if (a==='fdweigh') weighSheet(); else if (a==='fdgoal') goalSheet(); else if (a==='fdweighs') weighList(); else if (a==='fdtargets') targetsSheet(); else if (a==='fdsup') supportSheet(); }
 function renderDay(){
   const d = S.date, isToday = d===today();
   // Compact top (Jason, update 81): on the PC the date, arrows and buttons share one line; on the phone "Jump to today" sits beside Select.
@@ -2461,7 +2521,7 @@ function renderSettings(){
     <p class="note">Bring events from your Outlook and Gmail calendars into Day Plan as "9:00 AM - Activity Name / Detail". On Fridays, Nuclear Paperless reminds you to load next week. While the app is open, Outlook refreshes every 15 minutes, calendar links such as iCloud every 3 hours, and Gmail every 6 hours.</p>
     <button class="btn sec" data-act="import">Import calendar file…</button>
   </section>
-  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 167)</p>
+  <p class="note" style="text-align:center">Nuclear Paperless version 1.0 (update 168)</p>
   </main>`;
 }
 
@@ -4868,7 +4928,7 @@ function onWake(tick){
 }
 // The app updates itself: whenever it opens or comes back into view, it checks for a newer version and reloads into it.
 // Your lists live in this device's storage (and OneDrive), so reloading never loses anything.
-const APP_BUILD = 'nuclear-paperless-v167';
+const APP_BUILD = 'nuclear-paperless-v168';
 let lastUpdateCheck = 0;
 async function checkForUpdate(){
   if (!navigator.onLine || location.protocol==='file:' || Date.now() - lastUpdateCheck < 30000) return; lastUpdateCheck = Date.now();
